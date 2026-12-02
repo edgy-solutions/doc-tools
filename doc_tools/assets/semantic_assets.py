@@ -1989,6 +1989,27 @@ def sync_jena_to_neo4j(context: AssetExecutionContext, upload_to_jena: dict, jen
             f"or the graph was dropped. Refusing to proceed silently."
         )
         
+    # 1b. Capture the cross-document edges the deep wipe would otherwise destroy.
+    #
+    # The wipe below is a DETACH DELETE, which removes a node's INBOUND
+    # relationships as well as its outgoing ones. An inbound
+    # mil:refersToDataModule is asserted by the REFERRING document's named
+    # graph, which this run does not re-import, so once DETACH takes it
+    # nothing puts it back: ingesting module B silently destroys A -> B.
+    # Measured 2026-12-01 on the six-module sample: 7 of 7 refersToDataModule
+    # triples present in Jena, 0 of 54 relations in Neo4j, identical before and
+    # after a clean re-ingest, because a re-ingest in the same order reproduces
+    # it exactly. Audit:
+    # sessions/2026-12-01-report-7f-the-document-link-audit-and-where-the-import-drops-the-link.md
+    #
+    # Captured by relationship DIRECTION, not by predicate or by the subject's
+    # type: refersToDataModule is asserted from TWO subject positions — the
+    # module (s1000d_rdf.py:271) and an isolation answer (s1000d_rdf.py:726) —
+    # so a carry keyed on "the subject is a data module" would leave 2 of the 7
+    # broken, and those two are the ones a fault walk's options arm needs.
+    # Direction also covers any predicate added later with no second change here.
+    carried_edges = _capture_inbound_cross_document_edges(neo4j_client, uri_list, context)
+
     # 2. Deep Wipe in Neo4j
     if uri_list:
         context.log.info(f"Wiping {len(uri_list)} Nodes from Neo4j (Deep Detach/Delete)...")
@@ -2056,17 +2077,69 @@ def sync_jena_to_neo4j(context: AssetExecutionContext, upload_to_jena: dict, jen
             f"fetch_url={fetch_url}"
         )
 
-    # 4. Post-Sync: Apply MAINTENANCE domain label to all imported nodes
+    # 4. Put the other documents' inbound edges back.
+    # The nodes they point at have just been re-created by the n10s import, so
+    # this is MATCH + MERGE only: it creates no node and invents no fact.
+    restored_edges = _restore_inbound_cross_document_edges(neo4j_client, carried_edges, context)
+
+    # 5. Post-Sync: Apply MAINTENANCE domain label to all imported nodes
     # XML tech manuals (S1000D, IADS, DITA, 40051) are maintenance/MRO content
     _apply_post_sync_domain_labels(neo4j_client, uri_list, "MAINTENANCE", context)
 
-        
+    # 6. Read-back. Two hard gates, both scoped to THIS document so that
+    # neither can be raced by a concurrent partition: Tuesday's six runs went
+    # in pairs 9 and 11 seconds apart, and a global count taken mid-backfill
+    # would be short through no fault of the run taking it.
+    #
+    # Gate 1 is the count comparison the order asks for: every doc-to-doc link
+    # this document asserts in Jena has a relationship in Neo4j.
+    # Gate 2 is the inverse of the defect: nothing captured before the wipe may
+    # go missing after it.
+    # Both RAISE. A log line would not do — the wipe's own failure path is
+    # swallowed to context.log.error above, which is exactly how a defect this
+    # size stayed invisible through a clean re-ingest.
+    links_jena = _count_doc_to_doc_links_in_jena(jena_client, graph_uri, context)
+    links_neo4j = _count_doc_to_doc_links_in_neo4j(neo4j_client, uri_list, context)
+    if links_jena != links_neo4j:
+        raise RuntimeError(
+            f"sync_jena_to_neo4j: document-to-document link read-back FAILED for "
+            f"<{graph_uri}>: Jena holds {links_jena} link(s) from this document's "
+            f"subjects, Neo4j has {links_neo4j}. Predicates checked: "
+            f"{', '.join(DOC_TO_DOC_PREDICATES)}. A link that reaches Jena and not "
+            f"Neo4j makes this document unwalkable from the graph side, so the run "
+            f"fails rather than reporting success over a broken edge."
+        )
+    if restored_edges != len(carried_edges):
+        raise RuntimeError(
+            f"sync_jena_to_neo4j: cross-document edge carry FAILED for "
+            f"<{graph_uri}>: captured {len(carried_edges)} inbound edge(s) from "
+            f"other documents before the deep wipe, restored {restored_edges} "
+            f"after the import. The difference is other documents' facts that "
+            f"this run destroyed."
+        )
+    context.log.info(
+        f"Document-to-document read-back OK for <{graph_uri}>: "
+        f"{links_jena} link(s) in Jena and Neo4j; "
+        f"{restored_edges} inbound cross-document edge(s) carried across the wipe."
+    )
+
+    # Advisory only, and deliberately not a gate: a store-wide count is the
+    # number an operator wants to see, and is also the one that races a
+    # backfill. It is recorded so a mismatch is visible, never acted on here.
+    global_jena, global_neo4j = _count_doc_to_doc_links_globally(jena_client, neo4j_client, context)
+
     return MaterializeResult(
         metadata={
             "triples_to_sync": len(uri_list),
             "root_uri": root_uri,
             "s3_key": s3_key,
-            "jena_named_graph": graph_uri
+            "jena_named_graph": graph_uri,
+            "doc_to_doc_links_jena": links_jena,
+            "doc_to_doc_links_neo4j": links_neo4j,
+            "cross_document_edges_carried": len(carried_edges),
+            "cross_document_edges_restored": restored_edges,
+            "doc_to_doc_links_jena_store_wide": global_jena,
+            "doc_to_doc_links_neo4j_store_wide": global_neo4j,
         }
     )
 
@@ -2088,3 +2161,207 @@ def _apply_post_sync_domain_labels(neo4j_client, uri_list, domain_label: str, co
         context.log.info(f"Successfully applied :{domain_label} to all synced nodes.")
     except Exception as e:
         context.log.error(f"Failed to apply domain labels: {e}")
+
+
+# --------------------------------------------------------------------------- #
+# Document-to-document links across the Jena -> Neo4j sync.
+#
+# The registry below is the audited list of predicates that relate one document
+# to another. Audit 2026-12-01, over every wired RDF writer in the repo:
+# mil:refersToDataModule is the only one. mil_std_40051_rdf.py, dita_rdf.py and
+# iads_rdf.py emit no document-to-document predicate at all, so a 40051 manual
+# has no cross-document link in either store (the WP->WP REFERENCES edge in
+# parsers/mil_40051_ingest.py:330 is in a module with no caller in doc_tools).
+# Adding a predicate here is all a new relation needs: the carry across the
+# wipe is by direction, and the read-back reads this tuple.
+#
+# With n10s configured `handleVocabUris: 'IGNORE'` (init_neo4j_n10s) and no
+# Neo4j naming conversion, the relationship type is the IRI's local name
+# verbatim — `refersToDataModule`, not `REFERS_TO_DATA_MODULE`. The surviving
+# `rest -> nil` relations in the store are the same shape and are what proved
+# n10s does write a relationship to an object it does not import as a subject.
+# --------------------------------------------------------------------------- #
+DOC_TO_DOC_PREDICATES = (
+    "http://edgy-solutions.com/ontology/mil#refersToDataModule",
+)
+
+
+def _local_name(iri: str) -> str:
+    """The local name n10s uses as the relationship type under handleVocabUris IGNORE."""
+    if "#" in iri:
+        return iri.rsplit("#", 1)[1]
+    if "/" in iri:
+        return iri.rsplit("/", 1)[1]
+    return iri
+
+
+DOC_TO_DOC_REL_TYPES = tuple(_local_name(p) for p in DOC_TO_DOC_PREDICATES)
+
+
+def _cypher_rel_type(rel_type: str) -> str:
+    """Backtick-quote a relationship type for interpolation into Cypher.
+
+    MERGE and the type-union pattern take no parameter for the type, so it has
+    to be interpolated. RDF local names are NCNames and legitimately contain
+    `-` and `.`, which backticks handle; a backtick itself is refused rather
+    than escaped and hoped for.
+    """
+    if not rel_type or "`" in rel_type:
+        raise RuntimeError(
+            f"Refusing to interpolate relationship type {rel_type!r} into Cypher."
+        )
+    return f"`{rel_type}`"
+
+
+def _single_count(rows, key: str = "c") -> int:
+    """First row's count from Neo4jClient.execute_query (list of dicts)."""
+    rows = list(rows or [])
+    if not rows:
+        return 0
+    row = rows[0]
+    value = row.get(key) if hasattr(row, "get") else row[0]
+    return int(value or 0)
+
+
+def _jena_count(jena_results, var: str = "c") -> int:
+    """Count out of a SPARQL JSON result set."""
+    bindings = (jena_results or {}).get("results", {}).get("bindings", [])
+    if not bindings:
+        return 0
+    return int(bindings[0].get(var, {}).get("value", 0) or 0)
+
+
+def _capture_inbound_cross_document_edges(neo4j_client, uri_list, context):
+    """Relationships pointing INTO this document's subjects FROM a node that is
+    not one of them.
+
+    These belong to other documents' named graphs. This run does not re-import
+    them, so the deep wipe's DETACH DELETE is their only author and their only
+    executioner. Returns a list of {start_uri, rel_type, rel_props, end_uri}.
+    """
+    if not uri_list:
+        return []
+    rows = neo4j_client.execute_query(
+        "UNWIND $uri_list AS u "
+        "MATCH (other)-[r]->(n {uri: u}) "
+        "WHERE other.uri IS NOT NULL AND NOT other.uri IN $uri_list "
+        "RETURN other.uri AS start_uri, type(r) AS rel_type, "
+        "properties(r) AS rel_props, u AS end_uri",
+        {"uri_list": uri_list},
+    )
+    edges = [
+        {
+            "start_uri": row["start_uri"],
+            "rel_type": row["rel_type"],
+            "rel_props": dict(row.get("rel_props") or {}) if hasattr(row, "get") else {},
+            "end_uri": row["end_uri"],
+        }
+        for row in (rows or [])
+    ]
+    if edges:
+        types = sorted({e["rel_type"] for e in edges})
+        context.log.info(
+            f"Captured {len(edges)} inbound cross-document edge(s) of type(s) "
+            f"{types} to carry across the deep wipe."
+        )
+    return edges
+
+
+def _restore_inbound_cross_document_edges(neo4j_client, carried_edges, context):
+    """Re-assert the captured inbound edges after the n10s import.
+
+    MATCH + MERGE only: both endpoints must already exist — the referring node
+    was never wiped, and the node it points at has just been re-imported — so
+    this restores a fact rather than inventing one. Returns the number restored,
+    which the caller gates on.
+    """
+    if not carried_edges:
+        return 0
+    by_type = {}
+    for edge in carried_edges:
+        by_type.setdefault(edge["rel_type"], []).append(edge)
+    restored = 0
+    for rel_type, edges in sorted(by_type.items()):
+        rows = neo4j_client.execute_query(
+            "UNWIND $edges AS e "
+            "MATCH (a {uri: e.start_uri}) "
+            "MATCH (b {uri: e.end_uri}) "
+            f"MERGE (a)-[r:{_cypher_rel_type(rel_type)}]->(b) "
+            "SET r += e.rel_props "
+            "RETURN count(r) AS c",
+            {"edges": edges},
+        )
+        restored += _single_count(rows)
+    context.log.info(f"Restored {restored} inbound cross-document edge(s) after the import.")
+    return restored
+
+
+def _count_doc_to_doc_links_in_jena(jena_client, graph_uri, context) -> int:
+    """Document-to-document links this document asserts, in its own named graph."""
+    predicates = ", ".join(f"<{p}>" for p in DOC_TO_DOC_PREDICATES)
+    query = f"""
+    SELECT (COUNT(*) AS ?c) WHERE {{
+      GRAPH <{graph_uri}> {{
+        ?s ?p ?o .
+        FILTER(?p IN ({predicates}))
+        FILTER(isIRI(?o))
+      }}
+    }}
+    """
+    return _jena_count(jena_client.execute_query(query))
+
+
+def _count_doc_to_doc_links_in_neo4j(neo4j_client, uri_list, context) -> int:
+    """The same links, counted out of this document's subjects in Neo4j."""
+    if not uri_list:
+        return 0
+    rows = neo4j_client.execute_query(
+        "UNWIND $uri_list AS u "
+        "MATCH (n {uri: u})-[r]->(m) "
+        "WHERE type(r) IN $rel_types AND m.uri IS NOT NULL "
+        "RETURN count(r) AS c",
+        {"uri_list": uri_list, "rel_types": list(DOC_TO_DOC_REL_TYPES)},
+    )
+    return _single_count(rows)
+
+
+def _count_doc_to_doc_links_globally(jena_client, neo4j_client, context):
+    """Store-wide counts, for the asset's metadata only.
+
+    Advisory: this is the number an operator wants to read, and also the one a
+    concurrent partition can make transiently short, so it never gates a run.
+    A failure here is recorded in the metadata as a string rather than being
+    discarded — the point is that it stays visible without failing an ingest
+    that has already passed its own per-document gates.
+    """
+    predicates = ", ".join(f"<{p}>" for p in DOC_TO_DOC_PREDICATES)
+    jena_query = f"""
+    SELECT (COUNT(*) AS ?c) WHERE {{
+      GRAPH ?g {{
+        ?s ?p ?o .
+        FILTER(?p IN ({predicates}))
+        FILTER(isIRI(?o))
+      }}
+      FILTER(STRSTARTS(STR(?g), "urn:doc:"))
+    }}
+    """
+    try:
+        global_jena = _jena_count(jena_client.execute_query(jena_query))
+    except Exception as e:
+        context.log.warning(f"Store-wide Jena link count unavailable: {e}")
+        global_jena = f"unavailable: {e}"
+    # A type-union pattern is relationship-type indexed; `type(r) IN $list`
+    # over an unbound pattern would be a full relationship scan on every
+    # partition of every backfill.
+    union = "|".join(_cypher_rel_type(t) for t in DOC_TO_DOC_REL_TYPES)
+    try:
+        rows = neo4j_client.execute_query(
+            f"MATCH (a)-[r:{union}]->(b) "
+            "WHERE a.uri IS NOT NULL AND b.uri IS NOT NULL "
+            "RETURN count(r) AS c"
+        )
+        global_neo4j = _single_count(rows)
+    except Exception as e:
+        context.log.warning(f"Store-wide Neo4j link count unavailable: {e}")
+        global_neo4j = f"unavailable: {e}"
+    return global_jena, global_neo4j

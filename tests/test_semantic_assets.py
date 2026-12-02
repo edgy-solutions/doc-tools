@@ -123,6 +123,35 @@ def test_init_neo4j_n10s_skips_init_when_the_graph_is_already_populated(mock_dri
     )
 
 
+def _nclient_answering(fetch_rows, *, inbound=(), link_count=0):
+    """A Neo4j client double that answers BY QUERY SHAPE.
+
+    sync_jena_to_neo4j asks for more than the fetch now: the inbound
+    cross-document edges to carry across the deep wipe, their restore
+    afterwards, and the per-document and store-wide link counts for the
+    read-back. A blanket `return_value` answers every one of them with the
+    fetch row, which is not a store — the double has to model the queries the
+    code actually asks, the same reason `_n10s_session` above models its count.
+
+    The edge-level behaviour is covered by the in-memory Cypher subset in
+    tests/test_cross_document_links_survive_the_sync.py; these doubles only
+    keep the text-level pins in this module honest.
+    """
+    nclient = MagicMock()
+
+    def run(query, parameters=None, db=None):
+        if "MATCH (other)-[r]->(n {uri: u})" in query:
+            return list(inbound)
+        if "n10s.rdf.import.fetch" in query:
+            return fetch_rows
+        if "RETURN count(r) AS c" in query:
+            return [{"c": link_count}]
+        return []
+
+    nclient.execute_query.side_effect = run
+    return nclient
+
+
 def test_sync_jena_to_neo4j_wipes_fetches_and_labels():
     jena = _jena_resource()
     jclient = MagicMock()
@@ -132,15 +161,14 @@ def test_sync_jena_to_neo4j_wipes_fetches_and_labels():
     jena.get_client.return_value = jclient
 
     neo4j = MagicMock()
-    nclient = MagicMock()
     # n10s.rdf.import.fetch must answer with a real row. The asset RAISES on an
     # empty result rather than logging and continuing — an import that loaded
     # nothing is the endpoint-404 / named-graph-missing failure it must be able
     # to report honestly, so "no rows" is an outcome the mock has to opt out of
     # deliberately (see test_sync_raises_when_the_n10s_fetch_reports_nothing).
-    nclient.execute_query.return_value = [
-        {"triplesLoaded": 42, "terminationStatus": "OK", "extraInfo": ""}
-    ]
+    nclient = _nclient_answering(
+        [{"triplesLoaded": 42, "terminationStatus": "OK", "extraInfo": ""}]
+    )
     neo4j.get_client.return_value = nclient
 
     payload = {"root_uri": "mil#a", "s3_key": "s1000d/m.xml"}
@@ -150,6 +178,13 @@ def test_sync_jena_to_neo4j_wipes_fetches_and_labels():
     assert any("DETACH DELETE" in q for q in queries)               # deep wipe
     assert any("n10s.rdf.import.fetch" in q for q in queries)       # n10s fetch
     assert any("SET n:MAINTENANCE" in q for q in queries)           # post-sync labeling
+
+    # The capture of other documents' inbound edges has to precede the wipe:
+    # taken afterwards it captures nothing, which is a passing no-op and a
+    # destroyed link. Order is the whole of the fix, so it is pinned here.
+    capture = next(i for i, q in enumerate(queries) if "MATCH (other)-[r]->(n {uri: u})" in q)
+    wipe = next(i for i, q in enumerate(queries) if "DETACH DELETE" in q)
+    assert capture < wipe, "inbound cross-document edges were captured after the wipe"
 
 
 def test_apply_post_sync_domain_labels_sets_label():
@@ -273,17 +308,14 @@ def test_sync_raises_when_the_n10s_fetch_reports_nothing():
     URL 404ing. Silent success there leaves Neo4j empty while the asset is
     green."""
     import pytest
-    nclient = MagicMock()
-    nclient.execute_query.return_value = []
     with pytest.raises(RuntimeError, match="no rows"):
-        _sync(nclient)
+        _sync(_nclient_answering([]))
 
 
 def test_sync_raises_when_n10s_terminates_non_OK():
     import pytest
-    nclient = MagicMock()
-    nclient.execute_query.return_value = [
-        {"triplesLoaded": 0, "terminationStatus": "KO", "extraInfo": "Could not fetch"}
-    ]
+    nclient = _nclient_answering(
+        [{"triplesLoaded": 0, "terminationStatus": "KO", "extraInfo": "Could not fetch"}]
+    )
     with pytest.raises(RuntimeError, match="terminationStatus"):
         _sync(nclient)
