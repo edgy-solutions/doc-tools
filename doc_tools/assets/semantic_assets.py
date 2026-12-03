@@ -2002,13 +2002,29 @@ def sync_jena_to_neo4j(context: AssetExecutionContext, upload_to_jena: dict, jen
     # it exactly. Audit:
     # sessions/2026-12-01-report-7f-the-document-link-audit-and-where-the-import-drops-the-link.md
     #
-    # Captured by relationship DIRECTION, not by predicate or by the subject's
-    # type: refersToDataModule is asserted from TWO subject positions — the
-    # module (s1000d_rdf.py:271) and an isolation answer (s1000d_rdf.py:726) —
-    # so a carry keyed on "the subject is a data module" would leave 2 of the 7
-    # broken, and those two are the ones a fault walk's options arm needs.
-    # Direction also covers any predicate added later with no second change here.
-    carried_edges = _capture_inbound_cross_document_edges(neo4j_client, uri_list, context)
+    # Candidates are chosen by relationship DIRECTION, not by predicate or by
+    # the subject's type: refersToDataModule is asserted from TWO subject
+    # positions — the module (s1000d_rdf.py:271) and an isolation answer
+    # (s1000d_rdf.py:726) — so a carry keyed on "the subject is a data module"
+    # would leave 2 of the 7 broken, and those two are the ones a fault walk's
+    # options arm needs. Direction also covers any predicate added later with no
+    # second change here.
+    #
+    # Which candidates are KEPT is decided by OWNERSHIP, and this is not a
+    # refinement — without it the carry is wrong. "A node outside this
+    # document's subjects" also describes a subject the PREVIOUS revision of
+    # THIS document asserted and the new revision removed: a dropped procedure
+    # step still holding an inbound edge. Restoring that would put a triple in
+    # Neo4j that no Jena graph holds, and a walk back along it would reach a
+    # step the procedure no longer has. So an edge is carried only when its
+    # start node is a subject of some OTHER urn:doc: graph in Jena — only then
+    # is it another document's fact rather than this one's deleted history.
+    # Found by gov's review of 7ee9ce0 (probe P1); ruled by the architect
+    # 2026-12-02: decide by ownership, not by a list of link types.
+    inbound_edges = _capture_inbound_cross_document_edges(neo4j_client, uri_list, context)
+    carried_edges = _keep_edges_owned_by_another_document(
+        jena_client, graph_uri, inbound_edges, context
+    )
 
     # 2. Deep Wipe in Neo4j
     if uri_list:
@@ -2086,15 +2102,22 @@ def sync_jena_to_neo4j(context: AssetExecutionContext, upload_to_jena: dict, jen
     # XML tech manuals (S1000D, IADS, DITA, 40051) are maintenance/MRO content
     _apply_post_sync_domain_labels(neo4j_client, uri_list, "MAINTENANCE", context)
 
-    # 6. Read-back. Two hard gates, both scoped to THIS document so that
-    # neither can be raced by a concurrent partition: Tuesday's six runs went
-    # in pairs 9 and 11 seconds apart, and a global count taken mid-backfill
-    # would be short through no fault of the run taking it.
+    # 6. Read-back. Two hard gates, both scoped to THIS document.
     #
     # Gate 1 is the count comparison the order asks for: every doc-to-doc link
     # this document asserts in Jena has a relationship in Neo4j.
     # Gate 2 is the inverse of the defect: nothing captured before the wipe may
     # go missing after it.
+    #
+    # Per-document is the narrowest scope that still catches the defect, not a
+    # scope that cannot be raced — a concurrent partition CAN trip either one.
+    # If the referring document is wiped between this run's capture and its
+    # restore, gate 2 raises "carry FAILED"; if the document being pointed at is
+    # wiped before this run's read-back, gate 1 raises "read-back FAILED".
+    # In both cases the run fails and no fact is lost: the other partition
+    # re-asserts what it owns, and a failed partition can be re-run. Failing a
+    # racing run is the trade accepted here; reporting success over a destroyed
+    # cross-reference is what this asset did before.
     # Both RAISE. A log line would not do — the wipe's own failure path is
     # swallowed to context.log.error above, which is exactly how a defect this
     # size stayed invisible through a clean re-ingest.
@@ -2136,8 +2159,10 @@ def sync_jena_to_neo4j(context: AssetExecutionContext, upload_to_jena: dict, jen
             "jena_named_graph": graph_uri,
             "doc_to_doc_links_jena": links_jena,
             "doc_to_doc_links_neo4j": links_neo4j,
+            "cross_document_edges_inbound": len(inbound_edges),
             "cross_document_edges_carried": len(carried_edges),
             "cross_document_edges_restored": restored_edges,
+            "cross_document_edges_dropped_as_unowned": len(inbound_edges) - len(carried_edges),
             "doc_to_doc_links_jena_store_wide": global_jena,
             "doc_to_doc_links_neo4j_store_wide": global_neo4j,
         }
@@ -2265,6 +2290,86 @@ def _capture_inbound_cross_document_edges(neo4j_client, uri_list, context):
             f"{types} to carry across the deep wipe."
         )
     return edges
+
+
+def _keep_edges_owned_by_another_document(jena_client, graph_uri, edges, context):
+    """Of the captured inbound edges, the ones ANOTHER document actually asserts.
+
+    "Not a subject of this document" is two different things. One is a subject
+    of another document's named graph — a cross-reference, a fact this run does
+    not re-import and must not destroy. The other is a subject the PREVIOUS
+    revision of THIS document asserted and the new revision dropped: a removed
+    procedure step, a deleted answer node. Restoring the second would leave
+    Neo4j holding a triple that no Jena graph holds, and a walk back along it
+    would reach a step the procedure no longer has.
+
+    So ownership decides, by asking Jena which of the captured start nodes is a
+    subject of some other urn:doc: graph. Deciding instead by a list of link
+    types would carry the same stale edge whenever the dropped subject happened
+    to use a registered predicate, and would silently drop a cross-reference the
+    day a writer adds a predicate to the ontology and not to the registry.
+
+    Raises if Jena cannot answer: this runs BEFORE the wipe, so a run that
+    cannot tell a cross-reference from deleted history stops with the store
+    untouched. Carrying everything would fabricate; carrying nothing is the
+    defect.
+    """
+    if not edges:
+        return []
+    start_uris = sorted({e["start_uri"] for e in edges})
+    safe, unsafe = [], []
+    for uri in start_uris:
+        # A start URI is interpolated into SPARQL as an IRI. Anything that could
+        # not be one is refused rather than quoted around.
+        if ">" in uri or "<" in uri or any(c.isspace() for c in uri) or '"' in uri:
+            unsafe.append(uri)
+        else:
+            safe.append(uri)
+    if unsafe:
+        context.log.warning(
+            f"{len(unsafe)} captured edge start node(s) have a URI that cannot be "
+            "written as an IRI; their ownership cannot be established and they "
+            "will not be carried."
+        )
+    owned = set()
+    for i in range(0, len(safe), 500):
+        chunk = safe[i : i + 500]
+        values = " ".join(f"<{u}>" for u in chunk)
+        query = f"""
+        SELECT DISTINCT ?s WHERE {{
+          VALUES ?s {{ {values} }}
+          GRAPH ?g {{ ?s ?p ?o }}
+          FILTER(?g != <{graph_uri}>)
+          FILTER(STRSTARTS(STR(?g), "urn:doc:"))
+        }}
+        """
+        try:
+            results = jena_client.execute_query(query)
+        except Exception as e:
+            raise RuntimeError(
+                "sync_jena_to_neo4j: cannot establish cross-document edge ownership "
+                f"for <{graph_uri}> — Jena did not answer the ownership query: {e}. "
+                "Refusing to wipe: carrying every inbound edge would restore the "
+                "previous revision's removed subjects, and carrying none would "
+                "destroy other documents' cross-references."
+            ) from e
+        for binding in (results or {}).get("results", {}).get("bindings", []):
+            value = binding.get("s", {}).get("value")
+            if value:
+                owned.add(value)
+    kept = [e for e in edges if e["start_uri"] in owned]
+    dropped = len(edges) - len(kept)
+    if dropped:
+        context.log.info(
+            f"{dropped} captured inbound edge(s) start at a node that no other "
+            "document's graph asserts — this revision's own removed subjects. "
+            "They are not carried; the wipe takes them, which is what it is for."
+        )
+    context.log.info(
+        f"{len(kept)} of {len(edges)} captured inbound edge(s) are owned by "
+        "another document's graph and will be carried across the wipe."
+    )
+    return kept
 
 
 def _restore_inbound_cross_document_edges(neo4j_client, carried_edges, context):

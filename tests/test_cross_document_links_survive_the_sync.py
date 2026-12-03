@@ -15,11 +15,21 @@ was gone. Catching it needs a store that actually loses the edge, so these tests
 run against a small in-memory Cypher subset that honours DETACH DELETE, MERGE
 and the n10s import, over a fake Jena holding named graphs of triples.
 
+AND WHAT IT IS NOT ENOUGH TO SAY. A node that is not a subject of this document
+is not automatically another document's: it may be a subject the PREVIOUS
+revision of this document asserted and the new one dropped. Carrying that edge
+would put a triple in Neo4j that no Jena graph holds. So the carry asks Jena who
+OWNS the start node, and `test_a_dropped_subjects_inbound_edge_is_not_resurrected`
+is that case (gov's probe P1 on 7ee9ce0, which this fix's first version failed).
+
 WHAT THE FAKE IS AND IS NOT. It models the handful of query shapes this asset
 sends and n10s's observed behaviour — in particular that n10s creates a node for
 an object IRI it does not import as a subject, which the store's own surviving
 `rest -> nil` relations prove. It is NOT Neo4j and NOT n10s. End-to-end
-confirmation is a re-ingest, which these tests deliberately cannot do.
+confirmation is a re-ingest, which these tests deliberately cannot do. And
+because the fake INTERPRETS the Cypher rather than executing it, these tests
+cannot distinguish a wrong query from a fake that models the wrong query the
+same way: they pin the asset's behaviour, not its SQL-level correctness.
 """
 import re
 import urllib.parse
@@ -43,6 +53,16 @@ A = f"{MIL}dmc-MRAD-A-00-00-00-00A-421A-D"
 B = f"{MIL}dmc-MRAD-A-00-00-00-00A-520A-D"
 A_ANSWER = f"{MIL}isoanswer-MRAD-A-00-00-00-00A-421A-D-q1-a2"
 
+# A live relation type that is NOT in the doc-to-doc registry (Lane 1 read all
+# 14 types present in the store; this is one of them). It is here because the
+# carry must not be keyed on the registry: a predicate another document asserts
+# across a document boundary is carried whether or not it is registered, and a
+# predicate this document's dropped revision asserts is not carried even if it
+# is.
+HAS_NEXT_STEP = f"{MIL}hasNextStep"
+A_STEP = f"{MIL}step-MRAD-A-00-00-00-00A-421A-D-s3"
+B_STEP_Q9 = f"{MIL}step-MRAD-A-00-00-00-00A-520A-D-q9"
+
 A_KEY = "s1000d/mrad/DMC-MRAD-A-00-00-00-00A-421A-D_000-01_EN-US.XML"
 B_KEY = "s1000d/mrad/DMC-MRAD-A-00-00-00-00A-520A-D_000-01_EN-US.XML"
 
@@ -54,8 +74,9 @@ def _graph_in(query: str) -> str:
 
 
 class FakeJena:
-    """Named graphs of (s, p, o) triples, answering the two SPARQL shapes the
-    asset sends: the subject list and the document-to-document link count."""
+    """Named graphs of (s, p, o) triples, answering the SPARQL shapes the asset
+    sends: the subject list, the document-to-document link count, and the
+    ownership question (is this node a subject of some OTHER document?)."""
 
     url = "http://jena:3030/"
     dataset = "ds"
@@ -66,7 +87,29 @@ class FakeJena:
     def get_client(self):
         return self
 
+    def _subjects_of(self, graph):
+        return {s for (s, _p, _o) in self.graphs.get(graph, [])}
+
     def execute_query(self, query):
+        if "VALUES ?s" in query:
+            # The ownership query: of these nodes, which are subjects of some
+            # other urn:doc: graph? A node that is not is this document's own
+            # deleted history, not another document's fact.
+            asked = set(
+                re.findall(r"<([^>]+)>", re.search(r"VALUES \?s \{([^}]*)\}", query).group(1))
+            )
+            excluded = re.search(r"FILTER\(\?g != <([^>]+)>\)", query).group(1)
+            owned = {
+                s
+                for g in self.graphs
+                if g != excluded and g.startswith("urn:doc:")
+                for s in self._subjects_of(g)
+            }
+            return {
+                "results": {
+                    "bindings": [{"s": {"value": s}} for s in sorted(asked & owned)]
+                }
+            }
         if "COUNT(*)" in query:
             if "GRAPH ?g" in query:
                 triples = [
@@ -96,9 +139,13 @@ class FakeNeo4j:
     gate can be tested without the carry being involved.
     """
 
-    def __init__(self, jena, drop_on_import=()):
+    def __init__(self, jena, drop_on_import=(), on_query=None):
         self.jena = jena
         self.drop_on_import = set(drop_on_import)
+        # on_query(store, query) runs before each query is served: how a
+        # CONCURRENT partition is modelled, since it is another run reaching the
+        # same store between two of this run's own queries.
+        self.on_query = on_query
         self.nodes = {}
         self.rels = []
 
@@ -117,6 +164,15 @@ class FakeNeo4j:
         self.rels.append(
             {"start": start, "type": rel_type, "end": end, "props": dict(props)}
         )
+
+    def detach_delete(self, uris):
+        """The deep wipe: nodes go, and every relationship at either end."""
+        doomed = set(uris)
+        for uri in doomed:
+            self.nodes.pop(uri, None)
+        self.rels = [
+            r for r in self.rels if r["start"] not in doomed and r["end"] not in doomed
+        ]
 
     def rel_exists(self, start, rel_type, end):
         return any(
@@ -146,15 +202,10 @@ class FakeNeo4j:
     # -- the client interface the asset uses ------------------------------- #
     def execute_query(self, query, parameters=None, db=None):
         p = parameters or {}
+        if self.on_query:
+            self.on_query(self, query)
         if "DETACH DELETE" in query:
-            doomed = set(p["uri_list"])
-            for uri in doomed:
-                self.nodes.pop(uri, None)
-            self.rels = [
-                r
-                for r in self.rels
-                if r["start"] not in doomed and r["end"] not in doomed
-            ]
+            self.detach_delete(p["uri_list"])
             return []
         if "MATCH (other)-[r]->(n {uri: u})" in query:
             doc = set(p["uri_list"])
@@ -329,6 +380,131 @@ def test_the_carry_gate_raises_when_a_captured_edge_is_not_restored(monkeypatch)
         _ingest(jena, neo4j, B, B_KEY)
 
 
+def test_a_dropped_subjects_inbound_edge_is_not_resurrected():
+    """gov's probe P1 on 7ee9ce0, which the carry failed: a REMOVED subject.
+
+    "A node outside this document's subjects" is two different things, and the
+    first version of this fix treated them alike. One is another document's
+    node — a cross-reference. The other is a subject the PREVIOUS revision of
+    THIS document asserted and the new revision dropped: here revision 1 of B
+    has a step `q9` pointing into B, and revision 2 removes `q9` entirely.
+
+    Carrying that edge would leave Neo4j holding a triple that NO Jena graph
+    holds, and a walk back along it would reach a step the procedure no longer
+    has. Ownership is what tells the two apart: `q9` is a subject of no other
+    document's graph, so the wipe takes it, which is what the wipe is for.
+    """
+    jena = FakeJena()
+    g_b = f"urn:doc:{B_KEY}"
+    jena.graphs[g_b] = [
+        (B, RDF_TYPE, f"{MIL}DataModule"),
+        (B_STEP_Q9, HAS_NEXT_STEP, B),
+    ]
+    neo4j = FakeNeo4j(jena)
+
+    _ingest(jena, neo4j, B, B_KEY)
+    assert neo4j.rel_exists(B_STEP_Q9, "hasNextStep", B), "revision 1 did not import"
+
+    # Revision 2 of the same document drops the step.
+    jena.graphs[g_b] = [(B, RDF_TYPE, f"{MIL}DataModule")]
+    result = _ingest(jena, neo4j, B, B_KEY)
+
+    assert not neo4j.rel_exists(B_STEP_Q9, "hasNextStep", B), (
+        "the removed step's inbound edge was restored across the wipe — Neo4j "
+        "now holds a triple that no Jena graph holds, and the revision has not "
+        "really been replaced"
+    )
+    assert result.metadata["cross_document_edges_carried"] == 0
+    assert result.metadata["cross_document_edges_dropped_as_unowned"] == 1
+
+
+def test_a_link_type_outside_the_registry_is_still_carried():
+    """gov's probe P4: ownership decides, NOT a list of link types.
+
+    A surviving mutant of the first version was "carry only the registered
+    predicates' relationship types". It passes every other test here. It is
+    wrong in both directions: it drops a cross-document edge the day a writer
+    adds a predicate to the ontology and not to the registry, and it still
+    resurrects a dropped subject whose edge happens to be registered.
+
+    `hasNextStep` is live in the store and is not registered. Asserted from
+    ANOTHER document's graph, it must cross the wipe.
+    """
+    jena = FakeJena()
+    jena.graphs[f"urn:doc:{A_KEY}"] = [
+        (A, RDF_TYPE, f"{MIL}DataModule"),
+        (A_STEP, HAS_NEXT_STEP, B),
+    ]
+    jena.graphs[f"urn:doc:{B_KEY}"] = [(B, RDF_TYPE, f"{MIL}DataModule")]
+    neo4j = FakeNeo4j(jena)
+
+    _ingest(jena, neo4j, A, A_KEY)
+    result = _ingest(jena, neo4j, B, B_KEY)
+
+    assert neo4j.rel_exists(A_STEP, "hasNextStep", B), (
+        "an unregistered predicate asserted across a document boundary was "
+        "destroyed by the target's own ingest"
+    )
+    assert result.metadata["cross_document_edges_carried"] == 1
+    # Not a doc-to-doc link by the registry's reckoning, so it is not counted
+    # by either read-back leg — the carry is wider than the count, deliberately.
+    assert result.metadata["doc_to_doc_links_jena"] == 0
+
+
+def test_a_concurrent_wipe_of_the_referrer_trips_the_carry_gate():
+    """What a concurrent partition actually does to gate 2 — it trips it.
+
+    gov's probe P2. The per-document scope is the narrowest that still catches
+    the defect; it is NOT a scope that cannot be raced. Here A's own partition
+    wipes A between B's capture and B's restore, so the restore's MATCH does not
+    bind and the carry gate raises. Nothing is lost: A's run re-asserts what A
+    owns, and a failed partition can be re-run. Failing a raced run is the trade
+    taken here, against an asset that used to report success over a destroyed
+    cross-reference.
+    """
+    jena = FakeJena()
+    jena.graphs[f"urn:doc:{A_KEY}"] = [
+        (A, RDF_TYPE, f"{MIL}DataModule"),
+        (A, REFERS, B),
+    ]
+    jena.graphs[f"urn:doc:{B_KEY}"] = [(B, RDF_TYPE, f"{MIL}DataModule")]
+
+    def a_partition_wipes_a_during_bs_import(store, query):
+        if "n10s.rdf.import.fetch" in query:
+            store.detach_delete([A])
+
+    neo4j = FakeNeo4j(jena)
+    _ingest(jena, neo4j, A, A_KEY)
+    neo4j.on_query = a_partition_wipes_a_during_bs_import
+
+    with pytest.raises(RuntimeError, match="carry FAILED"):
+        _ingest(jena, neo4j, B, B_KEY)
+
+
+def test_a_concurrent_wipe_of_the_target_trips_the_link_gate():
+    """gov's probe P3, the other side of the same race — gate 1 raises.
+
+    B's partition wipes B after A's import and before A's read-back, so A's link
+    count in Neo4j is short of Jena's and the run fails. Again no fact is lost:
+    B's run carries A's edge across its own wipe, and A can be re-run.
+    """
+    jena = FakeJena()
+    jena.graphs[f"urn:doc:{A_KEY}"] = [
+        (A, RDF_TYPE, f"{MIL}DataModule"),
+        (A, REFERS, B),
+    ]
+    jena.graphs[f"urn:doc:{B_KEY}"] = [(B, RDF_TYPE, f"{MIL}DataModule")]
+
+    def bs_partition_wipes_b_before_the_read_back(store, query):
+        if "SET n:" in query:
+            store.detach_delete([B])
+
+    neo4j = FakeNeo4j(jena, on_query=bs_partition_wipes_b_before_the_read_back)
+
+    with pytest.raises(RuntimeError, match="read-back FAILED"):
+        _ingest(jena, neo4j, A, A_KEY)
+
+
 def test_the_counts_are_reported_in_the_asset_metadata():
     """The numbers an operator reads, including the store-wide advisory pair."""
     jena = FakeJena()
@@ -344,7 +520,9 @@ def test_the_counts_are_reported_in_the_asset_metadata():
     md = result.metadata
     assert md["doc_to_doc_links_jena"] == 0  # B asserts none of its own
     assert md["doc_to_doc_links_neo4j"] == 0
+    assert md["cross_document_edges_inbound"] == 1
     assert md["cross_document_edges_carried"] == 1  # A -> B, carried across the wipe
     assert md["cross_document_edges_restored"] == 1
+    assert md["cross_document_edges_dropped_as_unowned"] == 0
     assert md["doc_to_doc_links_jena_store_wide"] == 1
     assert md["doc_to_doc_links_neo4j_store_wide"] == 1
