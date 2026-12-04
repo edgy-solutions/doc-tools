@@ -2358,11 +2358,28 @@ def _keep_edges_owned_by_another_document(
     # superseding query at :1842 applies rather than being quoted around. It
     # cannot be dropped silently: without it the old issue's graph passes for
     # another document.
-    if set('<>"{}|^`\\') & set(str(root_uri)) or any(c.isspace() for c in str(root_uri)):
+    #
+    # An ABSOLUTE IRI is required, and that leg is not pedantry. A falsy root is
+    # the one way this filter could fail open instead of loud: <> and <None> are
+    # both legal RELATIVE IRIs, so Jena would accept the query, resolve them
+    # against the base, match nothing, and every superseded issue would pass for
+    # another document again — P6 back, with no error anywhere. The repo already
+    # treats the root as possibly falsy (semantic_assets.py:1837 guards on it,
+    # xml_chunks.py:120 returns early on it). MEASURED limit of the risk: no
+    # wired parser can produce one today — all four mint the root as a namespace
+    # term with a non-empty fallback local name (s1000d_rdf.py:230 dmc-<dmc>
+    # with "unknown-s1000d-dmc"; dita_rdf.py:44, iads_rdf.py, and
+    # mil_std_40051_rdf.py the same shape) — so this is a total guard over a
+    # currently unreachable input, not a fix for an observed one.
+    if (
+        set('<>"{}|^`\\') & set(str(root_uri))
+        or any(c.isspace() for c in str(root_uri))
+        or not re.match(r"^[A-Za-z][A-Za-z0-9+.\-]*:", str(root_uri or ""))
+    ):
         raise RuntimeError(
             f"sync_jena_to_neo4j: root_uri {root_uri!r} cannot be written as an "
-            "IRI, so a superseded issue of this document cannot be told from "
-            "another document. Refusing to wipe."
+            "absolute IRI, so a superseded issue of this document cannot be told "
+            "from another document. Refusing to wipe."
         )
     start_uris = sorted({e["start_uri"] for e in edges})
     safe, unsafe = [], []

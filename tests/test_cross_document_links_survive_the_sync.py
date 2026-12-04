@@ -641,6 +641,45 @@ def test_a_failed_ownership_query_sends_no_wipe_and_leaves_the_link():
     )
 
 
+@pytest.mark.parametrize(
+    "bad_root",
+    [None, "", "dmc-MRAD-A-00-00-00-00A-520A-D"],
+    ids=["none", "empty", "relative"],
+)
+def test_a_root_that_is_not_an_absolute_iri_refuses_before_the_wipe(bad_root):
+    """The issue filter must not be able to fail OPEN.
+
+    `FILTER NOT EXISTS { GRAPH ?g { <root_uri> ?rp ?ro } }` is what tells a
+    superseded issue of this document from another document. Splice a falsy or
+    relative root into it and `<>`, `<None>` and `<dmc-...>` are all legal
+    RELATIVE IRIs: Jena accepts the query, resolves them against the base,
+    matches nothing, and every superseded issue owns the subjects the new issue
+    dropped again. That is P6 with no error anywhere — the one failure mode the
+    guard exists to make loud. The repo does treat the root as possibly falsy
+    (`semantic_assets.py:1837`, `xml_chunks.py:120`), though no wired parser can
+    produce one today, so this pins a total guard rather than an observed bug.
+    """
+    jena = FakeJena()
+    jena.graphs[f"urn:doc:{A_KEY}"] = [
+        (A, RDF_TYPE, f"{MIL}DataModule"),
+        (A, REFERS, B),
+    ]
+    jena.graphs[f"urn:doc:{B_KEY}"] = [(B, RDF_TYPE, f"{MIL}DataModule")]
+    neo4j = FakeNeo4j(jena)
+
+    _ingest(jena, neo4j, A, A_KEY)
+    assert neo4j.rel_exists(A, "refersToDataModule", B)
+
+    mark = len(neo4j.queries)
+    with pytest.raises(RuntimeError, match="cannot be written as an absolute IRI"):
+        _ingest(jena, neo4j, bad_root, B_KEY)
+
+    assert not any("DETACH DELETE" in q for q in neo4j.queries[mark:]), (
+        "the deep wipe was sent with a root that cannot carry the issue filter"
+    )
+    assert neo4j.rel_exists(A, "refersToDataModule", B)
+
+
 def test_the_start_nodes_are_asked_about_in_more_than_one_chunk():
     """The ownership query is a GET, so its size is bounded — measurably.
 
