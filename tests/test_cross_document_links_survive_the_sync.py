@@ -22,6 +22,21 @@ would put a triple in Neo4j that no Jena graph holds. So the carry asks Jena who
 OWNS the start node, and `test_a_dropped_subjects_inbound_edge_is_not_resurrected`
 is that case (gov's probe P1 on 7ee9ce0, which this fix's first version failed).
 
+AND ONE MORE DOOR INTO THE SAME HOLE. "Another urn:doc: graph" is not the same
+as "another document": a superseded ISSUE of this document is its own named
+graph and it owns every subject the new issue removed, so ownership by graph URI
+alone resurrects the same stale edge
+(`test_a_superseded_issues_graph_does_not_own_the_dropped_subject`, gov's probe
+P6 on c88ae12). Nor does every graph own a node — a vocabulary graph does not
+(`test_a_graph_outside_urn_doc_does_not_make_a_dropped_subject_owned`). Since
+the ownership query is a GET with a bounded request size, the start nodes are
+chunked, and `test_the_start_nodes_are_asked_about_in_more_than_one_chunk` pins
+that the chunking is real rather than a first-chunk-only question.
+
+THE FAKE JENA HONOURS ONLY THE FILTERS A QUERY CARRIES. It reads each one out of
+the query text and applies it only when it is there, so deleting a filter from
+the asset fails a test here instead of being re-applied by the double.
+
 WHAT THE FAKE IS AND IS NOT. It models the handful of query shapes this asset
 sends and n10s's observed behaviour — in particular that n10s creates a node for
 an object IRI it does not import as a subject, which the store's own surviving
@@ -66,6 +81,20 @@ B_STEP_Q9 = f"{MIL}step-MRAD-A-00-00-00-00A-520A-D-q9"
 A_KEY = "s1000d/mrad/DMC-MRAD-A-00-00-00-00A-421A-D_000-01_EN-US.XML"
 B_KEY = "s1000d/mrad/DMC-MRAD-A-00-00-00-00A-520A-D_000-01_EN-US.XML"
 
+# THE SAME DOCUMENT AT A LATER ISSUE. The named graph is built from the s3 key
+# (`urn:doc:<key>`) and the key carries the issue, so issue 000-02 arrives as
+# its OWN graph while the 000-01 graph stays in Jena — nothing in doc_tools
+# DROPs or CLEARs a graph. Measured: doc_id is the filename stem
+# (xml_ingestion.py:232) and doc_slug is derived from it (s1000d_rdf.py:122),
+# so the subject IRIs are issue-scoped too; the ROOT, mil:dmc-<DMC>
+# (s1000d_rdf.py:230), is NOT — it is the same IRI at every issue, which is
+# what makes the superseded graph identifiable as this document.
+B_KEY_ISSUE_2 = "s1000d/mrad/DMC-MRAD-A-00-00-00-00A-520A-D_000-02_EN-US.XML"
+
+# A graph that is not a document: no urn:doc: prefix, so nothing in it owns a
+# node for carry purposes.
+VOCAB_GRAPH = "urn:vocab:mil"
+
 
 def _graph_in(query: str) -> str:
     m = re.search(r"GRAPH <([^>]+)>", query)
@@ -81,8 +110,12 @@ class FakeJena:
     url = "http://jena:3030/"
     dataset = "ds"
 
-    def __init__(self):
+    def __init__(self, fail_ownership=False):
         self.graphs = {}
+        # Every ownership query's VALUES block, in order: one entry per chunk,
+        # which is how the request-size bound is observable at all.
+        self.ownership_chunks = []
+        self.fail_ownership = fail_ownership
 
     def get_client(self):
         return self
@@ -95,16 +128,33 @@ class FakeJena:
             # The ownership query: of these nodes, which are subjects of some
             # other urn:doc: graph? A node that is not is this document's own
             # deleted history, not another document's fact.
-            asked = set(
+            asked = frozenset(
                 re.findall(r"<([^>]+)>", re.search(r"VALUES \?s \{([^}]*)\}", query).group(1))
             )
-            excluded = re.search(r"FILTER\(\?g != <([^>]+)>\)", query).group(1)
-            owned = {
-                s
-                for g in self.graphs
-                if g != excluded and g.startswith("urn:doc:")
-                for s in self._subjects_of(g)
-            }
+            self.ownership_chunks.append(asked)
+            if self.fail_ownership:
+                raise RuntimeError("Jena is unreachable")
+            # HONOUR ONLY THE FILTERS THE QUERY ACTUALLY CARRIES. A fake that
+            # applies a filter the asset forgot to send would pass a mutant
+            # that drops it, and gov's review found exactly that hole: each
+            # filter is read out of the query text and applied only when it is
+            # there, so deleting one from the asset fails a test.
+            candidates = set(self.graphs)
+            m = re.search(r"FILTER\(\?g != <([^>]+)>\)", query)
+            if m:
+                candidates -= {m.group(1)}
+            if re.search(r'FILTER\(STRSTARTS\(STR\(\?g\), "urn:doc:"\)\)', query):
+                candidates = {g for g in candidates if g.startswith("urn:doc:")}
+            m = re.search(
+                r"FILTER NOT EXISTS \{ GRAPH \?g \{ <([^>]+)> \?\w+ \?\w+ \} \}", query
+            )
+            if m:
+                # NOT EXISTS is evaluated with ?g bound, so it removes the
+                # GRAPH, not the solution: a graph holding this document's root
+                # as a subject is the same document under another issue.
+                root = m.group(1)
+                candidates = {g for g in candidates if root not in self._subjects_of(g)}
+            owned = {s for g in candidates for s in self._subjects_of(g)}
             return {
                 "results": {
                     "bindings": [{"s": {"value": s}} for s in sorted(asked & owned)]
@@ -148,6 +198,9 @@ class FakeNeo4j:
         self.on_query = on_query
         self.nodes = {}
         self.rels = []
+        # Every query served, so "the store was never touched" is observable
+        # rather than inferred from the surviving data.
+        self.queries = []
 
     def get_client(self):
         return self
@@ -202,6 +255,7 @@ class FakeNeo4j:
     # -- the client interface the asset uses ------------------------------- #
     def execute_query(self, query, parameters=None, db=None):
         p = parameters or {}
+        self.queries.append(query)
         if self.on_query:
             self.on_query(self, query)
         if "DETACH DELETE" in query:
@@ -503,6 +557,156 @@ def test_a_concurrent_wipe_of_the_target_trips_the_link_gate():
 
     with pytest.raises(RuntimeError, match="read-back FAILED"):
         _ingest(jena, neo4j, A, A_KEY)
+
+
+def test_a_superseded_issues_graph_does_not_own_the_dropped_subject():
+    """gov's probe P6 on c88ae12: "another urn:doc: graph" is not "another document".
+
+    Issue 000-02 of B arrives as its own named graph and the 000-01 graph stays
+    in Jena. By URI alone the old issue IS some other urn:doc: graph, and it
+    owns every subject the new issue removed — so ownership-by-URI brings the
+    stale edge straight back, which is the very defect P1 closed.
+
+    The reachable shape is this one rather than the shared-step-IRI one gov
+    sketched: the step IRIs are issue-scoped (the slug carries the issue), so
+    what the old graph shares with the new one is the DMC-based ROOT. One filter
+    tells them apart — a graph holding this document's root as a subject is this
+    document. A genuinely different document's link is carried in the same run,
+    so the filter narrows what counts as another document without narrowing the
+    carry.
+    """
+    jena = FakeJena()
+    jena.graphs[f"urn:doc:{A_KEY}"] = [
+        (A, RDF_TYPE, f"{MIL}DataModule"),
+        (A, REFERS, B),
+    ]
+    jena.graphs[f"urn:doc:{B_KEY}"] = [
+        (B, RDF_TYPE, f"{MIL}DataModule"),
+        (B_STEP_Q9, HAS_NEXT_STEP, B),
+    ]
+    neo4j = FakeNeo4j(jena)
+
+    _ingest(jena, neo4j, B, B_KEY)
+    _ingest(jena, neo4j, A, A_KEY)
+    assert neo4j.rel_exists(B_STEP_Q9, "hasNextStep", B), "issue 000-01 did not import"
+
+    # Issue 000-02 drops the step. The 000-01 graph is untouched.
+    jena.graphs[f"urn:doc:{B_KEY_ISSUE_2}"] = [(B, RDF_TYPE, f"{MIL}DataModule")]
+    result = _ingest(jena, neo4j, B, B_KEY_ISSUE_2)
+
+    assert not neo4j.rel_exists(B_STEP_Q9, "hasNextStep", B), (
+        "a subject of the SUPERSEDED ISSUE of this same document was taken for "
+        "another document's, so the dropped step's inbound edge came back"
+    )
+    assert neo4j.rel_exists(A, "refersToDataModule", B), (
+        "the other document's cross-reference was dropped too — the filter has "
+        "narrowed the carry instead of narrowing what counts as a document"
+    )
+    assert result.metadata["cross_document_edges_carried"] == 1
+    assert result.metadata["cross_document_edges_dropped_as_unowned"] == 1
+
+
+def test_a_failed_ownership_query_sends_no_wipe_and_leaves_the_link():
+    """A run that cannot establish ownership must stop BEFORE the wipe.
+
+    This kills two mutants at once. "Carry nothing when the ownership query
+    fails" is the original defect, and "decide ownership after the wipe" throws
+    the answer away — the start nodes are already gone by then. Both leave the
+    store changed; the asset must leave it untouched, because carrying
+    everything fabricates a triple no graph holds and carrying nothing destroys
+    another document's fact.
+    """
+    jena = FakeJena()
+    jena.graphs[f"urn:doc:{A_KEY}"] = [
+        (A, RDF_TYPE, f"{MIL}DataModule"),
+        (A, REFERS, B),
+    ]
+    jena.graphs[f"urn:doc:{B_KEY}"] = [(B, RDF_TYPE, f"{MIL}DataModule")]
+    neo4j = FakeNeo4j(jena)
+
+    _ingest(jena, neo4j, A, A_KEY)
+    assert neo4j.rel_exists(A, "refersToDataModule", B)
+
+    jena.fail_ownership = True
+    mark = len(neo4j.queries)
+    with pytest.raises(RuntimeError, match="cannot establish cross-document edge ownership"):
+        _ingest(jena, neo4j, B, B_KEY)
+
+    assert not any("DETACH DELETE" in q for q in neo4j.queries[mark:]), (
+        "the deep wipe was sent even though ownership could not be established"
+    )
+    assert neo4j.rel_exists(A, "refersToDataModule", B), (
+        "the link is gone after a run that was supposed to leave the store "
+        "untouched"
+    )
+
+
+def test_the_start_nodes_are_asked_about_in_more_than_one_chunk():
+    """The ownership query is a GET, so its size is bounded — measurably.
+
+    JenaClient.execute_query sets no HTTP method, so SPARQLWrapper sends a GET
+    and the whole encoded query counts against Jetty's default 8 KiB
+    request-header ceiling. Measured on the live IRI shapes, a 500-node chunk
+    encodes to 62,067 bytes and the largest chunk that fits is 61, so the
+    original 500 turned any document with more than ~60 inbound edges into a
+    failed ingest — the raise is unconditional. This pins that the chunking is
+    real and that every start node is still asked about exactly once.
+    """
+    from doc_tools.assets.semantic_assets import _OWNERSHIP_CHUNK
+
+    steps = [f"{MIL}step-MRAD-A-00-00-00-00A-421A-D-s{i:03d}" for i in range(60)]
+    jena = FakeJena()
+    jena.graphs[f"urn:doc:{A_KEY}"] = [(A, RDF_TYPE, f"{MIL}DataModule")] + [
+        (s, REFERS, B) for s in steps
+    ]
+    jena.graphs[f"urn:doc:{B_KEY}"] = [(B, RDF_TYPE, f"{MIL}DataModule")]
+    neo4j = FakeNeo4j(jena)
+
+    _ingest(jena, neo4j, A, A_KEY)
+    result = _ingest(jena, neo4j, B, B_KEY)
+
+    assert len(jena.ownership_chunks) > 1, (
+        f"{len(steps)} start nodes went into {len(jena.ownership_chunks)} "
+        "query(ies) — they are not being chunked, so the GET exceeds the "
+        "request-header ceiling and the run raises"
+    )
+    assert max(len(c) for c in jena.ownership_chunks) <= _OWNERSHIP_CHUNK
+    assert set().union(*jena.ownership_chunks) == set(steps), (
+        "the chunks do not cover exactly the captured start nodes"
+    )
+    assert result.metadata["cross_document_edges_carried"] == len(steps)
+    assert all(neo4j.rel_exists(s, "refersToDataModule", B) for s in steps)
+
+
+def test_a_graph_outside_urn_doc_does_not_make_a_dropped_subject_owned():
+    """Only a DOCUMENT's graph owns a node. A vocabulary graph does not.
+
+    The store holds graphs that are not documents, and a dropped subject may
+    well be typed in one of them. If any graph counted, ownership would be
+    satisfied by a vocabulary entry and the removed step's inbound edge would be
+    restored — P1 all over again, through a different door.
+    """
+    jena = FakeJena()
+    g_b = f"urn:doc:{B_KEY}"
+    jena.graphs[g_b] = [
+        (B, RDF_TYPE, f"{MIL}DataModule"),
+        (B_STEP_Q9, HAS_NEXT_STEP, B),
+    ]
+    # The dropped subject is a subject here too — but this is not a document.
+    jena.graphs[VOCAB_GRAPH] = [(B_STEP_Q9, RDF_TYPE, f"{MIL}ProcedureStep")]
+    neo4j = FakeNeo4j(jena)
+
+    _ingest(jena, neo4j, B, B_KEY)
+    assert neo4j.rel_exists(B_STEP_Q9, "hasNextStep", B)
+
+    jena.graphs[g_b] = [(B, RDF_TYPE, f"{MIL}DataModule")]
+    result = _ingest(jena, neo4j, B, B_KEY)
+
+    assert not neo4j.rel_exists(B_STEP_Q9, "hasNextStep", B), (
+        "a non-document graph was allowed to own the start node, so this "
+        "document's own deleted history was carried across its wipe"
+    )
+    assert result.metadata["cross_document_edges_dropped_as_unowned"] == 1
 
 
 def test_the_counts_are_reported_in_the_asset_metadata():

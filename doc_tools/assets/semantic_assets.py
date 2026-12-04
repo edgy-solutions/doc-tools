@@ -2017,13 +2017,16 @@ def sync_jena_to_neo4j(context: AssetExecutionContext, upload_to_jena: dict, jen
     # step still holding an inbound edge. Restoring that would put a triple in
     # Neo4j that no Jena graph holds, and a walk back along it would reach a
     # step the procedure no longer has. So an edge is carried only when its
-    # start node is a subject of some OTHER urn:doc: graph in Jena — only then
-    # is it another document's fact rather than this one's deleted history.
-    # Found by gov's review of 7ee9ce0 (probe P1); ruled by the architect
-    # 2026-12-02: decide by ownership, not by a list of link types.
+    # start node is a subject of some OTHER urn:doc: graph in Jena — which
+    # establishes that another document owns the start node, not that another
+    # document stated the edge. Found by gov's review of 7ee9ce0 (probe P1);
+    # ruled by the architect 2026-12-02: decide by ownership, not by a list of
+    # link types. root_uri goes in because a superseded ISSUE of this document
+    # is its own urn:doc: graph (gov's probe P6) and must not pass for another
+    # document.
     inbound_edges = _capture_inbound_cross_document_edges(neo4j_client, uri_list, context)
     carried_edges = _keep_edges_owned_by_another_document(
-        jena_client, graph_uri, inbound_edges, context
+        jena_client, graph_uri, root_uri, inbound_edges, context
     )
 
     # 2. Deep Wipe in Neo4j
@@ -2292,8 +2295,28 @@ def _capture_inbound_cross_document_edges(neo4j_client, uri_list, context):
     return edges
 
 
-def _keep_edges_owned_by_another_document(jena_client, graph_uri, edges, context):
-    """Of the captured inbound edges, the ones ANOTHER document actually asserts.
+# How many start nodes go into one ownership query. It is a REQUEST-SIZE
+# bound, not a tuning knob: JenaClient.execute_query sets no HTTP method, so
+# SPARQLWrapper sends a GET and the whole encoded query counts against Jetty's
+# default 8 KiB request-header ceiling, not against a body limit. Measured on
+# the live IRI shapes (namespace 39 chars; a doc-slug-scoped step local name
+# 51), encoded as SPARQLWrapper encodes it, counting the request line:
+#
+#     n=25 -> 3,642 B      n=50 -> 6,717 B      n=100 -> 12,867 B (over)
+#     n=500 -> 62,067 B (over by 7.6x)   largest n that fits -> 61
+#
+# 500 was over the ceiling for any document with more than ~60 captured start
+# nodes, and a run that cannot establish ownership raises before the wipe, so
+# the previous value turned a large document into a failed ingest. 25 holds at
+# under half the ceiling and leaves room for a longer s3 key and for the other
+# request headers. Found by gov's review of c88ae12.
+_OWNERSHIP_CHUNK = 25
+
+
+def _keep_edges_owned_by_another_document(
+    jena_client, graph_uri, root_uri, edges, context
+):
+    """Of the captured inbound edges, the ones ANOTHER DOCUMENT asserts.
 
     "Not a subject of this document" is two different things. One is a subject
     of another document's named graph — a cross-reference, a fact this run does
@@ -2304,10 +2327,25 @@ def _keep_edges_owned_by_another_document(jena_client, graph_uri, edges, context
     would reach a step the procedure no longer has.
 
     So ownership decides, by asking Jena which of the captured start nodes is a
-    subject of some other urn:doc: graph. Deciding instead by a list of link
-    types would carry the same stale edge whenever the dropped subject happened
-    to use a registered predicate, and would silently drop a cross-reference the
-    day a writer adds a predicate to the ontology and not to the registry.
+    subject of some other document's urn:doc: graph. Deciding instead by a list
+    of link types would carry the same stale edge whenever the dropped subject
+    happened to use a registered predicate, and would silently drop a
+    cross-reference the day a writer adds a predicate to the ontology and not to
+    the registry.
+
+    WHICH GRAPHS COUNT AS ANOTHER DOCUMENT is the part that needs the root. A
+    graph is named from the s3 key and the key carries the issue
+    (`..._000-01_EN-US.XML`), so issue 000-02 arriving as its own file is a new
+    graph while the 000-01 graph stays in Jena — nothing in doc_tools DROPs or
+    CLEARs a graph. By URI alone the old issue is "some other urn:doc: graph",
+    and it owns every subject the new issue removed, which brings the stale edge
+    straight back. A graph holding this document's ROOT as a subject is the same
+    document under another issue, so it is excluded. Found by gov's probe P6 on
+    c88ae12.
+
+    Note the limit of the question asked: this establishes who owns the START
+    NODE, not who states the EDGE. Where two documents both hold a node as a
+    subject, an edge only a superseded revision stated can still be carried.
 
     Raises if Jena cannot answer: this runs BEFORE the wipe, so a run that
     cannot tell a cross-reference from deleted history stops with the store
@@ -2316,6 +2354,16 @@ def _keep_edges_owned_by_another_document(jena_client, graph_uri, edges, context
     """
     if not edges:
         return []
+    # The root is spliced inside <...>, so it gets the same refusal the
+    # superseding query at :1842 applies rather than being quoted around. It
+    # cannot be dropped silently: without it the old issue's graph passes for
+    # another document.
+    if set('<>"{}|^`\\') & set(str(root_uri)) or any(c.isspace() for c in str(root_uri)):
+        raise RuntimeError(
+            f"sync_jena_to_neo4j: root_uri {root_uri!r} cannot be written as an "
+            "IRI, so a superseded issue of this document cannot be told from "
+            "another document. Refusing to wipe."
+        )
     start_uris = sorted({e["start_uri"] for e in edges})
     safe, unsafe = [], []
     for uri in start_uris:
@@ -2332,8 +2380,8 @@ def _keep_edges_owned_by_another_document(jena_client, graph_uri, edges, context
             "will not be carried."
         )
     owned = set()
-    for i in range(0, len(safe), 500):
-        chunk = safe[i : i + 500]
+    for i in range(0, len(safe), _OWNERSHIP_CHUNK):
+        chunk = safe[i : i + _OWNERSHIP_CHUNK]
         values = " ".join(f"<{u}>" for u in chunk)
         query = f"""
         SELECT DISTINCT ?s WHERE {{
@@ -2341,6 +2389,7 @@ def _keep_edges_owned_by_another_document(jena_client, graph_uri, edges, context
           GRAPH ?g {{ ?s ?p ?o }}
           FILTER(?g != <{graph_uri}>)
           FILTER(STRSTARTS(STR(?g), "urn:doc:"))
+          FILTER NOT EXISTS {{ GRAPH ?g {{ <{root_uri}> ?rp ?ro }} }}
         }}
         """
         try:
