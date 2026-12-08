@@ -9,18 +9,36 @@ already in Weaviate.
 WHAT THE SKIP IS ALLOWED TO ASSUME, and this is the whole safety argument:
 nothing. A class is skipped only when THIS run read the stored row, recomputed
 its content hash from the row's own properties, found it equal to the hash of
-the row it was about to write, AND saw that the stored row carries a vector.
-Anything else -- no stored row, an unreadable chunk, a changed definition, a
-row whose vector is absent -- embeds and writes exactly as before. So every
-failure of the mechanism costs WORK, never correctness.
+the row it was about to write, AND saw a vector in the NAMED space the
+collection is indexed on. Anything else -- no stored row, an unreadable chunk,
+a changed definition, a row with no vector, a row whose vector sits only in the
+legacy unnamed slot or in some other named space -- embeds and writes exactly
+as before. So every failure of the mechanism costs WORK, never correctness.
+
+"IN THE NAMED SPACE" IS LOAD-BEARING AND WAS NOT FREE: the condition first
+shipped as `include_vector=True` and `bool(obj.vector)`, which the client
+answers for a legacy-slot row with `{"default": vec}` -- the named space's own
+key. That skipped the one row shape the re-drive exists to repair. See the
+second control below.
 
 TWO CONTROLS THAT MATTER MORE THAN THE SAVING:
 
-  * `test_an_unchanged_row_WITHOUT_a_vector_is_still_embedded` -- rows written
-    thin by an embed-gateway blip, and rows predating the named-space fix of
-    2026-09-19, have matching content and no vector. They are precisely what a
-    re-drive exists to repair; a content-only skip would freeze them
-    unsearchable for ever.
+  * `test_an_unchanged_row_WITHOUT_a_vector_is_still_embedded` -- a row written
+    thin by an embed-gateway blip has matching content and no vector at all. It
+    is precisely what a re-drive exists to repair; a content-only skip would
+    freeze it unsearchable for ever.
+  * `test_a_LEGACY_SLOT_row_with_unchanged_content_is_still_embedded` -- a row
+    predating the named-space fix of 2026-09-19 is a DIFFERENT SHAPE, and the
+    first version of this skip got it wrong. Its vector is in the legacy
+    unnamed slot and the named `default` space is empty, so the store cannot
+    retrieve it; but the client hands a legacy vector back under the key
+    `"default"` when asked with `include_vector=True`, so the row read as
+    vector-bearing and was skipped. The read asks for the named space BY NAME
+    (`include_vector=["default"]`) and the decision is
+    `_row_holds_named_vector`. Found by gov's review of #239 at c6c51f7c, which
+    also named the reason no test could see it: THE FAKE ANSWERED THE SAME
+    WHATEVER WAS ASKED FOR. It now answers by what is asked, from the pinned
+    client's own two lines -- see `_as_the_client_returns`.
   * `test_the_round_trip_agrees_with_what_the_writer_WROTE` -- the hash is
     computed over the planned row and compared against a hash recomputed from
     the STORED row. Two hash sites that can disagree would skip a row whose
@@ -67,7 +85,8 @@ _NAMES = (
     "_META_ONTOLOGY_IRI_PREFIXES", "EXCLUSION_META_ONTOLOGY",
     "EXCLUSION_RESPONSE_SHAPE", "_ROW_CONTENT_FIELDS", "_REFRESH_ALL_ENV",
     "ontology_row_content_hash", "_refresh_all_requested",
-    "_fetch_stored_row_state",
+    "_fetch_stored_row_state", "_row_holds_named_vector",
+    "_NAMED_VECTOR_SPACE",
 )
 
 
@@ -109,6 +128,58 @@ def _ctx():
     return ctx
 
 
+class _StoredVector:
+    """What the STORE holds for one row, kept as the server's two slots.
+
+    `legacy` is the pre-2026-09-19 unnamed slot; `named` are the named vector
+    spaces the collection is indexed on. They are separate here because the
+    client COLLAPSES them, and a fake that returned one shape whatever was
+    asked for could not tell a legacy row from a repaired one -- which is
+    precisely how the first version of this skip shipped a bug past 26 tests.
+    """
+
+    def __init__(self, legacy=None, named=None):
+        self.legacy = legacy
+        self.named = dict(named or {})
+
+
+def _legacy_only(vec=None):
+    """A row written before the named-space fix: vector in the legacy slot,
+    named space EMPTY. The row a re-drive exists to repair."""
+    return _StoredVector(legacy=[0.5] * 768 if vec is None else vec)
+
+
+def _as_the_client_returns(stored_vector, include_vector):
+    """Answer `fetch_objects` the way weaviate-client 4.21.3 does.
+
+    Measured from the pinned client, not guessed:
+
+      * `_MetadataQuery.from_public` (`collections/classes/grpc.py:146-158`)
+        sends a BOOL as `vector` (legacy slot) and a LIST as `vectors` (named).
+      * `__extract_vector_for_object` (`queries/base_executor.py:161-163`)
+        returns legacy bytes as `{"default": vec}` AND RETURNS THERE, so a
+        bool read never reaches the named spaces at all.
+
+    That key collision is the defect's whole mechanism: under
+    `include_vector=True` a legacy-only row is indistinguishable from a row
+    whose named `default` space is full.
+    """
+    if isinstance(stored_vector, _StoredVector):
+        legacy, named = stored_vector.legacy, stored_vector.named
+    elif isinstance(stored_vector, dict):
+        legacy, named = None, dict(stored_vector)
+    else:
+        legacy, named = None, {}
+
+    if include_vector is True:
+        if legacy is not None:
+            return {"default": list(legacy)}
+        return dict(named)
+    if isinstance(include_vector, list):
+        return {k: list(v) for k, v in named.items() if k in include_vector}
+    return {}
+
+
 def _stored_object(props: dict, vector):
     obj = MagicMock()
     obj.properties = dict(props)
@@ -141,8 +212,10 @@ def _run_writer(classes, *, stored, embed=None, fetch_raises=False, domain="mesh
         fetch_calls.append(kwargs)
         if fetch_raises:
             raise RuntimeError("connection reset")
+        asked = kwargs.get("include_vector", False)
         return _Result([
-            _stored_object(props, vector) for props, vector in stored.values()
+            _stored_object(props, _as_the_client_returns(vector, asked))
+            for props, vector in stored.values()
         ])
 
     collection = MagicMock()
@@ -196,6 +269,7 @@ def _run_writer(classes, *, stored, embed=None, fetch_raises=False, domain="mesh
         "embedded": embed_inputs,
         "probed": [c["uri"] for c in (probed[0] if probed else [])],
         "reads": len(fetch_calls),
+        "read_kwargs": fetch_calls,
         "ctx": ctx,
     }
 
@@ -258,6 +332,28 @@ def test_a_separator_inside_a_value_cannot_forge_another_row():
     other = dict(one)
     other["label"], other["definition"] = "a\x1fb", ""
     assert _HASH(one) != _HASH(other)
+
+
+def test_the_LENGTH_PREFIX_holds_a_value_that_carries_a_field_boundary():
+    """A mutant dropping `len(value)` from the digest survived gov's run of
+    #239: the separator test above does not catch it, because the `\\x1f` still
+    lands in a different place in the two streams it compares.
+
+    This pair collides exactly. Without the length prefix both rows stream as
+      `label:a\\x1fdefinition:b\\x1fdefinition:c\\x1f`
+    so a definition moving into the label reads as no change at all -- a row
+    whose content DID change, skipped for ever. Derived here rather than taken
+    from the review: the pair the review suggested does not in fact collide,
+    because the separator still separates it."""
+    one = _row_as_written(_CLASSES[0])
+    one["label"], one["definition"] = "a\x1fdefinition:b", "c"
+    other = _row_as_written(_CLASSES[0])
+    other["label"], other["definition"] = "a", "b\x1fdefinition:c"
+
+    assert _HASH(one) != _HASH(other), (
+        "two different rows hash alike; the length prefix is not holding the "
+        "field boundary"
+    )
 
 
 def test_absent_and_empty_hash_ALIKE():
@@ -343,6 +439,104 @@ def test_an_unchanged_row_WITHOUT_a_vector_is_still_embedded():
     assert obs["tally"]["skipped_content_unchanged"] == 0
 
 
+def test_a_LEGACY_SLOT_row_with_unchanged_content_is_still_embedded():
+    """THE CASE THE FIRST VERSION OF THIS SKIP GOT WRONG, found by gov's review
+    of #239 at c6c51f7c and re-measured here against the pinned client.
+
+    A row written before the named-space fix of 2026-09-19 holds its vector in
+    the LEGACY unnamed slot; the named `default` space the collection is indexed
+    on is empty, so the store cannot retrieve it by its own vector. Its content
+    is unchanged, so conditions 1-3 pass. Condition 4 is the only thing standing
+    between it and a permanent skip.
+
+    Read with `include_vector=True` the client hands that legacy vector back as
+    `{"default": vec}` -- the same key as the named space -- so the row read as
+    vector-bearing and was SKIPPED: the re-drive stopped performing the one
+    write that repairs it, silently, because nothing in the asset asks the store
+    to USE the vector. Read by name, the row reads as vectorless and is
+    embedded and written. That is this test."""
+    stored = {
+        c["uri"]: (_row_as_written(c), _legacy_only()) for c in _CLASSES
+    }
+
+    obs = _run_writer(_CLASSES, stored=stored)
+
+    assert len(obs["embedded"]) == 2, "a legacy-slot row was skipped, not repaired"
+    assert set(obs["written"]) == {A, B}
+    assert obs["tally"]["skipped_content_unchanged"] == 0
+
+
+def test_a_MIXED_partition_repairs_the_legacy_row_and_skips_the_named_one():
+    """The two shapes are decided independently, in one read. A legacy row next
+    to a repaired one must not be carried along by it."""
+    stored = {
+        A: (_row_as_written(_CLASSES[0]), _legacy_only()),
+        B: (_row_as_written(_CLASSES[1]), {"default": [0.5] * 768}),
+    }
+
+    obs = _run_writer(_CLASSES, stored=stored)
+
+    assert set(obs["written"]) == {A}, "the legacy row is the one that needs the write"
+    assert len(obs["embedded"]) == 1
+    assert obs["tally"]["skipped_content_unchanged"] == 1
+
+
+def test_the_stored_row_READ_asks_for_the_NAMED_space_by_name():
+    """Pins the fix at the call, not only at its effect. `include_vector=True`
+    here is the defect: a bool reads the legacy slot
+    (`_MetadataQuery.from_public` maps a bool to `vector`, a list to `vectors`),
+    and the legacy answer wears the named space's key."""
+    obs = _run_writer(_CLASSES, stored=_stored_unchanged(_CLASSES))
+
+    asked = obs["read_kwargs"][0]["include_vector"]
+    assert asked == ["default"], (
+        f"the stored-row read asked for {asked!r}; a bool reads the legacy "
+        f"unnamed slot and cannot tell a pre-fix row from a repaired one"
+    )
+
+
+def test_a_row_whose_vector_is_in_ANOTHER_named_space_is_embedded():
+    """A vector in a space this collection does not search on is no use to it.
+    Only the space we index on counts."""
+    stored = {
+        c["uri"]: (_row_as_written(c), {"someother": [0.5] * 768})
+        for c in _CLASSES
+    }
+
+    obs = _run_writer(_CLASSES, stored=stored)
+
+    assert len(obs["embedded"]) == 2
+    assert obs["tally"]["skipped_content_unchanged"] == 0
+
+
+@pytest.mark.parametrize("vector, expected", [
+    ({"default": [0.1, 0.2]}, True),
+    ({"default": []}, False),
+    ({"someother": [0.1]}, False),
+    ({}, False),
+    (None, False),
+    ([0.1, 0.2], False),
+    ("not a vector", False),
+])
+def test_the_named_vector_decision_reads_only_the_space_we_index_on(vector, expected):
+    """Every non-dict shape reads as "no named vector", which embeds. A false
+    no costs one call; a false yes leaves a row unsearchable for ever.
+
+    HONEST LIMIT, measured 2026-12-08 and recorded so it is not re-derived: of
+    the two halves of this fix, only the READ is observable end to end. Putting
+    `bool(obj.vector)` back at the call site while keeping
+    `include_vector=["default"]` passes all 44 tests in this file, because a
+    faithful fake answers a named read with named spaces only, so `{}` and
+    "no named vector" agree. `_row_holds_named_vector` is therefore DEFENCE IN
+    DEPTH, not the load-bearing half: it holds the line if a server ever
+    answers a named request with a shape the client did not ask for. It is
+    tested here directly rather than through a contrived end-to-end case,
+    because manufacturing a kill for it would mean a fake that lies about the
+    client -- which is the exact fault that let the original defect through."""
+    ns = _load("_NAMED_VECTOR_SPACE", "_row_holds_named_vector")
+    assert ns["_row_holds_named_vector"](vector) is expected
+
+
 def test_a_class_with_no_stored_row_is_embedded_and_written():
     obs = _run_writer(_CLASSES, stored={})
     assert len(obs["embedded"]) == 2
@@ -384,6 +578,22 @@ def test_a_falsey_refresh_all_leaves_the_skip_ON(monkeypatch, value):
     monkeypatch.setenv("ONTOLOGY_EMBED_REFRESH_ALL", value)
     obs = _run_writer(_CLASSES, stored=_stored_unchanged(_CLASSES))
     assert obs["tally"]["skipped_content_unchanged"] == 2
+
+
+@pytest.mark.parametrize("value", ["1", "true", "yes", "on", "TRUE", " on "])
+def test_EVERY_truthy_refresh_all_spelling_turns_the_skip_OFF(monkeypatch, value):
+    """A mutant narrowing this switch to `1` alone survived gov's run of #239,
+    because `1` was the only spelling tested. The remedy for a stale pool is
+    this switch; a spelling it silently ignores is a remedy that does nothing
+    while the operator believes it worked. The falsy list above is matched
+    value for value."""
+    monkeypatch.setenv("ONTOLOGY_EMBED_REFRESH_ALL", value)
+    obs = _run_writer(_CLASSES, stored=_stored_unchanged(_CLASSES))
+
+    assert obs["tally"]["skipped_content_unchanged"] == 0, (
+        f"{value!r} did not turn the skip off"
+    )
+    assert obs["reads"] == 0
 
 
 # ---------------------------------------------------------------------------

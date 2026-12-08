@@ -736,6 +736,28 @@ def ontology_row_content_hash(props: dict) -> str:
     return h.hexdigest()[:16]
 
 
+#: The named vector space this collection is INDEXED on. Named `default`, which
+#: is confusingly also the key the client uses when it hands back a vector from
+#: the legacy unnamed slot -- the collision is the client's, and it is exactly
+#: why `_fetch_stored_row_state` has to ask for this name rather than pass a
+#: bool. See that function's docstring for the two client lines that do it.
+_NAMED_VECTOR_SPACE = "default"
+
+
+def _row_holds_named_vector(vector) -> bool:
+    """Does a stored row carry a vector in the NAMED space we index on?
+
+    The client answers a named read with a dict keyed by space name. Anything
+    else -- None, an empty dict, a bare list from some other client shape -- is
+    read as "no named vector", which embeds and writes the row exactly as
+    before. That is the safe direction on purpose: a false "no" costs one
+    embedding call, a false "yes" leaves a row unsearchable for ever.
+    """
+    if not isinstance(vector, dict):
+        return False
+    return bool(vector.get(_NAMED_VECTOR_SPACE))
+
+
 def _refresh_all_requested() -> bool:
     """Is a full re-embed asked for by configuration?"""
     return os.getenv(_REFRESH_ALL_ENV, "").strip().lower() in {
@@ -757,6 +779,39 @@ def _fetch_stored_row_state(collection, to_write: list[dict], context) -> dict:
     embedded and written exactly as before. Every failure here therefore costs
     work and never correctness: a skip is only ever taken on a row this run
     READ, whose content it COMPARED, and whose vector it SAW.
+
+    THE VECTOR IS READ BY NAME, `include_vector=["default"]`, and the decision
+    is `vector.get("default")` -- NOT `include_vector=True`. The difference is
+    the whole repair case, and it is the client's, not the server's. Measured in
+    this repo's pinned weaviate-client 4.21.3:
+
+      * `_MetadataQuery.from_public` (`collections/classes/grpc.py:146-158`)
+        sends a BOOL as `vector` (the legacy unnamed slot) and a LIST as
+        `vectors` (named spaces).
+      * `_BaseExecutor.__extract_vector_for_object`
+        (`collections/queries/base_executor.py:161-163`) returns legacy
+        `vector_bytes` as `{"default": vec}` and RETURNS THERE -- it never
+        looks at the named spaces when the legacy bytes are present.
+
+    So a row predating the named-space fix of 2026-09-19, whose vector sits in
+    the legacy slot and whose named `default` space is empty, read with
+    `include_vector=True` comes back as `{"default": [...]}`. `bool()` of that
+    is True, the row passes this condition, and the re-drive SKIPS the exact row
+    it exists to repair -- leaving it vector-dead with no log line, because the
+    collection is indexed on the named space. That is the trap this module
+    already records at `seal_a_written_row_is_RETRIEVABLE`: every instrument
+    that asks "does this row have a vector" says yes.
+
+    Asking for the named space by name reads a legacy-only row as vectorless, so
+    it is embedded and written into the named space, which is the write that
+    repairs it. If a server ever refuses the named read, the chunk is unreadable
+    and the existing path re-embeds it -- work, not correctness. And if a server
+    were to answer a named request with legacy bytes anyway, this reads exactly
+    as it did before the fix: no worse, never wrong.
+
+    `_vectorless_write_verdict` reads the same field with `include_vector=True`
+    and that is CORRECT there and must stay: its question is "would this write
+    destroy a vector that exists", so it has to see a legacy vector too.
     """
     from weaviate.classes.query import Filter
 
@@ -777,7 +832,11 @@ def _fetch_stored_row_state(collection, to_write: list[dict], context) -> dict:
                 ),
                 limit=len(batch_uris),
                 return_properties=list(_ROW_CONTENT_FIELDS),
-                include_vector=True,
+                # BY NAME, not `True`. See this function's docstring: a bool
+                # reads the LEGACY unnamed slot and reports a pre-2026-09-19
+                # row as vector-bearing, which skips the row the re-drive
+                # exists to repair.
+                include_vector=[_NAMED_VECTOR_SPACE],
             )
             objects = list(res.objects)
         except Exception as e:
@@ -797,7 +856,7 @@ def _fetch_stored_row_state(collection, to_write: list[dict], context) -> dict:
                 continue
             state[str(uri)] = (
                 ontology_row_content_hash(props),
-                bool(getattr(obj, "vector", None)),
+                _row_holds_named_vector(getattr(obj, "vector", None)),
             )
     if failures:
         context.log.warning(
