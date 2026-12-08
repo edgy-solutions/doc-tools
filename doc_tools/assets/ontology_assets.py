@@ -678,6 +678,195 @@ def seal_a_written_row_is_RETRIEVABLE(
     return probe_uri
 
 
+# ===========================================================================
+# CONTENT-HASH SKIP: never re-embed a class whose content has not changed
+# ===========================================================================
+# THE COST THIS REMOVES. Every re-sync embedded every declared class
+# unconditionally -- one LiteLLM /embeddings call per class, in series, for a
+# pool the 2026-12-07 dispatch puts at 1,082 classes (their figure, not a
+# measurement taken here). Re-driving an ontology whose classes had not changed
+# paid that cost in full to store vectors identical to the ones already there.
+#
+# WHAT THE HASH COVERS: the row's own written content, field name included and
+# every value length-prefixed, so neither a value moving between fields nor a
+# separator inside a value can make two different rows hash alike. The embedded
+# text is derived from `label` and `definition` alone (see `_humanize_label`
+# and the `embed_input` expression in the writer), and both are in the hash, so
+# an unchanged hash means the row we would write AND the text we would embed
+# are already the ones in the store.
+#
+# WHAT THE HASH CANNOT SEE, stated rather than left to be discovered. The
+# stored side is RECOMPUTED from the stored row's properties using the code of
+# THIS run; no hash is persisted anywhere. A change to the embedding model
+# (`LLM_EMBED_MODEL`), to the task prefix, or to `_humanize_label` therefore
+# leaves both sides agreeing while every stored vector is stale. That hole is
+# closed deliberately, not automatically: set ONTOLOGY_EMBED_REFRESH_ALL=1 and
+# no class is skipped. Closing it automatically needs a `content_hash` PROPERTY
+# written beside the vector in the same PUT, which on every deployed cluster
+# means `add_property` against an existing shared collection -- a schema change
+# to state no single lane owns, so it is the architect's call and is not taken
+# here. This function is the hash such a property would store.
+_ROW_CONTENT_FIELDS: tuple[str, ...] = (
+    "uri", "label", "definition", "domain", "source_ontology",
+)
+
+#: Set truthy to skip nothing. The case it names is "the embedding contract
+#: changed, so the stored vectors are stale even though the content is not" --
+#: a model swap, a prefix change, a humanizer change. Config names the case;
+#: the code only implements the mechanism.
+_REFRESH_ALL_ENV = "ONTOLOGY_EMBED_REFRESH_ALL"
+
+
+def ontology_row_content_hash(props: dict) -> str:
+    """sha256 (first 16 hex) over an OntologyClass row's written content.
+
+    ABSENT AND EMPTY HASH ALIKE, on purpose: the writer stores "" for a missing
+    definition, so a row re-read from the store cannot tell the two apart
+    either, and a hash that distinguished them would report a change no
+    instrument could show.
+    """
+    import hashlib
+
+    h = hashlib.sha256()
+    for field in _ROW_CONTENT_FIELDS:
+        value = str(props.get(field) or "")
+        h.update(f"{field}:{len(value)}:".encode("utf-8"))
+        h.update(value.encode("utf-8"))
+        h.update(b"\x1f")
+    return h.hexdigest()[:16]
+
+
+#: The named vector space this collection is INDEXED on. Named `default`, which
+#: is confusingly also the key the client uses when it hands back a vector from
+#: the legacy unnamed slot -- the collision is the client's, and it is exactly
+#: why `_fetch_stored_row_state` has to ask for this name rather than pass a
+#: bool. See that function's docstring for the two client lines that do it.
+_NAMED_VECTOR_SPACE = "default"
+
+
+def _row_holds_named_vector(vector) -> bool:
+    """Does a stored row carry a vector in the NAMED space we index on?
+
+    The client answers a named read with a dict keyed by space name. Anything
+    else -- None, an empty dict, a bare list from some other client shape -- is
+    read as "no named vector", which embeds and writes the row exactly as
+    before. That is the safe direction on purpose: a false "no" costs one
+    embedding call, a false "yes" leaves a row unsearchable for ever.
+    """
+    if not isinstance(vector, dict):
+        return False
+    return bool(vector.get(_NAMED_VECTOR_SPACE))
+
+
+def _refresh_all_requested() -> bool:
+    """Is a full re-embed asked for by configuration?"""
+    return os.getenv(_REFRESH_ALL_ENV, "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
+def _fetch_stored_row_state(collection, to_write: list[dict], context) -> dict:
+    """uri -> (content hash of the STORED row, whether that row holds a vector).
+
+    ONE read per 100 classes, never one per class: the point of the skip is to
+    remove per-class work, and deciding it with a per-class round-trip would
+    trade a model call for an HTTP call instead of removing one. Same chunked
+    `Filter.by_id().contains_any` shape as `seal_declared_classes_are_rows`,
+    for the same reason -- it asks the store about the exact uuids the write
+    would land on rather than a count-shaped approximation of them.
+
+    A CHUNK WE COULD NOT READ YIELDS NO ENTRIES, and a class with no entry is
+    embedded and written exactly as before. Every failure here therefore costs
+    work and never correctness: a skip is only ever taken on a row this run
+    READ, whose content it COMPARED, and whose vector it SAW.
+
+    THE VECTOR IS READ BY NAME, `include_vector=["default"]`, and the decision
+    is `vector.get("default")` -- NOT `include_vector=True`. The difference is
+    the whole repair case, and it is the client's, not the server's. Measured in
+    this repo's pinned weaviate-client 4.21.3:
+
+      * `_MetadataQuery.from_public` (`collections/classes/grpc.py:146-158`)
+        sends a BOOL as `vector` (the legacy unnamed slot) and a LIST as
+        `vectors` (named spaces).
+      * `_BaseExecutor.__extract_vector_for_object`
+        (`collections/queries/base_executor.py:161-163`) returns legacy
+        `vector_bytes` as `{"default": vec}` and RETURNS THERE -- it never
+        looks at the named spaces when the legacy bytes are present.
+
+    So a row predating the named-space fix of 2026-09-19, whose vector sits in
+    the legacy slot and whose named `default` space is empty, read with
+    `include_vector=True` comes back as `{"default": [...]}`. `bool()` of that
+    is True, the row passes this condition, and the re-drive SKIPS the exact row
+    it exists to repair -- leaving it vector-dead with no log line, because the
+    collection is indexed on the named space. That is the trap this module
+    already records at `seal_a_written_row_is_RETRIEVABLE`: every instrument
+    that asks "does this row have a vector" says yes.
+
+    Asking for the named space by name reads a legacy-only row as vectorless, so
+    it is embedded and written into the named space, which is the write that
+    repairs it. If a server ever refuses the named read, the chunk is unreadable
+    and the existing path re-embeds it -- work, not correctness. And if a server
+    were to answer a named request with legacy bytes anyway, this reads exactly
+    as it did before the fix: no worse, never wrong.
+
+    `_vectorless_write_verdict` reads the same field with `include_vector=True`
+    and that is CORRECT there and must stay: its question is "would this write
+    destroy a vector that exists", so it has to see a legacy vector too.
+    """
+    from weaviate.classes.query import Filter
+
+    state: dict = {}
+    if not to_write:
+        return state
+
+    uris = sorted({str(c["uri"]) for c in to_write})
+    chunk = 100
+    total_chunks = (len(uris) + chunk - 1) // chunk
+    failures = 0
+    for i in range(0, len(uris), chunk):
+        batch_uris = uris[i:i + chunk]
+        try:
+            res = collection.query.fetch_objects(
+                filters=Filter.by_id().contains_any(
+                    [generate_uuid5(u) for u in batch_uris]
+                ),
+                limit=len(batch_uris),
+                return_properties=list(_ROW_CONTENT_FIELDS),
+                # BY NAME, not `True`. See this function's docstring: a bool
+                # reads the LEGACY unnamed slot and reports a pre-2026-09-19
+                # row as vector-bearing, which skips the row the re-drive
+                # exists to repair.
+                include_vector=[_NAMED_VECTOR_SPACE],
+            )
+            objects = list(res.objects)
+        except Exception as e:
+            failures += 1
+            if failures == 1:
+                context.log.warning(
+                    f"could not read stored OntologyClass rows for the "
+                    f"content-hash skip ({e}); every class in that chunk is "
+                    f"re-embedded and rewritten as before. This costs work, "
+                    f"not correctness."
+                )
+            continue
+        for obj in objects:
+            props = getattr(obj, "properties", None) or {}
+            uri = props.get("uri")
+            if not uri:
+                continue
+            state[str(uri)] = (
+                ontology_row_content_hash(props),
+                _row_holds_named_vector(getattr(obj, "vector", None)),
+            )
+    if failures:
+        context.log.warning(
+            f"{failures} of {total_chunks} stored-row chunk(s) were unreadable; "
+            f"the content-hash skip was decided on {len(state)} of "
+            f"{len(uris)} declared class(es)."
+        )
+    return state
+
+
 def _vectorless_write_verdict(collection, row_uuid, uri: str, context) -> str:
     """Would writing this row WITHOUT a vector destroy a vector that is already
     stored? Returns "written_without_vector" (safe to write) or
@@ -918,6 +1107,23 @@ def sync_ontology_to_weaviate(extracted_classes: list[dict], domain: str, contex
         vector_bearing: list[dict] = []
         wrote_without_vector: list[str] = []
         refused_to_strip: list[str] = []
+        skipped_unchanged: list[dict] = []
+
+        # WHAT THE STORE ALREADY HOLDS, read once for the whole partition so
+        # each class's decision below is local and free. See
+        # `_fetch_stored_row_state` for what an unreadable chunk costs (work,
+        # never correctness) and `ontology_row_content_hash` for what the hash
+        # covers and what it cannot see.
+        if _refresh_all_requested():
+            context.log.info(
+                f"{_REFRESH_ALL_ENV} is set: re-embedding every declared class "
+                f"and not reading the stored rows at all."
+            )
+            stored_state: dict = {}
+        else:
+            stored_state = _fetch_stored_row_state(
+                collection, domain_classes, context
+            )
 
         for cls in domain_classes:
             # Use the URI to generate a deterministic UUID
@@ -933,6 +1139,42 @@ def sync_ontology_to_weaviate(extracted_classes: list[dict], domain: str, contex
             # Absent stays absent: empty string in the row, label-only
             # in the vector.
             safe_definition = str(cls["definition"]) if cls.get("definition") else ""
+
+            # THE ROW EXACTLY AS IT WILL BE WRITTEN, built before the embed so
+            # that the hash deciding the skip is over the bytes that would
+            # land, not over a second copy of them that could drift from the
+            # write it claims to describe.
+            row_props: dict = {
+                "uri": str(cls["uri"]),
+                "label": safe_label,
+                "definition": safe_definition,
+                "domain": domain.upper(),
+                # Absent on rows written before 2026-09-19. The sentinel
+                # reports that as UNATTRIBUTED rather than as a missing
+                # ingest -- an old row and an absent row are different
+                # facts and must not be collapsed.
+                "source_ontology": source_ontology or "",
+            }
+            stored_hash, stored_has_vector = stored_state.get(
+                str(cls["uri"]), (None, False)
+            )
+            if stored_has_vector and stored_hash == ontology_row_content_hash(
+                row_props
+            ):
+                # UNCHANGED AND ALREADY VECTORISED: no embedding call, and no
+                # write either. The write is what the embed was for -- re-
+                # PUTting identical properties with a freshly computed
+                # identical vector buys nothing -- and a skip cannot hide a
+                # missing row, because `seal_declared_classes_are_rows` below
+                # still reads back every declared class by its uuid.
+                #
+                # BOTH CONDITIONS ARE REQUIRED. A row whose content matches but
+                # whose vector is absent (an embed-gateway blip wrote it thin,
+                # or it predates the named-space fix of 2026-09-19) is exactly
+                # the row a re-drive exists to repair; skipping it on content
+                # alone would freeze it unsearchable for ever.
+                skipped_unchanged.append(cls)
+                continue
 
             # Embed "<humanized label> — <definition>" for richer
             # signal than label alone; definition-less classes embed
@@ -957,17 +1199,7 @@ def sync_ontology_to_weaviate(extracted_classes: list[dict], domain: str, contex
                 cls_vector = None
 
             add_kwargs: dict = {
-                "properties": {
-                    "uri": str(cls["uri"]),
-                    "label": safe_label,
-                    "definition": safe_definition,
-                    "domain": domain.upper(),
-                    # Absent on rows written before 2026-09-19. The sentinel
-                    # reports that as UNATTRIBUTED rather than as a missing
-                    # ingest — an old row and an absent row are different
-                    # facts and must not be collapsed.
-                    "source_ontology": source_ontology or "",
-                },
+                "properties": row_props,
                 "uuid": deterministic_uuid,
             }
             if cls_vector is None:
@@ -991,6 +1223,17 @@ def sync_ontology_to_weaviate(extracted_classes: list[dict], domain: str, contex
             add_kwargs["vector"] = {"default": cls_vector}
             planned.append(add_kwargs)
             vector_bearing.append(cls)
+
+        if skipped_unchanged:
+            context.log.info(
+                f"SKIPPED {len(skipped_unchanged)} of {len(domain_classes)} "
+                f"declared class(es) for domain {domain!r}: content hash "
+                f"unchanged and the stored row already carries a vector, so "
+                f"no embedding call and no write was made for them. Set "
+                f"{_REFRESH_ALL_ENV}=1 to re-embed regardless -- the hash is "
+                f"over row CONTENT and cannot see a change to the embedding "
+                f"model, the task prefix or the label humanizer."
+            )
 
         if refused_to_strip:
             context.log.warning(
@@ -1066,8 +1309,17 @@ def sync_ontology_to_weaviate(extracted_classes: list[dict], domain: str, contex
         # such a row and SKIP itself — reporting green from a run whose every
         # vectorised write it never checked. An empty list (every embed failed)
         # skips honestly, and the tally says why.
+        # ROWS THIS RUN VECTORISED *OR* READ AND SAW A VECTOR ON. Widened with
+        # the content-hash skip, and the widening is what keeps the seal alive:
+        # on a steady-state re-drive every class is skipped, `vector_bearing`
+        # is empty, and a seal handed only that list would quietly stop
+        # measuring the index on exactly the runs that are now the common case.
+        # A seal that goes silent is the defect it was written to catch, one
+        # level up. A skipped row is a legitimate probe because this run READ
+        # it and SAW its vector, and retrievability is a property of the
+        # collection's index rather than of the row.
         probed = seal_a_written_row_is_RETRIEVABLE(
-            collection, vector_bearing, domain, context
+            collection, vector_bearing + skipped_unchanged, domain, context
         )
         # "{n} accepted, 0 rejected" was true only while every row was written
         # unconditionally. It now names the three outcomes separately, because a
@@ -1081,6 +1333,8 @@ def sync_ontology_to_weaviate(extracted_classes: list[dict], domain: str, contex
             f"{len(wrote_without_vector)} WITHOUT a vector — BM25-only until "
             f"backfill), {len(refused_to_strip)} REFUSED to avoid stripping a "
             f"stored vector, "
+            f"{len(skipped_unchanged)} SKIPPED as unchanged (no embedding "
+            f"call, no write), "
             f"{rows_found} confirmed present on read-back, "
             f"retrievability probed on {probed or '<no vector-bearing row>'}. "
             f"{len(exclusions)} declared class(es) excluded by reason: "
@@ -1097,6 +1351,10 @@ def sync_ontology_to_weaviate(extracted_classes: list[dict], domain: str, contex
             "written": len(vector_bearing),
             "written_without_vector": len(wrote_without_vector),
             "skipped_would_strip_vector": len(refused_to_strip),
+            # A row nobody embedded and nobody wrote is not a written row and
+            # not a refused one. It is the saving, and it is counted where the
+            # other outcomes are counted so a run reports what it did NOT do.
+            "skipped_content_unchanged": len(skipped_unchanged),
             "declared": len(domain_classes),
         }
         
@@ -1397,7 +1655,8 @@ def ingest_ontology_to_jena(context: AssetExecutionContext, config: S3FileConfig
         # missing" and "nothing was degraded" must not look the same in Dagster.
         write_tally: dict = {
             "written": 0, "written_without_vector": 0,
-            "skipped_would_strip_vector": 0, "declared": 0,
+            "skipped_would_strip_vector": 0,
+            "skipped_content_unchanged": 0, "declared": 0,
         }
         if extracted_classes:
             # Computed HERE because this is where the rdflib graph lives; the
@@ -1471,6 +1730,11 @@ def ingest_ontology_to_jena(context: AssetExecutionContext, config: S3FileConfig
             "rows_written_without_vector": write_tally["written_without_vector"],
             "rows_refused_would_strip_vector":
                 write_tally["skipped_would_strip_vector"],
+            # THE SAVING, where a Dagster viewer sees it without opening logs:
+            # classes whose content hash matched a stored vector-bearing row,
+            # so no embedding call was made and no write was issued.
+            "rows_skipped_content_unchanged":
+                write_tally["skipped_content_unchanged"],
         }
     )
 
