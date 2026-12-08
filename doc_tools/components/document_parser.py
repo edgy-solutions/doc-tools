@@ -439,6 +439,11 @@ class DocumentParserComponent(Component, Resolvable, Model):
                     pages_list = []  # full-page renders — the context half of the evidence card
                     render_error = None  # training page render failure, surfaced in the manifest
                     extraction_metadata = {}
+                    # Native pptx equations, in BOTH forms: the original OMML and
+                    # its LaTeX. The LaTeX is already in the extracted text; the
+                    # original travels only here, because an export that writes a
+                    # real editable equation needs the XML, not a rendering of it.
+                    equations = []
                 
                     try:
                         with tempfile.TemporaryDirectory() as temp_extract_dir:
@@ -450,6 +455,7 @@ class DocumentParserComponent(Component, Resolvable, Model):
                                     # Config-surfaced render DPI for the cropped Table/Image
                                     # blocks the sustainment vision pass consumes (default 200).
                                     pdf_image_dpi=int(os.getenv("DOC_PARSER_PDF_IMAGE_DPI", "200")),
+                                    equations_out=equations,
                                 )
 
                                 # PPTX Special Handling
@@ -575,12 +581,28 @@ class DocumentParserComponent(Component, Resolvable, Model):
                         text_object_name = f"{gen_root}/{version}/text.json"
                         text_json = json.dumps(elements, indent=2)
                         s3_client.put_object(
-                            Bucket=bucket, 
-                            Key=text_object_name, 
-                            Body=text_json.encode('utf-8'), 
+                            Bucket=bucket,
+                            Key=text_object_name,
+                            Body=text_json.encode('utf-8'),
                             ContentType="application/json"
                         )
-                        
+
+                        # Store equations.json beside it, when the deck had any.
+                        # Its own object for the same reason text.json is one:
+                        # the original XML of a hundred equations does not belong
+                        # inline in a manifest every consumer reads. The manifest
+                        # declares the location and the count.
+                        if equations:
+                            s3_client.put_object(
+                                Bucket=bucket,
+                                Key=f"{gen_root}/{version}/equations.json",
+                                Body=json.dumps(equations, indent=2).encode('utf-8'),
+                                ContentType="application/json",
+                            )
+                            context.log.info(
+                                f"Carried {len(equations)} native equation(s) in both forms."
+                            )
+
                     except Exception as e:
                         context.log.error(f"Failed extraction process: {e}")
 
@@ -626,6 +648,14 @@ class DocumentParserComponent(Component, Resolvable, Model):
                         "embedded_images": embedded_images_map,
                         "pages": pages_list,  # full-page renders: {page, s3_url, basename, width, height, dpi}
                         "text_location": f"{gen_root}/{version}/text.json",
+                        # DECLARED like text_location, and None rather than a
+                        # key that was never written: a consumer must be able to
+                        # tell "no equations in this document" from "the object
+                        # is missing", without a HEAD on a guessed path.
+                        "equations_location": (
+                            f"{gen_root}/{version}/equations.json" if equations else None
+                        ),
+                        "equation_count": len(equations),
                         # DECLARED, not left to be read off the key's path.
                         # This manifest is the artifact the `review` stage
                         # POST names as its `extraction_ref`, and Lane 1

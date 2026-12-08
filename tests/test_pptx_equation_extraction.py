@@ -1,0 +1,324 @@
+"""A text box holding an equation must not be dropped, and the equation must
+arrive in both forms.
+
+MEASURED 2026-12-08, before the fix, on the deck these tests build:
+
+    Title            'Energy Relations'
+    NarrativeText    'The mass-energy relation is:'
+    NarrativeText    'Given  for a body at rest.'      <- equation gone
+    Title            'E = mc2 and H2O'                 <- flattened
+    Title            'Plain control sentence.'
+
+The math-only paragraph produced no element at all. Three defects, where the
+dispatch described two: the drop, the mangled sentence, and the flattening.
+
+The decks here are SYNTHETIC and built at run time. No real deck is reachable
+from any lane, and a census of real decks is owed separately. When tr's real
+fixtures arrive they are added as committed files and asserted the same way;
+every assertion below is written against a path for that reason.
+
+No model calls anywhere in this module.
+"""
+import hashlib
+
+import pytest
+from pptx import Presentation
+from pptx.oxml import parse_xml
+from pptx.util import Inches
+
+from doc_tools.utils.extraction import extract_text_and_metadata
+from doc_tools.utils.pptx_equations import (
+    deck_needs_normalizing,
+    normalize_pptx_math,
+    omml_plain_text,
+    omml_to_latex,
+)
+
+A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+M = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
+A14 = 'xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main"'
+MC = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"'
+
+# E = mc^2 as OMML: two plain runs, then a superscript group.
+OMATH_BODY = (
+    "<m:oMath %s>"
+    "<m:r><m:t>E</m:t></m:r>"
+    "<m:r><m:t>=</m:t></m:r>"
+    "<m:sSup>"
+    "<m:e><m:r><m:t>mc</m:t></m:r></m:e>"
+    "<m:sup><m:r><m:t>2</m:t></m:r></m:sup>"
+    "</m:sSup>"
+    "</m:oMath>"
+) % M
+
+# How a display equation usually sits in a paragraph: a bare a14:m wrapper.
+BARE_MATH = (
+    "<a14:m %s><m:oMathPara %s>%s</m:oMathPara></a14:m>"
+) % (A14, M, OMATH_BODY)
+
+# The AlternateContent form, whose Fallback older consumers are meant to read.
+ALT_MATH = (
+    "<mc:AlternateContent %s>"
+    '<mc:Choice %s Requires="a14"><a14:m>'
+    "<m:oMathPara %s>%s</m:oMathPara>"
+    "</a14:m></mc:Choice>"
+    "<mc:Fallback><a:r %s><a:t>E=mc2</a:t></a:r></mc:Fallback>"
+    "</mc:AlternateContent>"
+) % (MC, A14, M, OMATH_BODY, A)
+
+LATEX = "$E={mc}^{2}$"
+# Written as escapes to keep this file ASCII: U+00B2 and U+2082.
+SUPER_TWO = "\u00b2"
+SUB_TWO = "\u2082"
+
+
+def _box(slide, left, top, width, height):
+    return slide.shapes.add_textbox(
+        Inches(left), Inches(top), Inches(width), Inches(height)
+    )
+
+
+def _build_deck(path):
+    """A deck carrying one of each case, plus a plain control."""
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[5])
+    slide.shapes.title.text = "Energy Relations"
+
+    # A sentence, then a MATH-ONLY paragraph. Before the fix the paragraph
+    # produced nothing; a box whose paragraphs are ALL math-only lost
+    # everything, which is the reported "text box dropped" case.
+    box = _box(slide, 0.5, 1.8, 4.0, 1.5)
+    frame = box.text_frame
+    frame.text = "The mass-energy relation is:"
+    frame.add_paragraph()._p.append(parse_xml(BARE_MATH))
+
+    # ONE paragraph: text, inline math, text.
+    paragraph = _box(slide, 5.0, 1.8, 4.0, 1.5).text_frame.paragraphs[0]
+    paragraph.add_run().text = "Given "
+    paragraph._p.append(parse_xml(ALT_MATH))
+    paragraph.add_run().text = " for a body at rest."
+
+    # Typed raised and lowered runs, no equation object at all.
+    paragraph = _box(slide, 0.5, 3.5, 4.5, 1.2).text_frame.paragraphs[0]
+    for text, baseline in (
+        ("E = mc", None),
+        ("2", 30000),
+        (" and H", None),
+        ("2", -25000),
+        ("O", None),
+    ):
+        run = paragraph.add_run()
+        run.text = text
+        if baseline is not None:
+            run.font._rPr.set("baseline", str(baseline))
+
+    _box(slide, 5.0, 3.5, 4.0, 1.0).text_frame.text = "Plain control sentence."
+
+    presentation.save(str(path))
+    return str(path)
+
+
+@pytest.fixture
+def deck(tmp_path):
+    return _build_deck(tmp_path / "equations.pptx")
+
+
+@pytest.fixture
+def extracted(deck):
+    equations = []
+    elements = extract_text_and_metadata(deck, equations_out=equations)
+    return [element.get("text") for element in elements], equations
+
+
+def test_a_math_only_paragraph_is_no_longer_dropped(extracted):
+    texts, _ = extracted
+    assert LATEX in texts
+    # The sentence above it is still its own element: the paragraph was
+    # repaired, not merged into its neighbour.
+    assert "The mass-energy relation is:" in texts
+
+
+def test_an_inline_equation_stays_in_its_own_place_in_the_sentence(extracted):
+    texts, _ = extracted
+    assert "Given %s for a body at rest." % LATEX in texts
+    # The mangled form, two spaces where the equation was, is gone.
+    assert "Given  for a body at rest." not in texts
+
+
+def test_typed_superscripts_and_subscripts_survive(extracted):
+    texts, _ = extracted
+    assert "E = mc%s and H%sO" % (SUPER_TWO, SUB_TWO) in texts
+    assert "E = mc2 and H2O" not in texts
+
+
+def test_a_plain_paragraph_is_untouched(extracted):
+    texts, _ = extracted
+    assert "Plain control sentence." in texts
+
+
+def test_both_forms_are_carried(extracted):
+    _, equations = extracted
+    assert len(equations) == 2
+    for record in equations:
+        # The original, kept as it is, for an export that writes a real
+        # editable equation.
+        assert record["omml"].startswith("<m:oMath")
+        assert "<m:sSup>" in record["omml"]
+        # And LaTeX alongside it.
+        assert record["latex"] == LATEX
+        assert record["converted"] is True
+        assert record["text"] == "E=mc2"
+        assert record["slide"] == 1
+        assert record["display"] is True
+
+
+def test_the_source_deck_is_never_modified(deck):
+    before = hashlib.sha256(open(deck, "rb").read()).hexdigest()
+    extract_text_and_metadata(deck)
+    after = hashlib.sha256(open(deck, "rb").read()).hexdigest()
+    assert before == after
+
+
+def test_a_deck_with_nothing_to_lose_is_not_copied(tmp_path):
+    path = tmp_path / "plain.pptx"
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[5])
+    slide.shapes.title.text = "No equations here"
+    presentation.save(str(path))
+
+    assert deck_needs_normalizing(str(path)) is False
+
+    equations = []
+    texts = [
+        element.get("text")
+        for element in extract_text_and_metadata(str(path), equations_out=equations)
+    ]
+    assert texts == ["No equations here"]
+    assert equations == []
+
+
+def test_a_deck_with_an_equation_is_recognised(deck):
+    assert deck_needs_normalizing(deck) is True
+
+
+def test_the_recorded_filename_is_the_original_not_the_copy(deck):
+    elements = extract_text_and_metadata(deck)
+    for element in elements:
+        metadata = element.get("metadata", {})
+        assert metadata.get("filename") == "equations.pptx"
+        # A temporary working directory must never reach the manifest, which
+        # derives extraction_metadata from element metadata.
+        assert "doc_tools_pptx_" not in (metadata.get("file_directory") or "")
+
+
+def test_content_survives_without_the_converter(deck, tmp_path, monkeypatch):
+    """Conversion must never decide whether content survives.
+
+    With the converter returning nothing, the equation's own characters are
+    inserted instead. The paragraph still stops being dropped.
+    """
+    import doc_tools.utils.pptx_equations as module
+
+    monkeypatch.setattr(module, "omml_to_latex", lambda element: "")
+    records = normalize_pptx_math(deck, str(tmp_path / "fallback.pptx"))
+
+    assert len(records) == 2
+    for record in records:
+        assert record["latex"] == ""
+        assert record["converted"] is False
+        assert record["inserted"] == "E=mc2"
+        # The original is still carried: it does not depend on the converter.
+        assert record["omml"].startswith("<m:oMath")
+
+    texts = [
+        element.get("text")
+        for element in extract_text_and_metadata(str(tmp_path / "fallback.pptx"))
+    ]
+    assert "E=mc2" in texts
+    assert "Given E=mc2 for a body at rest." in texts
+
+
+def test_the_wrapper_node_converts_to_nothing(deck):
+    """A measured trap, kept as a test because it fails SILENTLY.
+
+    Handed the ``a14:m`` wrapper instead of the ``m:oMath`` node, the converter
+    returns an empty string and raises nothing. If this ever starts returning
+    LaTeX the module can be simplified; until then, the root node choice in
+    ``normalize_paragraph_equations`` is load-bearing.
+    """
+    from lxml import etree
+
+    wrapper = etree.fromstring(BARE_MATH.encode("utf-8"))
+    assert omml_to_latex(wrapper) == ""
+
+    omath = wrapper.find(
+        ".//{http://schemas.openxmlformats.org/officeDocument/2006/math}oMath"
+    )
+    assert omml_to_latex(omath) == LATEX
+
+
+def test_an_empty_equation_is_a_miss_not_a_dollar_sign():
+    """The converter returns '$$' for an equation with no content."""
+    from lxml import etree
+
+    empty = etree.fromstring(
+        ('<m:oMath %s><m:r><m:t></m:t></m:r></m:oMath>' % M).encode("utf-8")
+    )
+    assert omml_to_latex(empty) == ""
+    assert omml_plain_text(empty) == ""
+
+
+def test_an_equation_in_a_table_cell_is_found(tmp_path):
+    path = tmp_path / "table.pptx"
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[5])
+    slide.shapes.title.text = "Table deck"
+    table = slide.shapes.add_table(
+        1, 1, Inches(0.5), Inches(2.0), Inches(4.0), Inches(0.8)
+    ).table
+    cell_paragraph = table.cell(0, 0).text_frame.paragraphs[0]
+    cell_paragraph._p.append(parse_xml(BARE_MATH))
+    presentation.save(str(path))
+
+    records = normalize_pptx_math(str(path), str(tmp_path / "table-out.pptx"))
+    assert len(records) == 1
+    assert records[0]["latex"] == LATEX
+
+
+def test_normalizing_an_already_normalized_deck_changes_nothing(deck, tmp_path):
+    """Measured: before this was guarded, a second pass produced 'E=mc2E=mc2'
+    and 'x^{^{max}}'. Extraction always starts from an untouched source, so
+    this is a guard on the function, not on the pipeline."""
+    once = str(tmp_path / "once.pptx")
+    twice = str(tmp_path / "twice.pptx")
+    normalize_pptx_math(deck, once)
+    normalize_pptx_math(once, twice)
+
+    first = [element.get("text") for element in extract_text_and_metadata(once)]
+    second = [element.get("text") for element in extract_text_and_metadata(twice)]
+    assert first == second
+    assert LATEX in first
+    assert "E = mc%s and H%sO" % (SUPER_TWO, SUB_TWO) in first
+
+
+def test_an_unmappable_raised_run_is_wrapped_not_flattened(tmp_path):
+    """Unicode where every character maps, ``^{...}`` where it does not.
+
+    Nothing is silently flattened and nothing is silently dropped.
+    """
+    path = tmp_path / "baseline.pptx"
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[5])
+    slide.shapes.title.text = "Baselines"
+    paragraph = _box(slide, 0.5, 2.0, 5.0, 1.0).text_frame.paragraphs[0]
+    for text, baseline in (("x", None), ("max", 30000), ("y", None), ("ij", -25000)):
+        run = paragraph.add_run()
+        run.text = text
+        if baseline is not None:
+            run.font._rPr.set("baseline", str(baseline))
+    presentation.save(str(path))
+
+    out = str(tmp_path / "baseline-out.pptx")
+    normalize_pptx_math(str(path), out)
+    texts = [element.get("text") for element in extract_text_and_metadata(out)]
+    assert "x^{max}y_{ij}" in texts

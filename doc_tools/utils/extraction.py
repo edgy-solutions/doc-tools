@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import tempfile
 from typing import List, Any, Dict
 from unstructured.partition.auto import partition
 from unstructured.staging.base import elements_to_json
@@ -60,10 +61,16 @@ def configure_tesseract():
 # Configure tesseract when module is imported
 configure_tesseract()
 
-def extract_text_and_metadata(file_path: str, extract_images: bool = False, image_output_dir: str = None, pdf_image_dpi: int = None) -> List[Dict[str, Any]]:
+def extract_text_and_metadata(file_path: str, extract_images: bool = False, image_output_dir: str = None, pdf_image_dpi: int = None, equations_out: List[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     """
     Extract text, metadata, and optionally images from a file using unstructured.io.
     Returns a list of dictionaries representing the elements.
+
+    ``equations_out``, when a list is passed, receives one record per native
+    PowerPoint equation found: its original OMML, its LaTeX, its own text, and
+    its slide. That is the carry for "both forms" -- the LaTeX is also in the
+    extracted text, while the original XML travels only here, for an export
+    that has to write a real editable equation.
     """
     try:
         strategy = "auto" # Let unstructured decide based on available libs
@@ -86,8 +93,49 @@ def extract_text_and_metadata(file_path: str, extract_images: bool = False, imag
                 # reproducibility; >=150 recommended, higher if table text is small.
                 kwargs["pdf_image_dpi"] = int(pdf_image_dpi)
 
-        elements = partition(filename=file_path, **kwargs)
-        
+        # A pptx equation is not a run, so unstructured drops the paragraph
+        # that holds it -- and everything in the text box when that is the only
+        # paragraph in it (measured 2026-12-08). Partition a normalised COPY
+        # instead: each equation gains an ordinary run carrying its LaTeX, in
+        # the equation's own position, and each raised or lowered run keeps its
+        # characters. The source file is never touched, and the equation
+        # element stays in the copy, so both forms survive.
+        partition_path = file_path
+        work_dir = None
+        try:
+            from doc_tools.utils.pptx_equations import (
+                deck_needs_normalizing,
+                is_pptx,
+                normalize_pptx_math,
+            )
+
+            if is_pptx(file_path) and deck_needs_normalizing(file_path):
+                work_dir = tempfile.mkdtemp(prefix="doc_tools_pptx_")
+                normalized = os.path.join(work_dir, os.path.basename(file_path))
+                records = normalize_pptx_math(file_path, normalized)
+                partition_path = normalized
+                # Keep the recorded name the original one: the manifest derives
+                # extraction_metadata from element metadata, and a temporary
+                # path must never reach it.
+                kwargs["metadata_filename"] = file_path
+                if equations_out is not None:
+                    equations_out.extend(records)
+        except Exception as normalize_error:
+            # Normalisation is an improvement, never a precondition. A failure
+            # here extracts exactly what it extracted before.
+            print(
+                f"Warning: pptx equation normalization skipped for {file_path}: "
+                f"{normalize_error}"
+            )
+            partition_path = file_path
+            kwargs.pop("metadata_filename", None)
+
+        try:
+            elements = partition(filename=partition_path, **kwargs)
+        finally:
+            if work_dir:
+                shutil.rmtree(work_dir, ignore_errors=True)
+
         # Convert to list of dicts
         element_dicts = []
         for el in elements:

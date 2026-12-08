@@ -166,6 +166,7 @@ dependencies = [
     # command that removes the spaCy model; `uv lock` does not touch the venv.
     "jsonschema>=4.26",
     "pyyaml>=6.0",
+    "omml2latex==0.1.3",
 ]
 
 
