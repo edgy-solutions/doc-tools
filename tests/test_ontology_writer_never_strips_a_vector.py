@@ -39,6 +39,7 @@ Loaded by AST, like the sibling ontology seals, so the file never imports the
 from __future__ import annotations
 
 import ast
+import os
 import pathlib
 from unittest.mock import MagicMock
 
@@ -60,6 +61,7 @@ def _load(*names: str) -> dict:
     tree = ast.parse(_SRC.read_text(encoding="utf-8"))
     ns: dict = {
         "rdflib": rdflib,
+        "os": os,
         "generate_uuid5": generate_uuid5,
         # Only needed so the `def` line evaluates; never called.
         "AssetExecutionContext": object,
@@ -186,6 +188,12 @@ def _run_writer(classes, embed, *, exists, stored_vector):
         "partition_ontology_classes", "_is_meta_ontology_iri",
         "_META_ONTOLOGY_IRI_PREFIXES", "EXCLUSION_META_ONTOLOGY",
         "EXCLUSION_RESPONSE_SHAPE",
+        # The content-hash skip (2026-12-07). Its own behaviour is held by
+        # tests/test_ontology_skips_unchanged_class_embeddings.py; these are
+        # loaded so the writer can RUN here at all.
+        "_ROW_CONTENT_FIELDS", "_REFRESH_ALL_ENV",
+        "ontology_row_content_hash", "_refresh_all_requested",
+        "_fetch_stored_row_state",
     )
 
     added: list[dict] = []
@@ -269,6 +277,7 @@ def test_the_writer_SKIPS_the_row_whose_vector_it_would_strip():
         "written": 1,
         "written_without_vector": 0,
         "skipped_would_strip_vector": 1,
+        "skipped_content_unchanged": 0,
         "declared": 2,
     }
     # RECORDED, not merely skipped.
@@ -289,6 +298,7 @@ def test_the_writer_STILL_writes_a_vectorless_row_when_nothing_is_lost():
         "written": 1,
         "written_without_vector": 1,
         "skipped_would_strip_vector": 0,
+        "skipped_content_unchanged": 0,
         "declared": 2,
     }
 
@@ -305,18 +315,34 @@ def test_the_healthy_path_pays_NOTHING_for_the_guard():
     assert collection_calls["skipped_would_strip_vector"] == 0
 
 
-def test_the_healthy_path_makes_no_store_reads():
-    """Separated from the tally assertion above so a regression names itself."""
+def test_the_healthy_path_makes_ONE_bulk_read_and_no_per_row_reads():
+    """Separated from the tally assertion above so a regression names itself.
+
+    AMENDED 2026-12-07 for the content-hash skip. This used to assert that the
+    healthy path read the store not at all. It now reads the stored rows ONCE
+    per 100 classes, on purpose: that one read is what lets the run skip the
+    embedding call for every class whose content has not changed. The part of
+    the old contract that mattered still holds -- NO PER-ROW round trip, which
+    would trade a model call for an HTTP call instead of removing one.
+    """
     import sys, types
     from unittest.mock import MagicMock as MM
 
     ns = _load("sync_ontology_to_weaviate", "_vectorless_write_verdict",
                "partition_ontology_classes", "_is_meta_ontology_iri",
         "_META_ONTOLOGY_IRI_PREFIXES", "EXCLUSION_META_ONTOLOGY",
-               "EXCLUSION_RESPONSE_SHAPE")
+               "EXCLUSION_RESPONSE_SHAPE",
+               "_ROW_CONTENT_FIELDS", "_REFRESH_ALL_ENV",
+               "ontology_row_content_hash", "_refresh_all_requested",
+               "_fetch_stored_row_state")
     collection = MM()
     collection.batch.dynamic.return_value.__enter__.return_value = MM()
     collection.batch.failed_objects = []
+    # An honest empty result: the store holds none of these uris, so nothing is
+    # skipped and what runs below is the full embed-and-write path.
+    empty = MM()
+    empty.objects = []
+    collection.query.fetch_objects.return_value = empty
     client = MM()
     client.collections.exists.return_value = True
     client.collections.get.return_value = collection
@@ -344,6 +370,9 @@ def test_the_healthy_path_makes_no_store_reads():
 
     collection.data.exists.assert_not_called()
     collection.query.fetch_object_by_id.assert_not_called()
+    assert collection.query.fetch_objects.call_count == 1, (
+        "the stored-row read is per CHUNK of 100 classes, not per class"
+    )
 
 
 def test_the_retrievability_seal_is_given_only_rows_this_run_VECTORISED():
