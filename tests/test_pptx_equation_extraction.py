@@ -33,6 +33,7 @@ from doc_tools.utils.pptx_equations import (
     MC_FALLBACK,
     OMATH,
     deck_needs_normalizing,
+    normalize_paragraph_equations,
     normalize_pptx_math,
     omml_plain_text,
     omml_to_latex,
@@ -75,6 +76,7 @@ LATEX = "$E={mc}^{2}$"
 # Written as escapes to keep this file ASCII: U+00B2 and U+2082.
 SUPER_TWO = "\u00b2"
 SUB_TWO = "\u2082"
+SUPER_THREE = "\u00b3"
 
 
 def _box(slide, left, top, width, height):
@@ -539,3 +541,177 @@ def test_a_failure_with_nothing_substituted_still_raises(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="unreadable deck"):
         extract_text_and_metadata(str(path))
     assert calls == [str(path)], "a failure was retried with no copy to fall back from"
+
+
+# ---------------------------------------------------------------------------
+# gov's round-3 asks on #240 (2026-12-08): two surviving mutants, both on the
+# RAISED-RUN half of the scope widening. Every existing raised-run test either
+# called the module directly or used a deck that also held an equation, so the
+# oMath test answered first and the baseline test was never reached alone.
+# ---------------------------------------------------------------------------
+
+
+def _raised_only_deck(path):
+    """No equation object anywhere. Only typed raised and lowered runs."""
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+    paragraph = _box(slide, 0.5, 1.0, 8.5, 1.5).text_frame.paragraphs[0]
+    for text, baseline in (
+        ("Rated 25 m", None),
+        ("3", 30000),          # maps to a Unicode superscript
+        (" per note", None),
+        ("st", 30000),         # does not map: wrapped as ^{st}
+        (" at load x", None),
+        ("max", -25000),       # does not map: wrapped as _{max}
+    ):
+        run = paragraph.add_run()
+        run.text = text
+        if baseline is not None:
+            run.font._rPr.set("baseline", str(baseline))
+    presentation.save(str(path))
+    return str(path)
+
+
+def test_a_deck_with_raised_runs_and_no_equation_is_normalized_end_to_end(tmp_path):
+    """gov ask 1: the raised-run check must be reached on its own.
+
+    Kills the mutant that makes `deck_needs_normalizing` ignore raised runs.
+    Under it, such a deck skips normalisation entirely and `partition` reads
+    the ORIGINAL, so the raised characters are flattened exactly as they were
+    before this PR.
+    """
+    path = _raised_only_deck(tmp_path / "raised-only.pptx")
+
+    # There is no equation in it, or this would not test what it says.
+    presentation = Presentation(path)
+    assert next(presentation.slides[0]._element.iter(OMATH), None) is None
+
+    assert deck_needs_normalizing(path) is True
+
+    equations = []
+    texts = [
+        element.get("text")
+        for element in extract_text_and_metadata(path, equations_out=equations)
+    ]
+    assert equations == []
+
+    joined = "\n".join(text or "" for text in texts)
+    # Both wrapped forms, and the Unicode one.
+    assert "^{st}" in joined
+    assert "_{max}" in joined
+    assert SUPER_THREE in joined
+    # And the flattened reading this exists to prevent is gone.
+    assert "notest" not in joined
+    assert "25 m3" not in joined
+
+
+def _shape_level_raised_wrapper_deck(path):
+    """A SHAPE-level wrapper whose Choice holds a raised run and no equation.
+
+    This is the form PowerPoint writes, and the form python-pptx cannot see at
+    all: `slide.shapes` never yields the box.
+    """
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+    box = _box(slide, 0.5, 1.0, 8.5, 1.5)
+    paragraph = box.text_frame.paragraphs[0]
+    for text, baseline in (
+        ("Tolerance is 10 mm", None),
+        ("2", 30000),
+        (" per note", None),
+        ("st", 30000),
+    ):
+        run = paragraph.add_run()
+        run.text = text
+        if baseline is not None:
+            run.font._rPr.set("baseline", str(baseline))
+
+    shape = box._element
+    tree = shape.getparent()
+    position = tree.index(shape)
+    wrapper = parse_xml(
+        '<mc:AlternateContent %s %s><mc:Choice Requires="a14"/>'
+        "</mc:AlternateContent>" % (MC, A14)
+    )
+    tree.insert(position, wrapper)
+    tree.remove(shape)
+    wrapper[0].append(shape)
+
+    presentation.save(str(path))
+    return str(path)
+
+
+def test_a_shape_level_wrapper_holding_only_a_raised_run_is_promoted(tmp_path):
+    """gov ask 2: pin the widening itself.
+
+    Kills the mutant that makes `wrapper_is_in_scope` ignore raised runs. Under
+    it the wrapper stays, so python-pptx never yields the box, the fold never
+    reaches the run, and the whole text box is lost -- which is the defect the
+    promotion exists to close, arriving by a different door.
+    """
+    source = _shape_level_raised_wrapper_deck(tmp_path / "wrapped-raised.pptx")
+
+    # The wrapper really does hide the box, or the test proves nothing.
+    hidden = Presentation(source)
+    assert len(hidden.slides[0].shapes) == 0, (
+        "the wrapper hid no shape, so the fixture or python-pptx has changed"
+    )
+    assert next(hidden.slides[0]._element.iter(OMATH), None) is None
+
+    assert deck_needs_normalizing(source) is True
+
+    destination = str(tmp_path / "wrapped-raised-normalized.pptx")
+    records = normalize_pptx_math(source, destination)
+    assert records == [], "no equation is in this deck"
+
+    copy = Presentation(destination)
+    shapes = copy.slides[0].shapes
+    assert len(shapes) == 1, "the box did not come back, so it was not promoted"
+    text = "".join(
+        run.text
+        for shape in shapes
+        if shape.has_text_frame
+        for paragraph in shape.text_frame.paragraphs
+        for run in paragraph.runs
+    )
+    assert SUPER_TWO in text
+    assert "^{st}" in text
+    assert "notest" not in text
+
+    # The wrapper is gone from the copy, and the source is untouched.
+    assert next(copy.slides[0]._element.iter(ALTERNATE_CONTENT), None) is None
+    assert len(Presentation(source).slides[0].shapes) == 0
+
+
+def test_a_nested_equation_is_one_equation_not_two(tmp_path):
+    """gov's E9 note: the nested-oMath rule had no fixture. It has one now.
+
+    A nested `m:oMath` is part of its parent equation. Counting it separately
+    would report two equations for one, and insert a second run for the inner
+    fragment beside the whole.
+    """
+    nested = (
+        "<a14:m %s><m:oMathPara %s><m:oMath>"
+        "<m:r><m:t>a</m:t></m:r>"
+        "<m:d><m:e><m:oMath><m:r><m:t>b</m:t></m:r></m:oMath></m:e></m:d>"
+        "</m:oMath></m:oMathPara></a14:m>"
+    ) % (A14, M)
+
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+    paragraph = _box(slide, 0.5, 1.0, 6.0, 1.2).text_frame.paragraphs[0]
+    paragraph.add_run().text = "Given "
+    paragraph._p.append(parse_xml(nested))
+
+    # Two oMath elements are present; exactly one is an equation.
+    assert len(list(paragraph._p.iter(OMATH))) == 2
+    records = normalize_paragraph_equations(paragraph._p)
+    assert len(records) == 1, "the nested oMath was counted as its own equation"
+
+    # The one record covers both fragments, inner included.
+    assert "a" in records[0]["text"]
+    assert "b" in records[0]["text"]
+
+    # And exactly one run was inserted, not two.
+    inserted = [run.text for run in paragraph.runs]
+    assert inserted.count(records[0]["inserted"]) == 1
