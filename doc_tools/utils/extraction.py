@@ -103,6 +103,10 @@ def extract_text_and_metadata(file_path: str, extract_images: bool = False, imag
         partition_path = file_path
         work_dir = None
         equations = []
+        # Where the caller's list stood before normalisation appended to it. A
+        # fallback has to leave that list as it found it, or the caller is told
+        # about equations that are in no returned element.
+        equations_out_mark = len(equations_out) if equations_out is not None else None
         try:
             from doc_tools.utils.pptx_equations import (
                 deck_needs_normalizing,
@@ -133,7 +137,31 @@ def extract_text_and_metadata(file_path: str, extract_images: bool = False, imag
             kwargs.pop("metadata_filename", None)
 
         try:
-            elements = partition(filename=partition_path, **kwargs)
+            try:
+                elements = partition(filename=partition_path, **kwargs)
+            except Exception as partition_error:
+                if partition_path == file_path:
+                    # Nothing was substituted, so there is nothing to fall back
+                    # to and the failure is the caller's to see.
+                    raise
+                # SAME CONTRACT AS THE GUARD ABOVE, and the half it was
+                # missing: normalisation succeeding and then the COPY failing
+                # to partition is still normalisation costing an extraction
+                # that worked before. Retry the original, exactly as it would
+                # have been partitioned without this feature -- no equations,
+                # and no `metadata_filename`, since the recorded name only
+                # needed overriding because a copy was being read.
+                print(
+                    f"Warning: partitioning the normalised copy of {file_path} "
+                    f"failed ({partition_error}); extracting the original "
+                    f"instead, without equations."
+                )
+                kwargs.pop("metadata_filename", None)
+                if equations_out_mark is not None:
+                    del equations_out[equations_out_mark:]
+                equations = []
+                partition_path = file_path
+                elements = partition(filename=file_path, **kwargs)
         finally:
             if work_dir:
                 shutil.rmtree(work_dir, ignore_errors=True)

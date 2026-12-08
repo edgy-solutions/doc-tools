@@ -269,8 +269,51 @@ def fold_baseline_runs(paragraph_element: Any) -> int:
     return folded
 
 
+def _holds_raised_or_lowered_run(element: Any) -> bool:
+    """True when some run under ``element`` is typed raised or lowered."""
+    for run_properties in element.iter(A_RPR):
+        raw = run_properties.get("baseline")
+        if raw in (None, ""):
+            continue
+        try:
+            if int(raw) != 0:
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
+
+
+def wrapper_is_in_scope(wrapper: Any) -> bool:
+    """True when this ``mc:AlternateContent`` holds what the ruling covers.
+
+    THE SCOPE IS THE 2026-12-07 RULING'S, NOT "ANY WRAPPER": equations, and
+    raised or lowered characters in typed text. Those are the two things this
+    module exists to keep, and they are the only two that justify handing the
+    partitioner a rewritten deck.
+
+    WHY A NARROWER TEST THAN "HAS A WRAPPER" (gov, 2026-12-08, on #240): a
+    modern slide TRANSITION is also written as ``mc:AlternateContent``. Under
+    the blanket test, a deck whose only wrapper is a transition was rewritten
+    and partitioned as a copy while holding zero equations -- no gain, and two
+    real costs. First, it put every such deck on the copy path, which is the
+    path that can fail. Second, a ``Fallback`` is written FOR the consumer that
+    cannot read the Choice: taking the Choice on behalf of a partitioner that
+    reads it less well can lose what the Fallback carried. Neither cost buys
+    anything where there is no math and no baseline run, so the wrapper is left
+    exactly as PowerPoint wrote it.
+
+    An ``a14:m`` Choice needs no special case: it contains the ``m:oMath`` this
+    looks for.
+    """
+    if next(wrapper.iter(OMATH), None) is not None:
+        return True
+    if next(wrapper.iter(OMATH_PARA), None) is not None:
+        return True
+    return _holds_raised_or_lowered_run(wrapper)
+
+
 def promote_alternate_content(root: Any) -> int:
-    """Replace each ``mc:AlternateContent`` with its ``mc:Choice`` branch.
+    """Replace each in-scope ``mc:AlternateContent`` with its ``mc:Choice``.
 
     MEASURED, and the reason a whole text box disappears: python-pptx
     understands neither ``mc:AlternateContent`` nor ``a14:m`` and drops the
@@ -293,6 +336,9 @@ def promote_alternate_content(root: Any) -> int:
     for wrapper in list(root.iter(ALTERNATE_CONTENT)):
         parent = wrapper.getparent()
         if parent is None:
+            continue
+        if not wrapper_is_in_scope(wrapper):
+            # A transition, or any other wrapper the ruling does not reach.
             continue
         branch = None
         for tag in (MC_CHOICE, MC_FALLBACK):
@@ -430,17 +476,15 @@ def deck_needs_normalizing(source_path: str) -> bool:
         root = slide._element
         if next(root.iter(OMATH), None) is not None:
             return True
-        if next(root.iter(ALTERNATE_CONTENT), None) is not None:
+        # NO BLANKET `mc:AlternateContent` CHECK, deliberately. It was here to
+        # catch the deck whose equation is hidden inside a shape-level wrapper,
+        # and it answered True for a deck whose only wrapper is a slide
+        # transition (gov, 2026-12-08). It is not needed for the case it was
+        # added for: both tests above and below read the slide XML, so they
+        # already see INSIDE a wrapper, hidden shape and all. Together they are
+        # exactly `wrapper_is_in_scope`'s question asked over the whole slide.
+        if _holds_raised_or_lowered_run(root):
             return True
-        for run_properties in root.iter(A_RPR):
-            raw = run_properties.get("baseline")
-            if raw in (None, ""):
-                continue
-            try:
-                if int(raw) != 0:
-                    return True
-            except (TypeError, ValueError):
-                continue
     return False
 
 

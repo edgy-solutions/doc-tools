@@ -29,6 +29,9 @@ from pptx.util import Inches
 
 from doc_tools.utils.extraction import extract_text_and_metadata
 from doc_tools.utils.pptx_equations import (
+    ALTERNATE_CONTENT,
+    MC_FALLBACK,
+    OMATH,
     deck_needs_normalizing,
     normalize_pptx_math,
     omml_plain_text,
@@ -392,3 +395,147 @@ def test_the_original_travels_on_the_element_that_carries_it(deck):
             if page is not None:
                 # The record must belong to the slide it is attached to.
                 assert record["slide"] == page
+
+
+# ---------------------------------------------------------------------------
+# gov's two asks on #240 (2026-12-08). Both are about decks the rewrite reached
+# without needing to: one that cannot be partitioned as a copy, and one with no
+# equations in it at all.
+# ---------------------------------------------------------------------------
+
+# A modern slide TRANSITION, which PowerPoint also writes as
+# mc:AlternateContent. No equation, no raised run: nothing the 2026-12-07
+# ruling reaches.
+P = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
+P14 = 'xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"'
+TRANSITION_ALT = (
+    "<mc:AlternateContent %s %s %s>"
+    '<mc:Choice Requires="p14">'
+    '<p:transition spd="slow" p14:dur="2000"><p14:vortex dir="u"/></p:transition>'
+    "</mc:Choice>"
+    "<mc:Fallback>"
+    '<p:transition spd="slow"><p:fade/></p:transition>'
+    "</mc:Fallback>"
+    "</mc:AlternateContent>"
+) % (MC, P, P14)
+
+
+def _transition_only_deck(path):
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[5])
+    slide.shapes.title.text = "A deck with a transition and no equations"
+    _box(slide, 0.5, 2.0, 5.0, 1.0).text_frame.text = "Plain control sentence."
+    slide._element.append(parse_xml(TRANSITION_ALT))
+    presentation.save(str(path))
+    return str(path)
+
+
+def test_a_transition_only_deck_is_not_rewritten(tmp_path):
+    """gov ask 2: a wrapper alone is not a reason to copy the deck."""
+    path = _transition_only_deck(tmp_path / "transition.pptx")
+
+    # The wrapper really is there, or this control proves nothing.
+    presentation = Presentation(path)
+    slide = presentation.slides[0]
+    assert next(slide._element.iter(ALTERNATE_CONTENT), None) is not None
+
+    assert deck_needs_normalizing(path) is False
+
+    # And if it is normalised anyway, the wrapper is left as PowerPoint wrote
+    # it -- Fallback included.
+    assert promote_alternate_content(slide._element) == 0
+    assert next(slide._element.iter(ALTERNATE_CONTENT), None) is not None
+    assert next(slide._element.iter(MC_FALLBACK), None) is not None
+
+
+def test_a_wrapper_holding_an_equation_is_still_promoted(tmp_path):
+    """The narrowing must not cost the case the promotion exists for."""
+    path = _transition_only_deck(tmp_path / "both.pptx")
+    presentation = Presentation(path)
+    slide = presentation.slides[0]
+    wrapped = (
+        "<mc:AlternateContent %s>"
+        "<mc:Choice %s %s %s Requires=\"a14\">"
+        "<a14:m>%s</a14:m>"
+        "</mc:Choice>"
+        "</mc:AlternateContent>"
+    ) % (MC, A, A14, M, OMATH_BODY)
+    slide._element.append(parse_xml(wrapped))
+
+    # One wrapper in scope, one not: only the equation's is promoted, and the
+    # transition's survives beside it.
+    assert promote_alternate_content(slide._element) == 1
+    assert next(slide._element.iter(OMATH), None) is not None
+    remaining = list(slide._element.iter(ALTERNATE_CONTENT))
+    assert len(remaining) == 1
+    assert next(remaining[0].iter(MC_FALLBACK), None) is not None
+
+
+def test_a_copy_that_cannot_be_partitioned_falls_back_to_the_original(
+    deck, monkeypatch
+):
+    """gov ask 1: normalisation is an improvement, never a precondition.
+
+    The guard in `extract_text_and_metadata` covered normalisation RAISING. It
+    did not cover normalisation succeeding and the COPY then failing to
+    partition, which costs an extraction that worked before this feature.
+    """
+    from doc_tools.utils import extraction as extraction_module
+
+    real_partition = extraction_module.partition
+    calls = []
+
+    def failing_for_the_copy(filename, **kwargs):
+        calls.append((filename, dict(kwargs)))
+        if filename != deck:
+            raise RuntimeError("the normalised copy is unreadable")
+        return real_partition(filename=filename, **kwargs)
+
+    monkeypatch.setattr(extraction_module, "partition", failing_for_the_copy)
+
+    # A record the caller already held: a fallback must leave the list it was
+    # given exactly as it found it.
+    equations = [{"caller": "had this already"}]
+    texts = [
+        element.get("text")
+        for element in extract_text_and_metadata(deck, equations_out=equations)
+    ]
+
+    assert len(calls) == 2, "the original was not retried"
+    assert calls[0][0] != deck, "the copy was not tried first"
+    assert calls[1][0] == deck, "the retry did not read the original"
+    # The recorded name only needed overriding because a copy was being read.
+    assert "metadata_filename" in calls[0][1]
+    assert "metadata_filename" not in calls[1][1]
+
+    # The original's elements came back.
+    assert "Plain control sentence." in texts
+    assert "The mass-energy relation is:" in texts
+
+    # And it extracted exactly what it extracted before the feature existed:
+    # no LaTeX, and no equations reported to the caller.
+    assert LATEX not in texts
+    assert equations == [{"caller": "had this already"}]
+
+
+def test_a_failure_with_nothing_substituted_still_raises(tmp_path, monkeypatch):
+    """A plain deck takes no copy, so there is nothing to fall back to."""
+    path = tmp_path / "plain.pptx"
+    presentation = Presentation()
+    presentation.slides.add_slide(presentation.slide_layouts[6])
+    presentation.save(str(path))
+    assert deck_needs_normalizing(str(path)) is False
+
+    from doc_tools.utils import extraction as extraction_module
+
+    calls = []
+
+    def always_failing(filename, **kwargs):
+        calls.append(filename)
+        raise RuntimeError("unreadable deck")
+
+    monkeypatch.setattr(extraction_module, "partition", always_failing)
+
+    with pytest.raises(RuntimeError, match="unreadable deck"):
+        extract_text_and_metadata(str(path))
+    assert calls == [str(path)], "a failure was retried with no copy to fall back from"
