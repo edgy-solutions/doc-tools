@@ -193,7 +193,11 @@ def _run_writer(classes, embed, *, exists, stored_vector):
         # loaded so the writer can RUN here at all.
         "_ROW_CONTENT_FIELDS", "_REFRESH_ALL_ENV",
         "ontology_row_content_hash", "_refresh_all_requested",
-        "_fetch_stored_row_state",
+        # `_row_holds_named_vector` and `_NAMED_VECTOR_SPACE` are read INSIDE
+        # the stored-row read's own try/except, so leaving them out does not
+        # raise -- it logs "unreadable chunk" and reads zero rows.
+        "_fetch_stored_row_state", "_row_holds_named_vector",
+        "_NAMED_VECTOR_SPACE",
     )
 
     added: list[dict] = []
@@ -334,7 +338,8 @@ def test_the_healthy_path_makes_ONE_bulk_read_and_no_per_row_reads():
                "EXCLUSION_RESPONSE_SHAPE",
                "_ROW_CONTENT_FIELDS", "_REFRESH_ALL_ENV",
                "ontology_row_content_hash", "_refresh_all_requested",
-               "_fetch_stored_row_state")
+               "_fetch_stored_row_state", "_row_holds_named_vector",
+               "_NAMED_VECTOR_SPACE")
     collection = MM()
     collection.batch.dynamic.return_value.__enter__.return_value = MM()
     collection.batch.failed_objects = []
