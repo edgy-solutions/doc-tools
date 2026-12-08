@@ -5,12 +5,16 @@ Fixture: tests/fixtures/formulas/formula-omml.pptx, built by make_formula_deck.p
 equation is never dropped; each native equation travels in both forms (the
 original OMML, and LaTeX); raised and lowered characters in typed text are kept.
 
-The tests that fail today are ``xfail(strict=True, raises=AssertionError)``:
-they are the failing cases the fix must turn green. The strict mark makes an
-XPASS fail, so the fix removes the mark in the same change, and ``raises``
-keeps any other error (a missing fixture, an import failure) a real failure.
-Where the two forms land (element text or metadata) is the implementer's
-choice: the tests look at every string in the element dicts.
+The six cases tr handed over were ``xfail(strict=True, raises=AssertionError)``.
+**All six turned green on 2026-12-08** and the marks are removed, which is what
+the strict mark was for: an XPASS fails the suite, so the fix cannot quietly
+leave an expectation stale. They are ordinary tests now, and a regression in
+any of them fails the suite.
+
+Where the two forms land (element text or metadata) was the implementer's
+choice: the tests look at every string in the element dicts. The LaTeX is in
+the element text; the original OMML is in ``metadata.equations`` on the element
+that carries it, and in the manifest's ``equations.json``.
 """
 import re
 from pathlib import Path
@@ -20,13 +24,11 @@ import pytest
 from doc_tools.utils.extraction import extract_text_and_metadata
 
 DECK = Path(__file__).parent / "fixtures" / "formulas" / "formula-omml.pptx"
-FIX = "fails until the extraction reads native equations (architect ruling 12-07)"
-FIX_TYPED = "fails until typed text keeps baseline runs (architect ruling 12-07)"
 
 
 @pytest.fixture(scope="module")
 def elements():
-    if not DECK.is_file():  # not an AssertionError, so no xfail below can swallow it
+    if not DECK.is_file():  # deliberately not an AssertionError
         raise FileNotFoundError(f"fixture missing: {DECK}; build it with make_formula_deck.py")
     return extract_text_and_metadata(str(DECK))
 
@@ -69,24 +71,20 @@ def test_paragraph_level_label_survives_today(elements):
     assert "Average speed:" in text_of(elements, 2)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=FIX)
 def test_text_box_holding_an_equation_is_not_dropped(elements):
     assert "Mass-energy relation:" in text_of(elements, 1)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=FIX)
 @pytest.mark.parametrize("slide,want", [(1, "E=mc^2"), (2, r"v=\fracdt")])
 def test_native_equation_arrives_as_latex(elements, slide, want):
     assert any(want in tex(s) for s in everything_on(elements, slide)), want
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=FIX)
 @pytest.mark.parametrize("slide", [1, 2])
 def test_native_equation_keeps_its_original_omml(elements, slide):
     assert any("oMath" in s for s in everything_on(elements, slide))
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=FIX_TYPED)
 def test_typed_exponent_and_subscript_are_kept(elements):
     t = text_of(elements, 3)
     assert "mc2" not in t and "H2O" not in t, t

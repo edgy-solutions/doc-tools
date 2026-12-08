@@ -575,7 +575,12 @@ class DocumentParserComponent(Component, Resolvable, Model):
                             # the Phase-5 provenance resolver reads. DO NOT extend this
                             # strip to the text.json dump — highlighting depends on those
                             # per-element boxes.
-                            extraction_metadata = {k: v for k, v in first_meta.items() if k not in ["coordinates", "page_number", "image_path"]}
+                            # "equations" is stripped for the same reason: the
+                            # first element's equations are not the document's,
+                            # and their original XML has two homes already
+                            # (per-element in text.json, and the catalogue in
+                            # equations.json). It would be noise here.
+                            extraction_metadata = {k: v for k, v in first_meta.items() if k not in ["coordinates", "page_number", "image_path", "equations"]}
                     
                         # Store text.json via Boto3
                         text_object_name = f"{gen_root}/{version}/text.json"

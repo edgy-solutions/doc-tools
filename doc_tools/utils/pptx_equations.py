@@ -58,6 +58,11 @@ from xml.sax.saxutils import escape
 
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 MATH_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
+MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+
+ALTERNATE_CONTENT = "{%s}AlternateContent" % MC_NS
+MC_CHOICE = "{%s}Choice" % MC_NS
+MC_FALLBACK = "{%s}Fallback" % MC_NS
 
 OMATH = "{%s}oMath" % MATH_NS
 OMATH_PARA = "{%s}oMathPara" % MATH_NS
@@ -264,6 +269,89 @@ def fold_baseline_runs(paragraph_element: Any) -> int:
     return folded
 
 
+def promote_alternate_content(root: Any) -> int:
+    """Replace each ``mc:AlternateContent`` with its ``mc:Choice`` branch.
+
+    MEASURED, and the reason a whole text box disappears: python-pptx
+    understands neither ``mc:AlternateContent`` nor ``a14:m`` and drops the
+    element whole. When the wrapper is at SHAPE level -- which is the form
+    PowerPoint writes -- ``slide.shapes`` never yields the text box at all, so
+    the box and its label are gone before unstructured reads a paragraph.
+    Inserting a run inside such a box would change nothing, because nothing
+    reads the box. The wrapper has to go.
+
+    A consumer that understands the ``Requires`` namespace is supposed to take
+    the Choice, and that is what is done here on its behalf. The Fallback is
+    used only when the Choice carries nothing, because a Fallback is a degraded
+    stand-in by design: on the measured fixture the shape-level Fallback is the
+    same box rendered as a PICTURE with its text blanked, and the
+    paragraph-level one is a plain ``v = d/t`` where the equation should be.
+    Taking either in preference to the Choice would lose exactly what this
+    module exists to keep.
+    """
+    promoted = 0
+    for wrapper in list(root.iter(ALTERNATE_CONTENT)):
+        parent = wrapper.getparent()
+        if parent is None:
+            continue
+        branch = None
+        for tag in (MC_CHOICE, MC_FALLBACK):
+            for child in wrapper:
+                if child.tag == tag and len(child):
+                    branch = child
+                    break
+            if branch is not None:
+                break
+        if branch is None:
+            # Nothing in either branch: leave it alone rather than drop it.
+            continue
+        position = parent.index(wrapper)
+        for offset, node in enumerate(list(branch)):
+            parent.insert(position + offset, node)
+        parent.remove(wrapper)
+        promoted += 1
+    return promoted
+
+
+def attach_equations_to_elements(
+    element_dicts: list, records: list
+) -> int:
+    """Put each equation's record in the metadata of the element carrying it.
+
+    The original XML then travels with the text wherever ``text.json`` goes,
+    beside the element whose slide and position it belongs to, so an export
+    never has to guess which equation went where.
+
+    Matched on the slide and on the inserted text, both in document order. Two
+    identical equations on one slide in two different elements would both
+    attach to the first of them; that is a mis-association of identical
+    content, and is preferred to attaching nothing.
+
+    Returns the number of records that found no element.
+    """
+    pending = list(records)
+    for element in element_dicts:
+        if not pending:
+            break
+        text = element.get("text") or ""
+        if not text:
+            continue
+        page = (element.get("metadata") or {}).get("page_number")
+        taken = []
+        remaining = []
+        for record in pending:
+            needle = record.get("inserted") or ""
+            same_slide = page is None or record.get("slide") == page
+            if needle and same_slide and needle in text:
+                taken.append(record)
+            else:
+                remaining.append(record)
+        if taken:
+            element.setdefault("metadata", {})["equations"] = taken
+            pending = remaining
+    return len(pending)
+
+
 def _iter_paragraph_elements(shape: Any) -> Iterator[Any]:
     """Every ``a:p`` under a shape, including group members and table cells.
 
@@ -305,6 +393,9 @@ def normalize_pptx_math(source_path: str, destination_path: str) -> list[dict]:
     folded = 0
 
     for slide_number, slide in enumerate(presentation.slides, start=1):
+        # BEFORE the shapes are read: a shape-level wrapper hides the whole
+        # text box from python-pptx, and therefore from unstructured.
+        promote_alternate_content(slide._element)
         for shape in slide.shapes:
             for paragraph_element in _iter_paragraph_elements(shape):
                 folded += fold_baseline_runs(paragraph_element)
@@ -332,23 +423,24 @@ def deck_needs_normalizing(source_path: str) -> bool:
     except Exception:
         return False
 
+    # Read the slide XML, NOT slide.shapes: the shape-level wrapper this
+    # module exists to unwrap is invisible to python-pptx, so a shape-walk here
+    # would answer False for exactly the deck that loses a whole text box.
     for slide in presentation.slides:
-        for shape in slide.shapes:
-            for paragraph_element in _iter_paragraph_elements(shape):
-                if paragraph_element.find(".//" + OMATH) is not None:
+        root = slide._element
+        if next(root.iter(OMATH), None) is not None:
+            return True
+        if next(root.iter(ALTERNATE_CONTENT), None) is not None:
+            return True
+        for run_properties in root.iter(A_RPR):
+            raw = run_properties.get("baseline")
+            if raw in (None, ""):
+                continue
+            try:
+                if int(raw) != 0:
                     return True
-                for run in paragraph_element.findall(A_R):
-                    run_properties = run.find(A_RPR)
-                    if run_properties is None:
-                        continue
-                    raw = run_properties.get("baseline")
-                    if raw in (None, ""):
-                        continue
-                    try:
-                        if int(raw) != 0:
-                            return True
-                    except (TypeError, ValueError):
-                        continue
+            except (TypeError, ValueError):
+                continue
     return False
 
 

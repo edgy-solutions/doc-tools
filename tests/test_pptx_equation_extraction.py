@@ -20,6 +20,7 @@ every assertion below is written against a path for that reason.
 No model calls anywhere in this module.
 """
 import hashlib
+from pathlib import Path
 
 import pytest
 from pptx import Presentation
@@ -32,6 +33,7 @@ from doc_tools.utils.pptx_equations import (
     normalize_pptx_math,
     omml_plain_text,
     omml_to_latex,
+    promote_alternate_content,
 )
 
 A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
@@ -322,3 +324,71 @@ def test_an_unmappable_raised_run_is_wrapped_not_flattened(tmp_path):
     normalize_pptx_math(str(path), out)
     texts = [element.get("text") for element in extract_text_and_metadata(out)]
     assert "x^{max}y_{ij}" in texts
+
+
+# tr's committed fixture carries the SHAPE-level wrapper, which is the form
+# PowerPoint writes. It is the only case a synthetic paragraph-level deck
+# cannot exercise, so these tests read it rather than rebuild it.
+TR_DECK = str(
+    Path(__file__).parent / "fixtures" / "formulas" / "formula-omml.pptx"
+)
+
+
+def test_a_shape_level_wrapper_hides_the_whole_box_from_python_pptx():
+    """tr's measurement, re-measured here rather than taken on report.
+
+    This is why unwrapping is necessary and inserting a run is not sufficient:
+    the box is not a shape at all until the wrapper is gone, so nothing
+    downstream can see anything inside it.
+    """
+    presentation = Presentation(TR_DECK)
+    slide = presentation.slides[0]
+    before = len(slide.shapes)
+
+    promoted = promote_alternate_content(slide._element)
+
+    assert promoted >= 1
+    assert len(slide.shapes) > before, (
+        "the wrapper hid no shape, so the fixture or python-pptx has changed"
+    )
+
+
+def test_a_deck_whose_equation_is_hidden_still_needs_normalizing():
+    """The guard must not share the blind spot it exists to work around.
+
+    A shape-walk here would answer False for exactly the deck that loses a
+    whole text box, and the normalisation would never run.
+    """
+    assert deck_needs_normalizing(TR_DECK) is True
+
+
+def test_the_choice_branch_is_taken_and_not_the_fallback(deck):
+    """A Fallback is a degraded stand-in by design.
+
+    On the measured fixtures it is a picture of the box with its text blanked,
+    or a plain-text 'E=mc2' where the equation should be. Taking it would lose
+    exactly what this module exists to keep.
+    """
+    texts = [element.get("text") for element in extract_text_and_metadata(deck)]
+    assert "Given %s for a body at rest." % LATEX in texts
+    # The Fallback's plain run, verbatim, is not what arrived.
+    assert not [text for text in texts if text == "E=mc2"]
+
+
+def test_the_original_travels_on_the_element_that_carries_it(deck):
+    elements = extract_text_and_metadata(deck)
+    carriers = [
+        element
+        for element in elements
+        if (element.get("metadata") or {}).get("equations")
+    ]
+    assert carriers, "no element carried an equation record"
+
+    for element in carriers:
+        for record in element["metadata"]["equations"]:
+            assert "oMath" in record["omml"]
+            assert record["latex"] == LATEX
+            page = element["metadata"].get("page_number")
+            if page is not None:
+                # The record must belong to the slide it is attached to.
+                assert record["slide"] == page

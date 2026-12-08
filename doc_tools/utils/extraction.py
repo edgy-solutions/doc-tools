@@ -102,6 +102,7 @@ def extract_text_and_metadata(file_path: str, extract_images: bool = False, imag
         # element stays in the copy, so both forms survive.
         partition_path = file_path
         work_dir = None
+        equations = []
         try:
             from doc_tools.utils.pptx_equations import (
                 deck_needs_normalizing,
@@ -112,14 +113,14 @@ def extract_text_and_metadata(file_path: str, extract_images: bool = False, imag
             if is_pptx(file_path) and deck_needs_normalizing(file_path):
                 work_dir = tempfile.mkdtemp(prefix="doc_tools_pptx_")
                 normalized = os.path.join(work_dir, os.path.basename(file_path))
-                records = normalize_pptx_math(file_path, normalized)
+                equations = normalize_pptx_math(file_path, normalized)
                 partition_path = normalized
                 # Keep the recorded name the original one: the manifest derives
                 # extraction_metadata from element metadata, and a temporary
                 # path must never reach it.
                 kwargs["metadata_filename"] = file_path
                 if equations_out is not None:
-                    equations_out.extend(records)
+                    equations_out.extend(equations)
         except Exception as normalize_error:
             # Normalisation is an improvement, never a precondition. A failure
             # here extracts exactly what it extracted before.
@@ -128,6 +129,7 @@ def extract_text_and_metadata(file_path: str, extract_images: bool = False, imag
                 f"{normalize_error}"
             )
             partition_path = file_path
+            equations = []
             kwargs.pop("metadata_filename", None)
 
         try:
@@ -145,7 +147,21 @@ def extract_text_and_metadata(file_path: str, extract_images: bool = False, imag
                 # The metadata might contain the absolute path, we might want to normalize it or just keep it
                 pass
             element_dicts.append(d)
-            
+
+        if equations:
+            # The original XML travels with the element that carries its text,
+            # so it survives wherever text.json goes and an export never has to
+            # guess which equation went where.
+            from doc_tools.utils.pptx_equations import attach_equations_to_elements
+
+            unattached = attach_equations_to_elements(element_dicts, equations)
+            if unattached:
+                print(
+                    f"Warning: {unattached} of {len(equations)} equation(s) in "
+                    f"{file_path} matched no extracted element; they are still "
+                    f"carried in the returned equations list."
+                )
+
         return element_dicts
     except Exception as e:
         print(f"Error extracting from {file_path}: {e}")
