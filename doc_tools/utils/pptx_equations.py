@@ -373,6 +373,17 @@ def attach_equations_to_elements(
     attach to the first of them; that is a mis-association of identical
     content, and is preferred to attaching nothing.
 
+    A NAMED LIMIT, not a fixed one (gov, 2026-12-08, on #240). An element
+    whose ``page_number`` is absent is treated as being on the same slide as
+    every record, so it can take an equation from ANOTHER slide when it
+    happens to contain that equation's inserted text. The permissiveness is
+    deliberate -- a page-less element would otherwise attach nothing at all --
+    but the trade is only correct while a cross-slide text collision is
+    rarer than a missing page number, and NEITHER rate is measured here.
+    Whether unstructured ever omits ``page_number`` for a pptx element is NOT
+    ESTABLISHED. Tightening it is a behaviour change and is left for the
+    architect rather than taken in a review turnaround.
+
     Returns the number of records that found no element.
     """
     pending = list(records)
