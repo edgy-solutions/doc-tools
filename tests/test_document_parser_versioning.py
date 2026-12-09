@@ -71,9 +71,15 @@ class _FakeS3Resource:
         return self._client
 
 
-def _fake_extract_text_and_metadata(file_path, extract_images=True, image_output_dir=None, pdf_image_dpi=200):
+def _fake_extract_text_and_metadata(file_path, extract_images=True, image_output_dir=None, pdf_image_dpi=200, equations_out=None):
     """Writes one fake crop image into image_output_dir (so the images/ upload loop has
-    something to upload) and returns one text element."""
+    something to upload) and returns one text element.
+
+    ``equations_out`` is accepted and left empty: this document is not a deck.
+    The real call passes it, and a double that refuses a kwarg the caller sends
+    raises a TypeError the parser SWALLOWS -- it substitutes its mock element
+    list and carries on, so the extraction failure shows up only as missing
+    images further down. Keep this signature in step with the real one."""
     if image_output_dir:
         with open(os.path.join(image_output_dir, "crop1.png"), "wb") as fh:
             fh.write(b"fake-crop-bytes")
@@ -213,3 +219,60 @@ def test_second_run_different_version_leaves_first_version_objects_intact(monkey
     # The pointer now names v2 — it IS the one mutable file.
     pointer = json.loads(client.objects[(BUCKET, f"{GENERATED_DIR}/current.json")])
     assert pointer["pipeline_version"] == v2
+
+
+def test_a_document_with_no_equations_declares_none_and_writes_no_object():
+    """The absence must be DECLARED. A consumer has to tell "this document has
+    no equations" from "the object is missing" without a HEAD on a guessed
+    path, which is why equations_location is None rather than absent."""
+    client = _FakeS3Client()
+    manifest = _run(client)
+
+    assert manifest["equations_location"] is None
+    assert manifest["equation_count"] == 0
+    written_keys = [k for (_b, k) in client.write_order]
+    assert not [k for k in written_keys if k.endswith("equations.json")]
+
+
+def test_native_equations_land_in_their_own_object_and_are_declared(monkeypatch):
+    """Both forms survive the parse: the LaTeX is in the text, the original
+    OMML is in equations.json. It is its own object for the same reason
+    text.json is one -- the XML of a hundred equations does not belong inline
+    in a manifest every consumer reads."""
+    records = [
+        {
+            "omml": "<m:oMath><m:r><m:t>E</m:t></m:r></m:oMath>",
+            "latex": "$E={mc}^{2}$",
+            "text": "E=mc2",
+            "display": True,
+            "slide": 3,
+            "index": 0,
+        }
+    ]
+
+    def _fake_with_equations(file_path, extract_images=True, image_output_dir=None,
+                             pdf_image_dpi=200, equations_out=None):
+        if image_output_dir:
+            with open(os.path.join(image_output_dir, "crop1.png"), "wb") as fh:
+                fh.write(b"fake-crop-bytes")
+        if equations_out is not None:
+            equations_out.extend(records)
+        return [{"type": "Text", "text": "$E={mc}^{2}$", "metadata": {"page_number": 3}}]
+
+    monkeypatch.setattr(
+        "doc_tools.components.document_parser.extract_text_and_metadata",
+        _fake_with_equations,
+    )
+
+    client = _FakeS3Client()
+    version = "doc-tools@eqn"
+    manifest = _run(client, version=version, monkeypatch=monkeypatch)
+
+    expected_key = f"{GENERATED_DIR}/{version}/equations.json"
+    assert manifest["equations_location"] == expected_key
+    assert manifest["equation_count"] == 1
+    assert (BUCKET, expected_key) in client.objects
+
+    carried = json.loads(client.objects[(BUCKET, expected_key)])
+    assert carried == records
+    assert carried[0]["omml"].startswith("<m:oMath")
