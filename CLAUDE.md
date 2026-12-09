@@ -83,12 +83,16 @@ this file is a convention record, not a session file.
   **non-Windows** bash — CI, a container — is not affected by this at all, so
   do not carry the rule into a Linux runner. A Bash-tool command that
   genuinely needs `doc_tools` **can** be made to work by dropping those entries
-  from `PATH` for that one command. And since no local run loads libmagic at
-  all, a local green on a file-type-detection path **does not cover the
-  container**: the image installs `libmagic1`
-  (`.github/workflows/build-container.yml`), so it is the only one of the
-  three environments that exercises the real library. None of the three
-  licenses abandoning the default:
+  from `PATH` for that one command. And no local run gets a working libmagic —
+  Git Bash loads a DLL that hangs, PowerShell loads none — so **a local green
+  on a file-type-detection path proves nothing about where the real library is
+  present.** Where it is present, measured rather than counted: the **image**
+  installs `libmagic1` (`.github/workflows/build-container.yml`), so it loads
+  the real thing. The **CI `tests` job** is a separate environment and an open
+  question — it runs pytest on bare `ubuntu-latest` and installs no libmagic of
+  its own, and what that runner loads is **not measured here**; its green does
+  not settle the question in either direction. None of the three licenses
+  abandoning the default:
   **run the suite from PowerShell.** It is one line, it has no `PATH` to
   negotiate, and a wrong guess here costs a pegged core and a process that
   outlives the session.
