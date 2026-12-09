@@ -86,13 +86,13 @@ this file is a convention record, not a session file.
   from `PATH` for that one command. And no local run gets a working libmagic —
   Git Bash loads a DLL that hangs, PowerShell loads none — so **a local green
   on a file-type-detection path proves nothing about where the real library is
-  present.** Where it is present, measured rather than counted: the **image**
-  installs `libmagic1` (`.github/workflows/build-container.yml`), so it loads
-  the real thing. The **CI `tests` job** is a separate environment and an open
-  question — it runs pytest on bare `ubuntu-latest` and installs no libmagic of
-  its own, and what that runner loads is **not measured here**; its green does
-  not settle the question in either direction. None of the three licenses
-  abandoning the default:
+  present.** What is established about the other two, and on what basis — both
+  read out of the workflow, neither one a load observed in place: the **image**
+  installs `libmagic1` (`.github/workflows/build-container.yml`), the library
+  the Linux loader looks for. The **CI `tests` job** runs pytest on bare
+  `ubuntu-latest` and installs no libmagic of its own, so what it loads is
+  **not established at all**, and its green does not settle that in either
+  direction. None of the three consequences licenses abandoning the default:
   **run the suite from PowerShell.** It is one line, it has no `PATH` to
   negotiate, and a wrong guess here costs a pegged core and a process that
   outlives the session.
