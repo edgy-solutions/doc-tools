@@ -65,21 +65,30 @@ this file is a convention record, not a session file.
   supersedes.)
 
   **The shell half of that is a `PATH` problem, not a property of bash.**
-  Corrected 2026-12-08; this rule carried the unexplained version for ten
-  weeks, and an unexplained fact cannot tell you which cases it covers. Git
-  Bash puts `/usr/bin/msys-magic-1.dll` on `PATH`, and that filename is one of
-  the names python-magic's Windows loader tries — so the venv interpreter under
-  a bash-family shell loads the msys DLL, and under PowerShell it does not,
-  because `/usr/bin` is not on the PowerShell `PATH`. Same `python.exe` either
-  way; a different DLL. Measured here as a controlled pair, one variable:
+  Corrected 2026-12-08 and completed 2026-12-09; this rule carried the
+  unexplained version for ten weeks, and an unexplained fact cannot tell you
+  which cases it covers. Git Bash puts `/usr/bin/msys-magic-1.dll` on `PATH`,
+  and that filename is one of the six names python-magic's Windows loader
+  tries (`magic/loader.py`) — so the venv interpreter under a bash-family
+  shell loads the msys DLL. Under the PowerShell `PATH` **none** of the six
+  resolves, so no DLL loads at all: `import magic` raises the loader's own
+  `ImportError`, `unstructured` catches that, sets
+  `LIBMAGIC_AVAILABLE = False`, and falls back to the `filetype` package.
+  Same `python.exe` either way; one shell loads the wrong DLL, the other
+  loads none. Measured here as a controlled pair, one variable:
   `import doc_tools` with the venv interpreter under the Bash tool, msys
   entries **present**, did not finish in 120 s and printed nothing; with
   `/usr/bin`, `/bin` and `/mingw64/bin` dropped from `PATH` and nothing else
-  changed, it returned in **40.5 s**. Two consequences worth having. A
+  changed, it returned in **40.5 s**. Three consequences worth having. A
   **non-Windows** bash — CI, a container — is not affected by this at all, so
-  do not carry the rule into a Linux runner. And a Bash-tool command that
+  do not carry the rule into a Linux runner. A Bash-tool command that
   genuinely needs `doc_tools` **can** be made to work by dropping those entries
-  from `PATH` for that one command. Neither licenses abandoning the default:
+  from `PATH` for that one command. And since no local run loads libmagic at
+  all, a local green on a file-type-detection path **does not cover the
+  container**: the image installs `libmagic1`
+  (`.github/workflows/build-container.yml`), so it is the only one of the
+  three environments that exercises the real library. None of the three
+  licenses abandoning the default:
   **run the suite from PowerShell.** It is one line, it has no `PATH` to
   negotiate, and a wrong guess here costs a pegged core and a process that
   outlives the session.
