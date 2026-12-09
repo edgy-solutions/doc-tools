@@ -55,9 +55,31 @@ this file is a convention record, not a session file.
   blocks for ever at import (`magic/compat.py`): no output, one core pegged,
   and the process outlives the session — on 2026-10-02 four of these had been
   running for one to two days. The venv interpreter under the Bash tool hangs
-  in collection the same way and prints nothing; from PowerShell the suite
-  finishes in well under a minute. Every module pays for this because
-  `doc_tools/__init__.py` imports the Dagster defs, which pull `unstructured`,
-  which pulls `python-magic`. **A run that produces no output is an
-  interpreter-and-shell problem before it is a code problem** — kill it rather
-  than leaving it running. (From #64, which this supersedes.)
+  in collection the same way and prints nothing, while from PowerShell the
+  suite finishes in well under a minute — but the shell is the symptom and
+  `PATH` is the cause; see the paragraph below before reasoning from it. Every
+  module pays for this because `doc_tools/__init__.py` imports the Dagster
+  defs, which pull `unstructured`, which pulls `python-magic`. **A run that
+  produces no output is an interpreter-and-shell problem before it is a code
+  problem** — kill it rather than leaving it running. (From #64, which this
+  supersedes.)
+
+  **The shell half of that is a `PATH` problem, not a property of bash.**
+  Corrected 2026-12-08; this rule carried the unexplained version for ten
+  weeks, and an unexplained fact cannot tell you which cases it covers. Git
+  Bash puts `/usr/bin/msys-magic-1.dll` on `PATH`, and that filename is one of
+  the names python-magic's Windows loader tries — so the venv interpreter under
+  a bash-family shell loads the msys DLL, and under PowerShell it does not,
+  because `/usr/bin` is not on the PowerShell `PATH`. Same `python.exe` either
+  way; a different DLL. Measured here as a controlled pair, one variable:
+  `import doc_tools` with the venv interpreter under the Bash tool, msys
+  entries **present**, did not finish in 120 s and printed nothing; with
+  `/usr/bin`, `/bin` and `/mingw64/bin` dropped from `PATH` and nothing else
+  changed, it returned in **40.5 s**. Two consequences worth having. A
+  **non-Windows** bash — CI, a container — is not affected by this at all, so
+  do not carry the rule into a Linux runner. And a Bash-tool command that
+  genuinely needs `doc_tools` **can** be made to work by dropping those entries
+  from `PATH` for that one command. Neither licenses abandoning the default:
+  **run the suite from PowerShell.** It is one line, it has no `PATH` to
+  negotiate, and a wrong guess here costs a pegged core and a process that
+  outlives the session.
