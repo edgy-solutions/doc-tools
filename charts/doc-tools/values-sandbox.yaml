@@ -1444,7 +1444,67 @@ image:
   # that `helm get manifest` excludes and `helm template` renders. So the chart
   # had NO drift from what is deployed, and this roll carries the pin and
   # nothing else.
-  digest: "sha256:e73d8b08eada030e3a135eb2625e33bd3c9a31e9fed968f8c683603d242d8c8c"
+  # ---------------------------------------------------------------------------
+  # PIN 2026-12-09: main@cab59575 -> index sha256:5b9b3644. Seventeen merges,
+  # #219 through #239, a month of main. Ordered by the architect; Chris
+  # approved this build in chat today and authorised the roll.
+  #
+  # INDEX VERIFIED INDEPENDENTLY OF THE BUILD LOG, per the rule above. `crane
+  # digest ghcr.io/edgy-solutions/doc-tools:cab595756072aedb…` resolves to this
+  # index from the TAG, not from the log that printed it, and
+  # `tools/read_index.py` read both platform children's CONFIG BLOBS rather
+  # than the index's platform claims:
+  #     index  sha256:5b9b3644b406a53be277302fdfcf5c976df0bc1b592b09a25e822daf0fbd865c
+  #            application/vnd.oci.image.index.v1+json, 4 manifests
+  #     amd64  sha256:d19209133e3a707e273ad0bcc4facfd89da91bb85793fdfd943c38752192c615
+  #     arm64  sha256:e8e4b8d9decbe86c39c1eecebf86fb0d38c0683dac88f163fd50ad8321746fdf
+  #     + 2 attestation manifests (unknown/unknown, satisfy no platform)
+  # Both children carry revision cab595756072aedb8f25698318cda23a666b5048,
+  # which is main's tip, built 2026-12-08. The build log agrees as a THIRD
+  # source and was not the first: run 48167886946, `build-and-push` success,
+  # its own "Publish the image digest as the pin to copy" step.
+  #
+  # WHAT THIS IMAGE CARRIES. The shipped diff under `doc_tools/` and
+  # `scripts/` is 32 files, +2106/-233. The four largest, attributed by the
+  # commits that actually touched them rather than by merge title -- the
+  # titles mislead here, and a wrong attribution in this block is how a future
+  # bisect starts in the wrong place:
+  #     scripts/pcn_corpus_gate.py           +498  FOUR commits: the DECLINED
+  #       bucket (135e0a4), the `mfr` witness branch surfaced after being
+  #       recorded and unreachable (8de6f64), a withdrawal that declares its
+  #       field (51db7ed), the seeded vision call and witness counters
+  #       (ed73671).
+  #     doc_tools/plugins/sustainment.py     +292  a notice with no date is a
+  #       valid notice (5eb72e5), with ed73671 and 51db7ed also landing here.
+  #     utils/sustainment_header_trust.py    +243  the same two changes.
+  #     doc_tools/utils/pass_failure.py      +201  NEW FILE, added by 2b9e6cb:
+  #       a failure reason in the review record is a code and a bounded
+  #       message.
+  # Beyond those: #238 carries cross-document links across the Neo4j deep
+  # wipe, and #239 skips unchanged ontology class embeddings -- #239 is the
+  # measurement this roll is FOR, and the re-drive after it is what lets a tag
+  # be cut on these bytes. UNLIKE THE LAST TWO PINS, THIS ONE DOES TOUCH THE
+  # PCN/HEADER PATH (sustainment.py, header_trust.py and the gate script all
+  # move), so the corpus score MAY move. That is a reason to fire the gate
+  # after the roll, not a reason to hold the roll, and it means the previous
+  # pin's "score is not expected to move" does not carry over to this one.
+  #
+  # `corpusGate.expectImage` IS DELIBERATELY NOT MOVED IN THIS COMMIT, for the
+  # reason stated at the previous pin: read-then-write, not predict-then-
+  # verify. expectImage below still names e73d8b08 on purpose, and the roll is
+  # unfinished until the pods are read and the second roll lands.
+  #
+  # THE REQUIRED `corpus-gate` CONTEXT IS RED ON THIS PR, BY DESIGN -- same
+  # guard, same two ways out as the previous pin records.
+  #
+  # PRE-ROLL VALUES DIFF, rendered through `tools/preroll_diff.py` BEFORE this
+  # edit as a control, and shown to Chris before the roll as the dispatch
+  # required: live release rev 61 against main's tree differed by exactly one
+  # object, the `test-connection` Pod, the `helm.sh/hook` that `helm get
+  # manifest` excludes and `helm template` renders. So the chart had NO drift
+  # from what is deployed, and this roll carries the image digest and nothing
+  # else -- which is the condition the roll was approved under.
+  digest: "sha256:5b9b3644b406a53be277302fdfcf5c976df0bc1b592b09a25e822daf0fbd865c"
   # `Always` retained DELIBERATELY. Against a digest it is not merely
   # unnecessary but inert -- a digest names exactly one immutable object, so
   # there is nothing a re-pull could fetch differently. It stays because
