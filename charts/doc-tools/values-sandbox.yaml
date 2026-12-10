@@ -1815,11 +1815,22 @@ corpusGate:
   # asserted, not the source of this value.
   #
   # The window between roll 1 (22:34 local) and this roll was RED on image
-  # identity by construction, and the pre-roll diff proved it rather than
-  # assuming it: `expectImage` appeared ZERO times in
-  # scratchpad/preroll_diff_roll56.log. The nightly CronJob is `suspend: true`
-  # as of this same pin (#179), so no scheduled run could fall inside the
-  # window at all -- the first roll of the two that has had that protection.
+  # identity by construction. WHAT STOOD HERE WAS WRONG, and is corrected
+  # 2026-12-09 (#242). It claimed the pre-roll diff PROVED the window safe
+  # rather than assuming it, because `expectImage` appeared ZERO times in
+  # scratchpad/preroll_diff_roll56.log. That count proves nothing at all.
+  # This key never reaches a rendered manifest under this name: the chart
+  # renders it as the env var `PCN_GATE_EXPECT_IMAGE`. So it appears zero
+  # times in every diff ever taken here, whether the value moved or not, and
+  # a diff that DID carry the change would read exactly the same. If you want
+  # a diff to answer this question, grep the RENDERED name.
+  #
+  # The window was safe, but for the other reason only, which stands on its
+  # own: the nightly CronJob is `suspend: true` as of this same pin (#179),
+  # so no scheduled run could fall inside the window at all -- the first roll
+  # of the two that has had that protection. (The `suspend` count in the
+  # 2026-11-08 block below IS sound, for the reason this one is not:
+  # `suspend` is the key's own rendered name in a CronJob spec.)
   #
   # 2026-11-08 14:48Z, READ-THEN-WRITE, roll 2 of the ca3e7d83 pin. This value was read
   # off the running pods' `.status.containerStatuses[*].imageID` after roll 1
