@@ -1841,7 +1841,33 @@ corpusGate:
   # IF YOU BUMP image.digest AND STOP, YOU HAVE ARMED THAT SAME FAILURE. The
   # two lines are not kept in step by anything automatic; no test and no CI job
   # compares them, because the Job that would is the one being checked.
-  expectImage: "pods=ghcr.io/edgy-solutions/doc-tools@sha256:e73d8b08eada030e3a135eb2625e33bd3c9a31e9fed968f8c683603d242d8c8c"
+  #
+  # 2026-12-09, READ-THEN-WRITE, roll 2 of the cab59575 pin. Read off the
+  # running pod's `.status.containerStatuses[*].imageID` after roll 1 (release
+  # rev 62) settled -- ONE distinct value, one pod, owned by the ReplicaSet the
+  # Deployment currently desires (deployment revision 99) -- and written from
+  # that reading. NOT copied from `image.digest` above, which it equals; that
+  # equality is the result being asserted, so copying it would compare the file
+  # with itself.
+  #
+  # `rollout status` SAID "successfully rolled out" WHILE THE OLD POD WAS STILL
+  # Running. The first read after it returned showed TWO pods, one on
+  # e73d8b08 and one on 5b9b3644, with no deletionTimestamp yet visible on the
+  # old one. Reading `imageID` at that moment and taking either value would
+  # have been a coin toss. What disambiguated it was not waiting longer but
+  # asking a different question: `get rs` showed ten ReplicaSets at
+  # `spec.replicas: 0` and exactly one at 1, and only that one's pod counts.
+  # Read the CURRENT ReplicaSet's pod, not "the pods".
+  #
+  # THE imageID HERE IS THE INDEX DIGEST, NOT A PLATFORM CHILD. It came back as
+  # sha256:5b9b3644, the same value `image.digest` names, and not the amd64
+  # child sha256:d1920913 recorded in the pin block above. That is this
+  # runtime's behaviour on this node and it is what makes the equality above
+  # readable; do not assume it. If a future read returns a child digest the
+  # gate will be red on image identity while the cluster is in fact correct,
+  # and the fix is to compare against the child, not to rewrite this line to
+  # the value that makes the test pass.
+  expectImage: "pods=ghcr.io/edgy-solutions/doc-tools@sha256:5b9b3644b406a53be277302fdfcf5c976df0bc1b592b09a25e822daf0fbd865c"
   publish:
     repo: edgy-solutions/doc-tools
 
