@@ -44,6 +44,28 @@ absent, raises, or returns nothing usable, the equation's own ``m:t`` text is
 inserted instead. The paragraph stops being dropped either way: a failure here
 costs fidelity, never content.
 
+Three further faults in the converter are handled here, measured by lane tr on
+2026-12-10 against made-up OMML and fixed on the architect's order. All three
+were SILENT, which is what made them worth fixing: the LaTeX came out looking
+like a complete equation.
+
+  * An element the converter does not recognise is dropped with its text, and
+    the shortened LaTeX was recorded as a complete conversion. Such an
+    equation is now refused outright and falls back to its own characters --
+    see ``dropped_element_tags``. ``mc:AlternateContent`` is the realistic
+    route.
+  * An under-brace came out as ``\\overbrace`` whenever ``m:pos`` was not
+    spelled out, including when ``m:chr`` said U+23DF explicitly. ECMA-376's
+    defaults are now written into the copy that is converted.
+  * TeX's special characters in run text passed through bare, so ``$5``
+    opened display math and ``{x}`` lost its braces. They are escaped in that
+    same copy, with ``&`` left alone inside an ``m:eqArr`` where it is the
+    alignment point.
+
+The two corrections are applied to the re-parsed COPY, never to the deck and
+never to the element whose XML goes into the record. ``omml_plain_text`` reads
+the original, so the characters it reports stay the author's.
+
 The converter is ``omml2latex``, pinned to an exact version. It is pure Python,
 depends on nothing, and its licence is Apache-2.0 -- the conditions set on
 2026-12-08. Audited at 0.1.3: it imports only ``xml.etree.ElementTree`` and
@@ -52,9 +74,12 @@ depends on nothing, and its licence is Apache-2.0 -- the conditions set on
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import Any, Iterator
 from xml.sax.saxutils import escape
+
+logger = logging.getLogger(__name__)
 
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 MATH_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
@@ -89,6 +114,74 @@ _SUBSCRIPT = {
 }
 
 
+# What the pinned converter can and cannot see. Measured in
+# omml2latex 0.1.3 `_parser.py`, not assumed, and sealed by
+# `tests/test_equation_converter_faults.py` so that a version bump fails
+# loudly instead of quietly re-opening the fault.
+#
+# `parse_m_EG_OMathMathElements` dispatches on a fixed map of twenty math
+# elements and returns `''` for every other tag -- no error, no warning. The
+# rest of the equation converts, so a shortened result was being recorded as a
+# complete conversion.
+_CONVERTER_ELEMENTS = frozenset({
+    "acc", "bar", "box", "borderBox", "d", "eqArr", "f", "func", "groupChr",
+    "limLow", "limUpp", "m", "nary", "phant", "rad", "sPre", "sSub",
+    "sSubSup", "sSup", "r",
+})
+
+# The positions where that dispatch decides what survives: the children of
+# `m:oMath` itself, and the children of every element handed to
+# `parse_m_CT_OMathArg`. An unrecognised tag anywhere else is read by a
+# handler that knows its own children by name, so it is not this fault.
+_CONVERTER_ARGUMENTS = frozenset({
+    "deg", "den", "e", "fName", "lim", "num", "sub", "sup",
+})
+
+# Skipped deliberately inside an argument, and carrying no text anywhere.
+_CONVERTER_IGNORES = frozenset({"argPr", "ctrlPr"})
+
+# ECMA-376 m_CT_GroupChrPr: `chr` defaults to U+23DF, the under-brace.
+_UNDER_BRACE = "⏟"
+
+# Which side of the expression each group character sits on. ECMA-376's own
+# default `pos` is `bot`, which is right for the default character (U+23DF)
+# and wrong for the four that belong on top, so the side is taken from the
+# character and ECMA's default is used only where there is no character at
+# all. A character absent from this map is left exactly as written: it has no
+# under/over meaning to assert, and the converter's existing answer for it is
+# pinned by test rather than changed here.
+_GROUP_CHR_SIDE = {
+    "⏟": "bot",   # bottom curly bracket -- ECMA's default character
+    "⏝": "bot",   # bottom parenthesis
+    "⎵": "bot",   # bottom square bracket
+    "⏞": "top",   # top curly bracket
+    "⏜": "top",   # top parenthesis
+    "⎴": "top",   # top square bracket
+    "⌢": "top",   # frown / arc
+}
+
+# TeX's special characters, as they must appear inside math. Ordered: the
+# backslash is escaped first, or it would escape the escapes.
+#
+# `%` is absent because the converter already escapes it (its own
+# `UNICODE_TO_LATEX` holds exactly that one entry, and doing it twice would
+# give `\\%`). `^` and `~` are absent deliberately -- see the module seam note
+# in `_escape_run_text`.
+_TEX_ESCAPES = (
+    ("\\", "\\backslash "),
+    ("{", "\\{"),
+    ("}", "\\}"),
+    ("#", "\\#"),
+    ("$", "\\$"),
+    ("_", "\\_"),
+)
+
+
+def _local(tag: Any) -> str:
+    """The local name of an element tag, namespace dropped."""
+    return str(tag).split("}")[-1]
+
+
 def _serialize(element: Any) -> str:
     """The element's own XML, which is what "the original, kept as it is" means."""
     from lxml import etree
@@ -96,14 +189,195 @@ def _serialize(element: Any) -> str:
     return etree.tostring(element, encoding="unicode")
 
 
+def dropped_element_tags(omath_element: Any) -> list[str]:
+    """Tags in this equation whose content the converter will drop in silence.
+
+    An element is counted when it stands in a position the converter's
+    dispatch decides, its tag is not one the dispatch knows, and it carries
+    text. All three conditions matter:
+
+      * position, because a handler that reads its own children by name is not
+        affected;
+      * the tag, because the dispatch returns `''` for anything outside its
+        twenty;
+      * text, because an empty unrecognised element loses nothing and the
+        equation around it must still convert. That case is a fixture.
+
+    The realistic route here is `mc:AlternateContent`, which is how Office
+    ships an element older readers lack: the whole wrapper sits in the math as
+    a child of `m:oMath`, and all of it vanishes.
+
+    Returns tag names only -- never document text -- so the result is safe to
+    log.
+    """
+    dropped: list[str] = []
+    for element in omath_element.iter():
+        parent = element.getparent()
+        if parent is None:
+            continue
+        position = _local(parent.tag)
+        if position != "oMath" and position not in _CONVERTER_ARGUMENTS:
+            continue
+        tag = _local(element.tag)
+        if tag in _CONVERTER_ELEMENTS or tag in _CONVERTER_IGNORES:
+            continue
+        carried = "".join(node.text or "" for node in element.iter())
+        if carried.strip():
+            dropped.append(tag)
+    return dropped
+
+
+def _escape_run_text(text: str, alignment_ampersand: bool) -> str:
+    """TeX's special characters, escaped, for one `m:t`.
+
+    The converter passes `#`, `$` and `&` through on purpose -- its own note
+    says OMML text uses them as "raw LaTeX structural characters". That is
+    true of `&` in an equation array and of nothing else here: `$5` came out
+    as `$$5$`, which opens display math, `{x}` lost its braces, and `a\\b` read
+    as a command.
+
+    `&` is left bare inside an `m:eqArr`, where it is the alignment point.
+    That is a measured control, not a guess.
+
+    `^` and `~` are deliberately NOT escaped, which leaves two of lane tr's
+    fixtures failing on purpose. A bare `^` in run text renders as the
+    superscript the author almost certainly meant, and `\\textasciicircum`
+    would make the reading worse rather than better; `~` has no unambiguous
+    literal in math mode either, and `\\sim` changes the meaning. The
+    architect's order named `#`, `&` and `_`; the set below adds `$`, `{`, `}`
+    and `\\`, which break math mode or lose characters outright. Widening it
+    further is a ruling, not a fix.
+    """
+    for character, replacement in _TEX_ESCAPES:
+        text = text.replace(character, replacement)
+    if not alignment_ampersand:
+        text = text.replace("&", "\\&")
+    return text
+
+
+def _prepare_for_conversion(node: Any, in_equation_array: bool = False) -> None:
+    """Normalise a COPY of the equation in place, before it is converted.
+
+    Two defects in `omml2latex` 0.1.3 are fixed here rather than worked around
+    afterwards, because afterwards there is no way to tell the converter's own
+    syntax from the author's characters:
+
+      * `parse_m_CT_GroupChr` reads `chr` through `parse_m_ST_Char`, which
+        has already mapped the character to LaTeX, so its comparison against
+        raw Unicode never matches and only `pos` decides -- with `top`
+        assumed when `pos` is absent. Writing the character's own side into
+        `pos` explicitly puts the element on the path the converter does read
+        correctly.
+      * run text is escaped, as `_escape_run_text` describes.
+
+    MEASURED, all seven group characters x three `pos` states, against the
+    pinned converter (gov, 2026-12-10, on #245). `parse_m_ST_Char` maps five
+    of the seven to LaTeX and leaves two alone:
+
+        chr                     maps to         chr arm   pos absent
+        U+23DF bottom brace     \\underbrace     dead      was \\overbrace
+        U+23DD bottom paren     \\undergroup     dead      was \\overbrace
+        U+23B5 bottom bracket   (unmapped)       LIVE      \\underbrace
+        U+23DE top brace        \\overbrace      dead      \\overbrace
+        U+23DC top paren        \\overgroup      dead      \\overbrace
+        U+23B4 top bracket      (unmapped)       LIVE      \\overbrace
+        U+2322 arc              \\frown          dead      \\overbrace
+
+    So the `chr` arm is NOT wholly dead, as this module first recorded: it is
+    live for exactly the two characters that have no LaTeX mapping, and for
+    those two `pos` is ignored altogether -- U+23B5 with `pos=top` still
+    converts to `\\underbrace`. For the five mapped characters `pos` alone
+    decides.
+
+    WHY THE POSITION COMES FROM THE CHARACTER AND NOT FROM ECMA'S DEFAULT.
+    ECMA-376 defaults `pos` to `bot`, and writing `bot` whenever `pos` is
+    absent would indeed fix U+23DF and U+23DD. It would also turn U+23DE,
+    U+23DC and U+2322 -- correct today -- into `\\underbrace`, because for
+    them the absent `pos` is what produces the right answer by accident. A
+    blanket default therefore trades two defects for three. The character
+    names its own side in every case the converter can represent, so that is
+    what is written; ECMA's `bot` is used only where there is no character at
+    all, which is the case that default was written for.
+
+    NOT FIXED, AND VISIBLE RATHER THAN SILENT: the converter collapses all
+    seven characters onto `\\overbrace` and `\\underbrace`, so a group
+    parenthesis or bracket renders as a brace even when it is on the right
+    side -- and it discards its own correct mapping to do it, having just
+    computed `\\undergroup` for U+23DD. That is a wrong glyph in the right
+    place, which a reader can see, so it is not in the class this PR is about
+    and is left alone deliberately.
+
+    The node handed in is the re-parsed copy, never the deck: the original
+    element is serialised straight into the record, and `omml_plain_text`
+    reads the original too, so the characters it reports stay the author's.
+    """
+    import xml.etree.ElementTree as ElementTree
+
+    tag = _local(node.tag)
+    inside_array = in_equation_array or tag == "eqArr"
+
+    if tag == "groupChr":
+        properties = node.find("{%s}groupChrPr" % MATH_NS)
+        if properties is None:
+            properties = ElementTree.Element("{%s}groupChrPr" % MATH_NS)
+            node.insert(0, properties)
+        character_element = properties.find("{%s}chr" % MATH_NS)
+        character = _UNDER_BRACE
+        if character_element is not None:
+            character = character_element.get("{%s}val" % MATH_NS) or _UNDER_BRACE
+        side = _GROUP_CHR_SIDE.get(character)
+        if side is not None and properties.find("{%s}pos" % MATH_NS) is None:
+            # Appended rather than placed in schema order: the converter reads
+            # these by tag name, and this copy is never written back out.
+            position = ElementTree.SubElement(properties, "{%s}pos" % MATH_NS)
+            position.set("{%s}val" % MATH_NS, side)
+
+    if tag == "t" and node.text:
+        node.text = _escape_run_text(node.text, alignment_ampersand=inside_array)
+
+    for child in node:
+        _prepare_for_conversion(child, inside_array)
+
+
 def omml_plain_text(omath_element: Any) -> str:
-    """Every ``m:t`` under this equation, joined.
+    """Every ``m:t`` under this equation, joined, counting one branch only.
 
     This is the floor: whatever the converter does, these characters were in
     the deck and must not be lost.
+
+    An ``mc:AlternateContent`` holds the SAME content twice -- once under
+    ``mc:Choice`` for a reader that understands it and once under
+    ``mc:Fallback`` for one that does not -- so joining every ``m:t`` read
+    ``a+bb``. Only the chosen branch is counted, the ``mc:Choice`` where there
+    is one, so a fallback to these characters does not double a term.
+
+    The branch is chosen by the same rule ``promote_alternate_content`` uses --
+    the Choice, and the Fallback only when the Choice carries nothing -- so the
+    characters this returns are the characters that reach the partitioner.
     """
+    skipped: set[int] = set()
+    for alternate in omath_element.iter(ALTERNATE_CONTENT):
+        branches = [
+            child for child in alternate
+            if child.tag in (MC_CHOICE, MC_FALLBACK)
+        ]
+        chosen = next(
+            (
+                child for tag in (MC_CHOICE, MC_FALLBACK)
+                for child in branches
+                if child.tag == tag and len(child)
+            ),
+            None,
+        )
+        for branch in branches:
+            if branch is chosen:
+                continue
+            for node in branch.iter(MATH_T):
+                skipped.add(id(node))
     return "".join(
-        node.text or "" for node in omath_element.iter(MATH_T)
+        node.text or ""
+        for node in omath_element.iter(MATH_T)
+        if id(node) not in skipped
     ).strip()
 
 
@@ -111,10 +385,25 @@ def omml_to_latex(omath_element: Any) -> str:
     """LaTeX for one ``m:oMath``, or ``''`` when nothing usable came back.
 
     Returns ``''`` rather than raising for every failure mode -- a missing
-    converter, a malformed subtree, an equation that carries no content -- so
-    that the caller's fallback is the single place that decides what is
-    inserted.
+    converter, a malformed subtree, an equation that carries no content, an
+    element the converter would drop with its text -- so that the caller's
+    fallback is the single place that decides what is inserted.
     """
+    # Refuse BEFORE converting, not after. A dropped element leaves LaTeX that
+    # parses and reads as a complete equation, and nothing downstream can tell
+    # it from one: there is no second instrument. The equation's own
+    # characters are a worse rendering and an honest one.
+    dropped = dropped_element_tags(omath_element)
+    if dropped:
+        logger.warning(
+            "equation not converted: omml2latex does not recognise %d "
+            "element(s) carrying text (%s), and drops them silently. Falling "
+            "back to the equation's own characters.",
+            len(dropped),
+            ", ".join(sorted(set(dropped))),
+        )
+        return ""
+
     try:
         from omml2latex import convert_omml
     except Exception:  # not installed, or broken install
@@ -126,6 +415,7 @@ def omml_to_latex(omath_element: Any) -> str:
         # Serialise and re-parse: the converter wants an xml.etree element and
         # raises on anything else, and we need this string regardless.
         node = ElementTree.fromstring(_serialize(omath_element))
+        _prepare_for_conversion(node)
         latex = convert_omml(node) or ""
     except Exception:
         return ""
