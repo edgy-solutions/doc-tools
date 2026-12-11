@@ -1607,15 +1607,24 @@ env:
   # Keep this on a DIFFERENT box than LLM_BASE_URL so the 120B header model and
   # the gemma vision model do not compete for one card's memory:
   #   header  (gpt-oss 120B) -> ai1  .126        (LLM_BASE_URL above)
-  #   vision  (gemma4-32k)   -> .169:11434       (this block)
-  # .169:11434 is a 32 GB discrete Radeon PRO R9700 (endpoint "C" in
-  # ~/git/gpu-servers.md), NOT the ai2 Strix Halo — ai2 answered on this port
-  # until 2026-09-20 and now answers on :11435. Do not compare runs across that
-  # date. C is shared with iagent and the goatyardarchive coding agent and holds
-  # ONE large model at a time, so batch test runs by model.
-  # NOTE: .188 is only the OpenWebUI *frontend* (proxies to .169); its own
-  # Ollama at :11434 has no model -> 404. Point at .169 directly.
-  VISION_LLM_BASE_URL: "http://192.168.1.169:11434/v1"
+  #   vision  (gemma4-32k)   -> endpoint C        (this block)
+  #
+  # ADDRESS CHANGED 2026-12-06. Endpoint C moved, and its previous address is
+  # REFUSED: a config still naming it does not degrade, it fails outright. This
+  # value was the stale one until this commit. Check the host notes before
+  # changing it; this file is not where C is documented.
+  #
+  # C has been pinned to its discrete GPU ONLY since 2026-09-20; before that
+  # date this port answered from an integrated one. Do not compare runs across
+  # that date.
+  #
+  # C holds ONE large model at a time: batch runs by model, because interleaving
+  # two large models measures reload latency and not the models. Its tag list
+  # also advertises models that do not fit here — see the host notes.
+  #
+  # A web frontend proxying to this model host is not this endpoint and has no
+  # model of its own: point at the host directly, as this block does.
+  VISION_LLM_BASE_URL: "http://192.168.1.213:11434/v1"
   VISION_LLM_MODEL: "gemma4-32k:31b"
   VISION_LLM_API_KEY: "any"
 
