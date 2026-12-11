@@ -79,7 +79,6 @@ UNKNOWN = {
 }
 
 
-@FAULT
 @pytest.mark.parametrize("case", sorted(UNKNOWN))
 def test_an_unrecognised_element_is_not_dropped_in_silence(case):
     inner, dropped = UNKNOWN[case]
@@ -92,6 +91,49 @@ def test_an_unrecognised_element_is_not_dropped_in_silence(case):
 def test_an_empty_unrecognised_element_loses_nothing_and_still_converts():
     rec = _record(_r("a+b") + "<m:zzFuture/>")
     assert rec["converted"] and _body(rec["latex"]) == "a+b", rec
+
+
+# Not tr's: 7f's, because the fallback is where the refusal lands. tr's packet
+# names the consequence and declines to assert it -- "the plain text joins every
+# m:t, so with mc:AlternateContent it reads a+bb, both the Choice and the
+# Fallback. A fix that falls back to plain text should count one branch only."
+#
+# This is reachable in a real deck: ``promote_alternate_content`` only replaces
+# a wrapper that is in the 2026-12-07 ruling's scope, and a wrapper nested
+# INSIDE an ``m:oMath`` holds no ``m:oMath`` of its own, so it is left exactly
+# as PowerPoint wrote it and both branches are still there when the record is
+# made.
+
+def _alternate(choice, fallback):
+    return (
+        _r("a+")
+        + '<mc:AlternateContent><mc:Choice Requires="zz">%s</mc:Choice>'
+        "<mc:Fallback>%s</mc:Fallback></mc:AlternateContent>"
+        % (_r(choice), _r(fallback))
+    )
+
+
+def test_the_plain_text_counts_one_branch_of_an_alternate_content():
+    rec = _record(_alternate("b", "b"))
+    assert not rec["converted"], rec
+    assert rec["text"] == "a+b", rec
+
+
+def test_the_plain_text_takes_the_choice_branch_not_the_fallback():
+    rec = _record(_alternate("b", "degraded"))
+    assert not rec["converted"], rec
+    assert rec["text"] == "a+b", rec
+
+
+def test_the_plain_text_falls_back_when_the_choice_is_empty():
+    inner = (
+        _r("a+")
+        + '<mc:AlternateContent><mc:Choice Requires="zz"/>'
+        "<mc:Fallback>%s</mc:Fallback></mc:AlternateContent>" % _r("b")
+    )
+    rec = _record(inner)
+    assert not rec["converted"], rec
+    assert rec["text"] == "a+b", rec
 
 
 # --- 2. an underbrace must come out as an underbrace -------------------------
@@ -107,7 +149,6 @@ UNDER = {
 }
 
 
-@FAULT
 @pytest.mark.parametrize("case", sorted(UNDER))
 def test_a_default_or_explicit_underbrace_is_an_underbrace(case):
     rec = _record(UNDER[case])
@@ -139,12 +180,22 @@ SPECIAL = {
     "ampersand": ("a&amp;b", "&"),
     "underscore": ("c_d", "_"),
     "dollar": ("$5", "$"),
+}
+
+# Left unescaped ON PURPOSE by 7f's fix, so these two stay faults rather than
+# becoming XPASS failures. The architect's order named `#`, `&` and `_`; the
+# fix adds `$`, `{`, `}` and `\`, which break math mode or lose characters
+# outright. These two do not: a bare `^` in run text renders as the
+# superscript the author almost certainly meant, and neither `^` nor `~` has
+# an unambiguous literal in math mode (`\sim` changes the meaning). Widening
+# the set to cover them is a ruling, not a fix -- the fixtures stay here so
+# that the day it is ruled, the cases are already written.
+NOT_ESCAPED_BY_RULING = {
     "caret": ("x^2", "^"),
     "tilde": ("a~b", "~"),
 }
 
 
-@FAULT
 @pytest.mark.parametrize("case", sorted(SPECIAL))
 def test_a_tex_special_character_in_a_run_is_escaped(case):
     text, char = SPECIAL[case]
@@ -153,12 +204,18 @@ def test_a_tex_special_character_in_a_run_is_escaped(case):
 
 
 @FAULT
+@pytest.mark.parametrize("case", sorted(NOT_ESCAPED_BY_RULING))
+def test_a_caret_or_tilde_in_a_run_is_still_bare(case):
+    text, char = NOT_ESCAPED_BY_RULING[case]
+    rec = _record(_r(text))
+    assert not _unescaped(_body(rec["latex"]), char), rec
+
+
 def test_braces_in_a_run_are_shown_not_swallowed():
     body = _body(_record(_r("{x}"))["latex"])
     assert (r"\{" in body and r"\}" in body) or (r"\lbrace" in body and r"\rbrace" in body), body
 
 
-@FAULT
 def test_a_backslash_in_a_run_is_shown_not_read_as_a_command():
     body = _body(_record(_r("a\\b"))["latex"])
     assert r"\backslash" in body or r"\setminus" in body, body
@@ -173,3 +230,64 @@ def test_an_ampersand_in_an_equation_array_stays_an_alignment_point():
     rec = _record("<m:eqArr><m:e>%s</m:e><m:e>%s</m:e></m:eqArr>" % (_r("x&amp;=1"), _r("y&amp;=2")))
     body = _body(rec["latex"])
     assert "x&=1" in body.replace(" ", "") and r"\&" not in body, body
+
+
+# --- 4. the pin, sealed (added by 7f with the fix) ---------------------------
+# The refusal in `dropped_element_tags` is only as good as its list of the
+# twenty elements the converter dispatches on, and that list is a copy of
+# something in a pinned third-party package. A version bump that adds or
+# renames an element would leave the copy stale, and a stale copy fails in the
+# quiet direction: an element the converter now handles would be refused, or
+# worse, one it has stopped handling would be let through and dropped again in
+# silence -- which is the fault this whole file exists for. These read the
+# installed parser so that a bump is a red test and not a regression.
+
+def _parser_source():
+    from pathlib import Path
+
+    import omml2latex
+
+    return (Path(omml2latex.__file__).parent / "_parser.py").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_the_recognised_element_set_still_matches_the_converters_dispatch():
+    from doc_tools.utils.pptx_equations import _CONVERTER_ELEMENTS
+
+    block = re.search(r"dispatch_map\s*=\s*\{(.*?)\}", _parser_source(), re.S)
+    assert block, (
+        "omml2latex no longer has a dispatch_map literal; "
+        "re-derive _CONVERTER_ELEMENTS from whatever replaced it"
+    )
+    tags = set(re.findall(r"'([A-Za-z]+)'\s*:", block.group(1)))
+    assert tags == set(_CONVERTER_ELEMENTS), (
+        "the converter's recognised elements have changed: "
+        "only in the converter %s, only in our copy %s"
+        % (sorted(tags - _CONVERTER_ELEMENTS), sorted(_CONVERTER_ELEMENTS - tags))
+    )
+
+
+def test_the_argument_positions_still_match_the_converter():
+    from doc_tools.utils.pptx_equations import _CONVERTER_ARGUMENTS
+
+    tags = set(re.findall(
+        r"parse_m_CT_OMathArg\(_get_child\(node,\s*'([A-Za-z]+)'\)",
+        _parser_source(),
+    ))
+    assert tags == set(_CONVERTER_ARGUMENTS), (
+        "the positions where the converter's dispatch decides have changed: "
+        "only in the converter %s, only in our copy %s"
+        % (sorted(tags - _CONVERTER_ARGUMENTS), sorted(_CONVERTER_ARGUMENTS - tags))
+    )
+
+
+def test_an_escaped_character_is_not_escaped_twice():
+    """The converter escapes `%` itself and nothing else we touch.
+
+    If it ever starts escaping one of ours, the character arrives here already
+    carrying a backslash and comes out as `\\\\#` -- which is a line break
+    followed by a comment, not a hash.
+    """
+    body = _body(_record(_r("#1 $5 c_d"))["latex"])
+    assert "\\\\" not in body, body
