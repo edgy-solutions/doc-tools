@@ -140,7 +140,27 @@ def _nclient_answering(fetch_rows, *, inbound=(), link_count=0):
     nclient = MagicMock()
 
     def run(query, parameters=None, db=None):
-        if "MATCH (other)-[r]->(n {uri: u})" in query:
+        p = parameters or {}
+        # The wipe PLANS before it deletes: it asks which nodes the uris match,
+        # with their labels, property keys and citation count, and then deletes
+        # by node identity rather than by uri. A double that answers the plan
+        # with nothing plans an empty wipe, so no DETACH DELETE is ever sent --
+        # which is exactly how this double went stale when the plan landed.
+        if "OPTIONAL MATCH (n)-[c:CITES]-()" in query:
+            return [
+                {
+                    "node_id": f"element:{uri}",
+                    "labels": ["Resource"],
+                    "keys": ["uri"],
+                    "cites": 0,
+                }
+                for uri in p.get("uri_list", [])
+            ]
+        # The guard reads the planned nodes back and raises unless they are
+        # gone, so this double has to report them gone.
+        if "RETURN count(n) AS c" in query:
+            return [{"c": 0}]
+        if "MATCH (other)-[r]->(n)" in query:
             return list(inbound)
         if "n10s.rdf.import.fetch" in query:
             return fetch_rows
@@ -182,8 +202,14 @@ def test_sync_jena_to_neo4j_wipes_fetches_and_labels():
     # The capture of other documents' inbound edges has to precede the wipe:
     # taken afterwards it captures nothing, which is a passing no-op and a
     # destroyed link. Order is the whole of the fix, so it is pinned here.
-    capture = next(i for i, q in enumerate(queries) if "MATCH (other)-[r]->(n {uri: u})" in q)
+    # The capture no longer matches by uri: it matches the planned nodes by
+    # identity, because a uri can be carried by a node this pipeline does not
+    # own (see tests/test_the_wipe_deletes_only_what_doc_tools_owns.py). So the
+    # plan has to precede the capture, and both have to precede the wipe.
+    plan = next(i for i, q in enumerate(queries) if "OPTIONAL MATCH (n)-[c:CITES]-()" in q)
+    capture = next(i for i, q in enumerate(queries) if "MATCH (other)-[r]->(n)" in q)
     wipe = next(i for i, q in enumerate(queries) if "DETACH DELETE" in q)
+    assert plan < capture, "the capture ran before the wipe knew which nodes it owns"
     assert capture < wipe, "inbound cross-document edges were captured after the wipe"
 
 
