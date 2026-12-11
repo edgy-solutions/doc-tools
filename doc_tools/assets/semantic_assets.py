@@ -1989,6 +1989,33 @@ def sync_jena_to_neo4j(context: AssetExecutionContext, upload_to_jena: dict, jen
             f"or the graph was dropped. Refusing to proceed silently."
         )
         
+    # 1c. PLAN the wipe before capturing anything, because what the wipe will
+    # actually delete is now narrower than the uri list.
+    #
+    # THE DEFECT THIS CLOSES (measured 2026-12-10 on the sandbox store). The
+    # wipe was `MATCH (n {uri: deleted_uri}) DETACH DELETE n` with no label
+    # constraint, and a uri in this list is not necessarily carried by one node.
+    # 1,328 of 8,062 nodes carry a uri and exactly 3 uris are carried by TWO
+    # nodes each: a doc-tools node AND a bare `:Source` node written by the
+    # answer store. `n10s_unique_uri` is scoped to `:Resource`, so it never saw
+    # the collision. A re-ingest therefore deleted another service's node and,
+    # with DETACH, its inbound `CITES` edges — 4 citations lost on 2026-12-10,
+    # and the edge carried the only record of itself (snippet on 217 of 228
+    # edges, relevance on 104, open_url on 39). Not restorable; accepted as such
+    # by the architect.
+    #
+    # The uris in the list are COMPONENT IRIs, not document roots: all 30 wiped
+    # on 2026-12-10 were `http://edgy-solutions.com/ontology...`-shaped. That
+    # IRI space is shared across documents and with other writers, which is why
+    # a uri is not an ownership claim and the refusal has to bite per NODE.
+    #
+    # Ownership is decided by REFUSAL, not by a stamp: the owned labels cannot
+    # be listed from the code, so this does not try. It deletes what no other
+    # writer's fingerprint appears on, and refuses the rest. Per the architect
+    # 2026-12-10: `:Resource` alone never justifies a delete, and no arm
+    # identifies ownership by matching an address.
+    wipe_plan = _plan_the_wipe(neo4j_client, uri_list, context)
+
     # 1b. Capture the cross-document edges the deep wipe would otherwise destroy.
     #
     # The wipe below is a DETACH DELETE, which removes a node's INBOUND
@@ -2024,22 +2051,21 @@ def sync_jena_to_neo4j(context: AssetExecutionContext, upload_to_jena: dict, jen
     # link types. root_uri goes in because a superseded ISSUE of this document
     # is its own urn:doc: graph (gov's probe P6) and must not pass for another
     # document.
-    inbound_edges = _capture_inbound_cross_document_edges(neo4j_client, uri_list, context)
+    inbound_edges = _capture_inbound_cross_document_edges(
+        neo4j_client, wipe_plan["delete_ids"], context
+    )
     carried_edges = _keep_edges_owned_by_another_document(
         jena_client, graph_uri, root_uri, inbound_edges, context
     )
 
-    # 2. Deep Wipe in Neo4j
-    if uri_list:
-        context.log.info(f"Wiping {len(uri_list)} Nodes from Neo4j (Deep Detach/Delete)...")
-        try:
-            # We don't need the domain label for deletion because the URI is unique across the DB
-            neo4j_client.execute_query(
-                "UNWIND $uri_list AS deleted_uri MATCH (n {uri: deleted_uri}) DETACH DELETE n",
-                {"uri_list": uri_list}
-            )
-        except Exception as e:
-            context.log.error(f"Deep wipe failed: {e}")
+    # 2. Deep Wipe in Neo4j — only the nodes the plan cleared.
+    if wipe_plan["delete_ids"]:
+        _execute_the_planned_wipe(neo4j_client, wipe_plan, context)
+    else:
+        context.log.warning(
+            f"Wipe plan cleared 0 of {wipe_plan['matched']} node(s) across "
+            f"{len(uri_list)} uri(s) for deletion; nothing is wiped."
+        )
 
     # 3. Trigger Neo4j n10s fetch for ONLY this document
     # Scoped CONSTRUCT ensures we only pull the current revision's graph
@@ -2099,11 +2125,15 @@ def sync_jena_to_neo4j(context: AssetExecutionContext, upload_to_jena: dict, jen
     # 4. Put the other documents' inbound edges back.
     # The nodes they point at have just been re-created by the n10s import, so
     # this is MATCH + MERGE only: it creates no node and invents no fact.
-    restored_edges = _restore_inbound_cross_document_edges(neo4j_client, carried_edges, context)
+    restored_edges = _restore_inbound_cross_document_edges(
+        neo4j_client, carried_edges, context, wipe_plan["refused_ids"]
+    )
 
     # 5. Post-Sync: Apply MAINTENANCE domain label to all imported nodes
     # XML tech manuals (S1000D, IADS, DITA, 40051) are maintenance/MRO content
-    _apply_post_sync_domain_labels(neo4j_client, uri_list, "MAINTENANCE", context)
+    _apply_post_sync_domain_labels(
+        neo4j_client, uri_list, "MAINTENANCE", context, wipe_plan["refused_ids"]
+    )
 
     # 6. Read-back. Two hard gates, both scoped to THIS document.
     #
@@ -2172,23 +2202,232 @@ def sync_jena_to_neo4j(context: AssetExecutionContext, upload_to_jena: dict, jen
     )
 
 
-def _apply_post_sync_domain_labels(neo4j_client, uri_list, domain_label: str, context):
+def _apply_post_sync_domain_labels(
+    neo4j_client, uri_list, domain_label: str, context, refused_ids=()
+):
     """
     After n10s imports RDF nodes as :Resource nodes, apply the domain segregation
     label so downstream agents can filter by domain in Cypher.
+
+    REFUSED NODES ARE EXCLUDED. This matches by uri, and a uri can be carried by
+    a node another service owns, so the `:Resource` scope is the only thing
+    standing between this SET and a write into somebody else's node. That scope
+    is an assumption about a store this pipeline does not own — if an answer's
+    `:Source` node ever acquires `:Resource`, this would stamp `:MAINTENANCE` on
+    it. The wipe has already established which nodes are not ours; using that
+    answer here costs one parameter and removes the assumption.
     """
     if not uri_list:
         return
-    
+
     context.log.info(f"Applying :{domain_label} label to {len(uri_list)} imported Resource nodes...")
     try:
         neo4j_client.execute_query(
-            f"UNWIND $uri_list AS u MATCH (n:Resource {{uri: u}}) SET n:{domain_label}",
-            {"uri_list": uri_list}
+            f"UNWIND $uri_list AS u MATCH (n:Resource {{uri: u}}) "
+            f"WHERE NOT elementId(n) IN $refused_ids SET n:{domain_label}",
+            {"uri_list": uri_list, "refused_ids": list(refused_ids)}
         )
         context.log.info(f"Successfully applied :{domain_label} to all synced nodes.")
     except Exception as e:
         context.log.error(f"Failed to apply domain labels: {e}")
+
+
+# --------------------------------------------------------------------------- #
+# Who the deep wipe is allowed to delete.
+#
+# A uri is NOT an ownership claim. Measured 2026-12-10 on the sandbox store:
+# 1,328 of 8,062 nodes carry a uri; exactly 3 uris are carried by two nodes
+# each, a doc-tools node and a bare `:Source` node the answer store wrote; and
+# `grep -rn ":Source\b" doc_tools/` returns zero matches, so doc-tools never
+# writes that label and never owns such a node. The uri namespace is shared
+# three ways: the ingest writers, the answer store, and n10s.
+#
+# So the wipe cannot be told what it owns — it can only be told what it does
+# not. Three independent refusals, each sufficient on its own:
+#
+#   1. A FOREIGN LABEL. `:Source` and `:AnswerArtifact` are the answer store's;
+#      no writer in this repo emits either.
+#   2. A CITATION AT EITHER END. All 228 live `CITES` edges are
+#      `(:AnswerArtifact)-[:CITES]->(:Source)` and doc-tools writes none of
+#      them. A node another service cites is a node another service is using.
+#      This arm is what makes the fix robust against a label added later.
+#   3. THE ANSWER STORE'S NODE SHAPE. All 70 `:Source` nodes carry exactly the
+#      keys {label, type, uri} and nothing else.
+#
+# Arm 3 is EQUALITY, not a subset, and that is load-bearing. n10s creates a
+# bare stub node for an object IRI it imports no triple about — key set {uri},
+# which IS a subset — and those stubs are doc-tools' own; refusing them would
+# strand a growing set of orphans across every re-ingest. The three surviving
+# `rest -> nil` relations in the store are stubs of exactly that shape.
+#
+# What is deliberately NOT here: a `:Resource` arm. `:Resource` is n10s's own
+# label and it sits on the doc-tools side of all three live twins, so treating
+# it as an ownership signal would authorise the very delete that lost the four
+# citations. Ruled by the architect 2026-12-10: ":Resource alone never justifies
+# a delete. No arm identifies ownership by matching an address."
+# --------------------------------------------------------------------------- #
+_WIPE_FOREIGN_LABELS = ("AnswerArtifact", "Source")
+_ANSWER_STORE_NODE_KEYS = frozenset({"label", "type", "uri"})
+
+
+def _wipe_refusal_reason(labels, keys, cites):
+    """Why the wipe must not delete this node, or None if it may.
+
+    Pure and label/shape-only: it never looks at the uri, because matching on
+    the address is the defect, not the test for it.
+    """
+    foreign = sorted(set(labels or ()) & set(_WIPE_FOREIGN_LABELS))
+    if foreign:
+        return "foreign label " + "/".join(f":{label}" for label in foreign)
+    if cites:
+        return f"{cites} CITES edge(s) at it"
+    if set(keys or ()) == _ANSWER_STORE_NODE_KEYS:
+        return "answer-store node shape {label, type, uri}"
+    return None
+
+
+def _plan_the_wipe(neo4j_client, uri_list, context):
+    """Which NODES behind these uris the wipe may delete, and which it refuses.
+
+    Returns {"delete_ids", "refused_ids", "matched", "refusals"}. The ids are
+    Neo4j element ids, so the delete that follows acts on the nodes this plan
+    actually saw — a second uri match could bind a node this plan refused, or
+    one that appeared in between.
+
+    Read-only. Raises if Neo4j cannot answer: this runs BEFORE the wipe, so a
+    run that cannot tell its own nodes from another service's stops with the
+    store untouched. Deleting by uri anyway is the defect.
+    """
+    if not uri_list:
+        return {"delete_ids": [], "refused_ids": [], "matched": 0, "refusals": {}}
+    try:
+        rows = neo4j_client.execute_query(
+            "UNWIND $uri_list AS u "
+            "MATCH (n {uri: u}) "
+            "OPTIONAL MATCH (n)-[c:CITES]-() "
+            "WITH u, n, count(c) AS cites "
+            "RETURN elementId(n) AS node_id, labels(n) AS labels, "
+            "keys(n) AS keys, cites AS cites",
+            {"uri_list": uri_list},
+        )
+    except Exception as e:
+        raise RuntimeError(
+            f"sync_jena_to_neo4j: cannot plan the wipe for {len(uri_list)} uri(s) "
+            f"— Neo4j did not answer the ownership-refusal query: {e}. Refusing "
+            "to wipe: deleting by uri alone destroys another service's nodes "
+            "that share a component IRI, which is how 4 citations were lost on "
+            "2026-12-10."
+        ) from e
+    delete_ids, refused_ids, refusals = [], [], {}
+    for row in rows or []:
+        reason = _wipe_refusal_reason(
+            row.get("labels"), row.get("keys"), row.get("cites") or 0
+        )
+        if reason is None:
+            delete_ids.append(row["node_id"])
+            continue
+        refused_ids.append(row["node_id"])
+        labels = "/".join(f":{label}" for label in sorted(row.get("labels") or ()))
+        refusals.setdefault((reason, labels or "(no label)"), 0)
+        refusals[(reason, labels or "(no label)")] += 1
+    matched = len(delete_ids) + len(refused_ids)
+    context.log.info(
+        f"Wipe plan over {len(uri_list)} uri(s): {matched} node(s) matched, "
+        f"{len(delete_ids)} to delete, {len(refused_ids)} refused."
+    )
+    for (reason, labels), n in sorted(refusals.items()):
+        # WARNING, not info: a refusal means two writers are sharing a uri and
+        # somebody should know. Per the architect: "the wipe skips unstamped
+        # nodes and warns."
+        context.log.warning(
+            f"Wipe refuses {n} node(s) labelled {labels}: {reason}. Another "
+            "service owns them; this run deletes only its own."
+        )
+    if matched > len(uri_list):
+        context.log.warning(
+            f"{matched - len(uri_list)} more node(s) matched than uris asked for: "
+            "at least one uri is carried by more than one node."
+        )
+    return {
+        "delete_ids": delete_ids,
+        "refused_ids": refused_ids,
+        "matched": matched,
+        "refusals": refusals,
+    }
+
+
+def _execute_the_planned_wipe(neo4j_client, wipe_plan, context):
+    """Delete exactly the planned nodes, then prove it. Raises if it cannot.
+
+    THE DEFECT THIS CLOSES. The log said `Wiping 11 Nodes from Neo4j` and the
+    run deleted 12, because N was `len(uri_list)` — a count of ADDRESSES, not
+    of nodes — and the twelfth node was another service's twin. A count that
+    cannot disagree with the store is not an instrument. This one counts the
+    nodes that are gone, by element id, after the delete, and refuses when that
+    differs from the plan.
+
+    Also: the previous wipe caught every exception and logged `Deep wipe
+    failed`, then carried on to the import. A guard whose delete can fail
+    silently guards nothing, so the failure is raised. Per
+    [[silent-degrade-composition]].
+    """
+    delete_ids = wipe_plan["delete_ids"]
+    refused_ids = wipe_plan["refused_ids"]
+    context.log.info(
+        f"Wiping {len(delete_ids)} node(s) from Neo4j (deep detach/delete); "
+        f"{len(refused_ids)} refused."
+    )
+    try:
+        neo4j_client.execute_query(
+            "UNWIND $node_ids AS nid MATCH (n) WHERE elementId(n) = nid "
+            "DETACH DELETE n",
+            {"node_ids": delete_ids},
+        )
+    except Exception as e:
+        raise RuntimeError(
+            f"sync_jena_to_neo4j: the deep wipe of {len(delete_ids)} planned "
+            f"node(s) failed: {e}. Refusing to import on top of a partial wipe."
+        ) from e
+    survived = _single_count(
+        neo4j_client.execute_query(
+            "UNWIND $node_ids AS nid MATCH (n) WHERE elementId(n) = nid "
+            "RETURN count(n) AS c",
+            {"node_ids": delete_ids},
+        )
+    )
+    deleted = len(delete_ids) - survived
+    context.log.info(
+        f"Wiped {deleted} node(s); the plan was {len(delete_ids)}."
+    )
+    if deleted != len(delete_ids):
+        raise RuntimeError(
+            f"sync_jena_to_neo4j: the wipe deleted {deleted} node(s) but planned "
+            f"{len(delete_ids)}; {survived} planned node(s) are still present. "
+            "Refusing to import on top of a store the wipe could not account "
+            "for."
+        )
+    if refused_ids:
+        # The other half of the same guard. "Deleted what I planned" is not the
+        # whole claim; "and nothing else" is the part that lost the citations,
+        # and a refusal that the delete took anyway must not pass quietly.
+        still_there = _single_count(
+            neo4j_client.execute_query(
+                "UNWIND $node_ids AS nid MATCH (n) WHERE elementId(n) = nid "
+                "RETURN count(n) AS c",
+                {"node_ids": refused_ids},
+            )
+        )
+        context.log.info(
+            f"All {len(refused_ids)} refused node(s) accounted for: "
+            f"{still_there} still present."
+        )
+        if still_there != len(refused_ids):
+            raise RuntimeError(
+                f"sync_jena_to_neo4j: the wipe refused {len(refused_ids)} "
+                f"node(s) but only {still_there} survived it. Another service's "
+                "nodes were deleted; refusing to import on top of that."
+            )
+    return deleted
 
 
 # --------------------------------------------------------------------------- #
@@ -2259,27 +2498,51 @@ def _jena_count(jena_results, var: str = "c") -> int:
     return int(bindings[0].get(var, {}).get("value", 0) or 0)
 
 
-def _capture_inbound_cross_document_edges(neo4j_client, uri_list, context):
-    """Relationships pointing INTO this document's subjects FROM a node that is
-    not one of them.
+def _capture_inbound_cross_document_edges(neo4j_client, delete_ids, context):
+    """Relationships pointing INTO the nodes the wipe will delete, from a node
+    it will not.
 
-    These belong to other documents' named graphs. This run does not re-import
-    them, so the deep wipe's DETACH DELETE is their only author and their only
-    executioner. Returns a list of {start_uri, rel_type, rel_props, end_uri}.
+    These belong to other writers. This run does not re-import them, so the
+    deep wipe's DETACH DELETE is their only author and their only executioner.
+    Returns a list of {start_id, start_uri, start_labels, rel_type, rel_props,
+    end_uri}.
+
+    TWO DEFECTS THIS CLOSES, both from asking the question by uri.
+
+    FIRST, A NODE WITH NO ADDRESS WAS DISCARDED. The clause was `WHERE
+    other.uri IS NOT NULL AND NOT other.uri IN $uri_list`. Measured 2026-12-10:
+    0 of 1,950 `:AnswerArtifact` nodes carry a `uri` at all, so every stored
+    answer's citation failed that first conjunct and was dropped at the capture
+    — before the ownership filter ever saw it. A node is not unimportant for
+    having no address, and `NOT other.uri IN $uri_list` would have evaluated to
+    null for it in any case, which filters the row out just as silently.
+
+    SECOND, THE SCOPE WAS THE URI LIST, NOT THE WIPE. Now that the wipe refuses
+    some of the nodes behind those uris, an edge pointing at a REFUSED node is
+    never destroyed and must not be captured: restoring it would be a MERGE
+    against a node that never moved. Asking by element id makes the capture's
+    scope exactly the wipe's, and keeps the two from drifting apart the next
+    time one of them changes.
     """
-    if not uri_list:
+    if not delete_ids:
         return []
     rows = neo4j_client.execute_query(
-        "UNWIND $uri_list AS u "
-        "MATCH (other)-[r]->(n {uri: u}) "
-        "WHERE other.uri IS NOT NULL AND NOT other.uri IN $uri_list "
-        "RETURN other.uri AS start_uri, type(r) AS rel_type, "
-        "properties(r) AS rel_props, u AS end_uri",
-        {"uri_list": uri_list},
+        "UNWIND $node_ids AS nid "
+        "MATCH (n) WHERE elementId(n) = nid "
+        "MATCH (other)-[r]->(n) "
+        "WHERE NOT elementId(other) IN $node_ids "
+        "RETURN elementId(other) AS start_id, other.uri AS start_uri, "
+        "labels(other) AS start_labels, type(r) AS rel_type, "
+        "properties(r) AS rel_props, n.uri AS end_uri",
+        {"node_ids": delete_ids},
     )
     edges = [
         {
-            "start_uri": row["start_uri"],
+            "start_id": row["start_id"],
+            "start_uri": row.get("start_uri") if hasattr(row, "get") else row["start_uri"],
+            "start_labels": sorted(
+                (row.get("start_labels") if hasattr(row, "get") else None) or ()
+            ),
             "rel_type": row["rel_type"],
             "rel_props": dict(row.get("rel_props") or {}) if hasattr(row, "get") else {},
             "end_uri": row["end_uri"],
@@ -2288,9 +2551,12 @@ def _capture_inbound_cross_document_edges(neo4j_client, uri_list, context):
     ]
     if edges:
         types = sorted({e["rel_type"] for e in edges})
+        addressless = sum(1 for e in edges if not e["start_uri"])
         context.log.info(
             f"Captured {len(edges)} inbound cross-document edge(s) of type(s) "
-            f"{types} to carry across the deep wipe."
+            f"{types} to carry across the deep wipe"
+            + (f", {addressless} of them from a node with no uri." if addressless
+               else ".")
         )
     return edges
 
@@ -2381,6 +2647,32 @@ def _keep_edges_owned_by_another_document(
             "absolute IRI, so a superseded issue of this document cannot be told "
             "from another document. Refusing to wipe."
         )
+    # A START NODE WITH NO URI IS CARRIED WITHOUT ASKING JENA, and the reason is
+    # the question Jena is being asked. The ownership query distinguishes
+    # "another document's subject" from "a subject THIS document's previous
+    # revision asserted and the new one dropped". A node with no IRI cannot be
+    # either: nothing in any Jena graph is a subject without an IRI, so it is
+    # not this revision's deleted history, and it was written into Neo4j
+    # directly by somebody who is not this pipeline. Measured 2026-12-10: 0 of
+    # 1,950 `:AnswerArtifact` nodes carry a uri, and all 228 live `CITES` edges
+    # start at one. Asking Jena about them is not a stricter test, it is an
+    # unanswerable one — which is exactly how the old clause lost them.
+    addressless = [e for e in edges if not e["start_uri"]]
+    addressed = [e for e in edges if e["start_uri"]]
+    if addressless:
+        labels = sorted({
+            "/".join(f":{l}" for l in e["start_labels"]) or "(no label)"
+            for e in addressless
+        })
+        context.log.info(
+            f"{len(addressless)} captured inbound edge(s) start at a node with no "
+            f"uri ({', '.join(labels)}); no Jena graph can assert such a subject, "
+            "so they are another writer's and are carried without an ownership "
+            "query."
+        )
+    if not addressed:
+        return addressless
+    edges, carried_addressless = addressed, addressless
     start_uris = sorted({e["start_uri"] for e in edges})
     safe, unsafe = [], []
     for uri in start_uris:
@@ -2431,20 +2723,36 @@ def _keep_edges_owned_by_another_document(
             "document's graph asserts — this revision's own removed subjects. "
             "They are not carried; the wipe takes them, which is what it is for."
         )
+    kept = kept + carried_addressless
+    total = len(edges) + len(carried_addressless)
     context.log.info(
-        f"{len(kept)} of {len(edges)} captured inbound edge(s) are owned by "
-        "another document's graph and will be carried across the wipe."
+        f"{len(kept)} of {total} captured inbound edge(s) are owned by "
+        "another writer and will be carried across the wipe."
     )
     return kept
 
 
-def _restore_inbound_cross_document_edges(neo4j_client, carried_edges, context):
+def _restore_inbound_cross_document_edges(
+    neo4j_client, carried_edges, context, refused_ids=()
+):
     """Re-assert the captured inbound edges after the n10s import.
 
     MATCH + MERGE only: both endpoints must already exist — the referring node
     was never wiped, and the node it points at has just been re-imported — so
     this restores a fact rather than inventing one. Returns the number restored,
     which the caller gates on.
+
+    THE START NODE IS BOUND BY ELEMENT ID, not by uri, and that is not a
+    micro-optimisation. The start node was never deleted, so its id is still
+    valid; and 0 of 1,950 `:AnswerArtifact` nodes have a uri to bind by, so a
+    uri match drops exactly the edges this fix exists to keep. A uri match is
+    also ambiguous where it binds at all: a uri carried by two nodes would
+    MERGE the edge onto whichever one the planner reached.
+
+    THE END NODE EXCLUDES EVERY REFUSED NODE. It is matched by uri because the
+    import has just minted it a new id — but another writer's node may share
+    that uri, and MERGEing a doc-tools edge onto it would invent a relationship
+    nobody asserted. The refused ids are precisely the nodes that are not ours.
     """
     if not carried_edges:
         return 0
@@ -2455,12 +2763,13 @@ def _restore_inbound_cross_document_edges(neo4j_client, carried_edges, context):
     for rel_type, edges in sorted(by_type.items()):
         rows = neo4j_client.execute_query(
             "UNWIND $edges AS e "
-            "MATCH (a {uri: e.start_uri}) "
+            "MATCH (a) WHERE elementId(a) = e.start_id "
             "MATCH (b {uri: e.end_uri}) "
+            "WHERE NOT elementId(b) IN $refused_ids "
             f"MERGE (a)-[r:{_cypher_rel_type(rel_type)}]->(b) "
             "SET r += e.rel_props "
             "RETURN count(r) AS c",
-            {"edges": edges},
+            {"edges": edges, "refused_ids": list(refused_ids)},
         )
         restored += _single_count(rows)
     context.log.info(f"Restored {restored} inbound cross-document edge(s) after the import.")
