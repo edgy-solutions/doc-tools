@@ -198,7 +198,10 @@ env:
   # --max-model-len; Ollama gemma sizes its own); the per-crop parts design keeps
   # each call small regardless.
   #
-  #   LAN Ollama (gemma):  http://192.168.1.126:11434/v1  (ai1) / .169 (ai2)
+  #   LAN Ollama (gemma):  http://192.168.1.126:11434/v1  (ai1)
+  #                        .213:11434 (ai2 internal 32 GB, endpoint "C")
+  #                        ai2 moved off .169 on 2026-12-06; that address
+  #                        is refused now. Do not copy it from an old file.
   #   LiteLLM -> vLLM:     http://<litellm>:4000/v1  with VISION_LLM_MODEL an alias
   #
   # If VISION_LLM_BASE_URL is UNSET, the sustainment router SKIPS the vision

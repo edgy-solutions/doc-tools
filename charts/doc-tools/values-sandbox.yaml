@@ -1547,15 +1547,31 @@ env:
   # Keep this on a DIFFERENT box than LLM_BASE_URL so the 120B header model and
   # the gemma vision model do not compete for one card's memory:
   #   header  (gpt-oss 120B) -> ai1  .126        (LLM_BASE_URL above)
-  #   vision  (gemma4-32k)   -> .169:11434       (this block)
-  # .169:11434 is a 32 GB discrete Radeon PRO R9700 (endpoint "C" in
-  # ~/git/gpu-servers.md), NOT the ai2 Strix Halo — ai2 answered on this port
-  # until 2026-09-20 and now answers on :11435. Do not compare runs across that
-  # date. C is shared with iagent and the goatyardarchive coding agent and holds
-  # ONE large model at a time, so batch test runs by model.
-  # NOTE: .188 is only the OpenWebUI *frontend* (proxies to .169); its own
-  # Ollama at :11434 has no model -> 404. Point at .169 directly.
-  VISION_LLM_BASE_URL: "http://192.168.1.169:11434/v1"
+  #   vision  (gemma4-32k)   -> .213:11434       (this block)
+  #
+  # ADDRESS CHANGED 2026-12-06. This endpoint moved off .169 after a power cut
+  # and is reserved at .213 in OPNsense: same machine, same id. The old address
+  # is REFUSED — it is a switch now — so a config still naming it does not
+  # degrade, it fails outright. This value was the stale one until this commit.
+  #
+  # .213:11434 is the ai2 internal 32 GB discrete GPU (endpoint "C" in
+  # ~/git/gpu-servers.md), ROCm backend, pinned to the discrete card ONLY since
+  # 2026-09-20. BEFORE that date this port answered from the Strix Halo iGPU and
+  # the discrete card was not separately addressable, so every run this config
+  # made before 2026-09-20 reached the iGPU and not the 32 GB card. Do not
+  # compare runs across that date.
+  #
+  # C is shared with iagent and the goatyardarchive coding agent and holds ONE
+  # large model at a time: batch runs by model, because interleaving two large
+  # models measures reload latency and not the models.
+  #
+  # C shares its model library with D, so /api/tags here also lists the 120b/122b
+  # models. Do NOT request those on this endpoint — they spill to CPU.
+  #
+  # NOTE: .188 is only the OpenWebUI *frontend*; its own Ollama at :11434 has no
+  # model -> 404. Whether its proxy target followed the 2026-12-06 move is not
+  # measured here, so point at the host directly, as this block does.
+  VISION_LLM_BASE_URL: "http://192.168.1.213:11434/v1"
   VISION_LLM_MODEL: "gemma4-32k:31b"
   VISION_LLM_API_KEY: "any"
 
