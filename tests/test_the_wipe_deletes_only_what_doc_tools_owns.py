@@ -29,8 +29,12 @@ module pins the behaviour that holds with no stamp in the store, which is also
 the behaviour on the 8,062 nodes that have no stamp today.
 
 WHAT THIS STORE IS AND IS NOT. It interprets the handful of Cypher shapes the
-asset sends; it is not Neo4j, and it cannot tell a wrong query from a fake that
-models the wrong query the same way. What it does model faithfully is the thing
+asset sends; it is not Neo4j, and in general it cannot tell a wrong query from a
+fake that models the wrong query the same way. For the two clauses
+that carry the refusal forward -- the exclusions in the domain stamp and in
+the edge restore -- it now reads the statement rather than the parameter, so
+deleting either clause from the asset fails a test instead of passing one
+(`_refused_from`); that gap was found by mutating them and is closed. What it does model faithfully is the thing
 that mattered: two nodes can share a uri, and DETACH DELETE takes a node's
 inbound edges. End-to-end confirmation is a re-ingest, which is frozen until
 this fix is merged and rolled.
@@ -148,9 +152,10 @@ class Store:
     rather than assumed to be one.
     """
 
-    def __init__(self, jena, over_delete=(), fail_plan=False):
+    def __init__(self, jena, over_delete=(), under_delete=(), fail_plan=False):
         self.jena = jena
         self.over_delete = set(over_delete)
+        self.under_delete = set(under_delete)
         self.fail_plan = fail_plan
         self.nodes = {}
         self.rels = []
@@ -198,8 +203,33 @@ class Store:
             1 for r in self.rels if r["type"] == "CITES" and nid in (r["start"], r["end"])
         )
 
+    def _refused_from(self, query, parameters, variable):
+        """Honour the STATEMENT, not merely the parameter.
+
+        A fake that applies `$refused_ids` whenever it is passed behaves
+        identically when the WHERE clause is deleted from the production
+        Cypher -- so the clause is untested and a mutant that removes it
+        survives. Measured at both call sites 2026-12-10. Neo4j's own
+        behaviour is the statement's: no clause, no exclusion, and a clause
+        naming a parameter that was never supplied is an error rather than
+        an empty set.
+        """
+        clause = f"WHERE NOT elementId({variable}) IN $refused_ids"
+        if clause not in query:
+            return set()
+        if "refused_ids" not in parameters:
+            raise AssertionError(
+                "the statement excludes $refused_ids but none was passed: "
+                f"{query}"
+            )
+        return set(parameters["refused_ids"] or ())
+
     def _detach_delete(self, ids):
-        doomed = set(ids) | {i for i in self.over_delete if i in self.nodes}
+        # `under_delete` models a store that silently leaves a planned node
+        # behind, which is the other direction of the same count guard.
+        doomed = (set(ids) - self.under_delete) | {
+            i for i in self.over_delete if i in self.nodes
+        }
         for nid in doomed:
             self.nodes.pop(nid, None)
         self.rels = [
@@ -261,7 +291,7 @@ class Store:
             return self._import(p["url"])
         if "MERGE (a)-[r:" in query:
             rel_type = re.search(r"MERGE \(a\)-\[r:`([^`]+)`\]", query).group(1)
-            refused = set(p.get("refused_ids") or ())
+            refused = self._refused_from(query, p, "b")
             rows = 0
             for e in p["edges"]:
                 if e["start_id"] not in self.nodes:
@@ -277,7 +307,7 @@ class Store:
             return [{"c": rows}]
         if "SET n:" in query:
             label = query.split("SET n:")[1].strip()
-            refused = set(p.get("refused_ids") or ())
+            refused = self._refused_from(query, p, "n")
             for u in p["uri_list"]:
                 for n in self._by_uri(u):
                     if "Resource" in n["labels"] and n["id"] not in refused:
@@ -671,3 +701,74 @@ def test_the_refusal_reason_is_pure_and_never_reads_the_uri():
     assert _wipe_refusal_reason(["Resource"], ["uri", "title"], 0) is None
     assert ":Source" in _wipe_refusal_reason(["Source"], ["uri"], 0)
     assert "CITES" in _wipe_refusal_reason(["Resource"], ["uri", "x"], 3)
+
+
+# --------------------------------------------------------------------------- #
+# The count guard, from the other side; and the two clauses as STATEMENTS.
+#
+# Found by mutation, 2026-12-10: ten of thirteen mutants died against the suite
+# above, and the three survivors are all here. A guard that no test can turn off
+# is not an instrument, and a clause the fake honours by parameter is a clause
+# the asset is not tested for.
+# --------------------------------------------------------------------------- #
+def test_the_guard_refuses_when_the_store_deletes_less_than_the_plan():
+    """The mirror of the over-delete case, and the one that keeps the count
+    guard alive.
+
+    `over_delete` proves the guard notices a store that takes too much. Nothing
+    proved it notices a store that takes too little, so the `deleted !=
+    len(delete_ids)` arm could be removed and the suite stayed green. A delete
+    that silently leaves a planned node is the realistic shape of that: a
+    partial wipe, after which an import would merge new triples on top of nodes
+    the run believes are gone.
+    """
+    jena = FakeJena()
+    _doc_graph(jena, DOC_KEY, DOC, extra=DOC_HAS_STEP)
+    store, ours, _theirs, _answer = _store_with_a_twin(jena)
+    store.under_delete = {ours}
+
+    with pytest.raises(RuntimeError, match=r"deleted 0 node\(s\) but planned 1"):
+        _ingest(jena, store)
+
+    assert ours in store.nodes, "the fake was meant to leave the planned node"
+    assert not any("n10s.rdf.import.fetch" in q for q in store.queries), (
+        "the import ran on top of a partial wipe"
+    )
+
+
+def test_both_refusal_clauses_travel_in_the_statement_the_asset_sends():
+    """Belt to `_refused_from`'s braces.
+
+    The behavioural tests above now fail if either clause is deleted, because
+    the fake reads the statement. This asserts the text directly as well, so the
+    clauses stay pinned even if a later fake goes back to trusting the
+    parameter. Both sites are exercised by one run: the stamp fires for every
+    imported uri, and the restore fires because OTHER cites a node whose twin is
+    refused.
+    """
+    jena = FakeJena()
+    _doc_graph(jena, DOC_KEY, DOC, extra=DOC_HAS_STEP)
+    _doc_graph(jena, OTHER_KEY, OTHER, extra=[(OTHER, REFERS, DOC_STEP)])
+    store = Store(jena)
+    store.add_node(DOC_STEP, {"Resource", "DataModule"})
+    theirs = store.add_node(
+        DOC_STEP, {"Source"}, props={"label": "x", "type": "doc", "uri": DOC_STEP}
+    )
+    other = store.add_node(OTHER, {"Resource", "DataModule"})
+    store.add_rel(other, "refersToDataModule", theirs)
+    store.add_rel(other, "refersToDataModule", store._by_uri(DOC_STEP)[0]["id"])
+
+    _ingest(jena, store)
+
+    stamps = [q for q in store.queries if "SET n:" in q]
+    restores = [q for q in store.queries if "MERGE (a)-[r:" in q]
+    assert stamps, "the domain stamp never ran, so its clause is unobserved here"
+    assert restores, "the edge restore never ran, so its clause is unobserved here"
+    for q in stamps:
+        assert "WHERE NOT elementId(n) IN $refused_ids" in q, (
+            f"the domain stamp may write into a node the wipe refused: {q}"
+        )
+    for q in restores:
+        assert "WHERE NOT elementId(b) IN $refused_ids" in q, (
+            f"the restore may MERGE an edge onto a node the wipe refused: {q}"
+        )
