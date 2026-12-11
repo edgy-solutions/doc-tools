@@ -143,6 +143,23 @@ _CONVERTER_IGNORES = frozenset({"argPr", "ctrlPr"})
 # ECMA-376 m_CT_GroupChrPr: `chr` defaults to U+23DF, the under-brace.
 _UNDER_BRACE = "⏟"
 
+# Which side of the expression each group character sits on. ECMA-376's own
+# default `pos` is `bot`, which is right for the default character (U+23DF)
+# and wrong for the four that belong on top, so the side is taken from the
+# character and ECMA's default is used only where there is no character at
+# all. A character absent from this map is left exactly as written: it has no
+# under/over meaning to assert, and the converter's existing answer for it is
+# pinned by test rather than changed here.
+_GROUP_CHR_SIDE = {
+    "⏟": "bot",   # bottom curly bracket -- ECMA's default character
+    "⏝": "bot",   # bottom parenthesis
+    "⎵": "bot",   # bottom square bracket
+    "⏞": "top",   # top curly bracket
+    "⏜": "top",   # top parenthesis
+    "⎴": "top",   # top square bracket
+    "⌢": "top",   # frown / arc
+}
+
 # TeX's special characters, as they must appear inside math. Ordered: the
 # backslash is escaped first, or it would escape the escapes.
 #
@@ -245,14 +262,50 @@ def _prepare_for_conversion(node: Any, in_equation_array: bool = False) -> None:
     afterwards, because afterwards there is no way to tell the converter's own
     syntax from the author's characters:
 
-      * `parse_m_CT_GroupChr` reads `chr` through `parse_m_ST_Char`, which has
-        already mapped the character to LaTeX, so its comparison against raw
-        Unicode never matches and only `pos` decides -- with `top` assumed
-        when `pos` is absent. An under-brace therefore came out as
-        `\\overbrace` whenever `pos` was not spelled out. Writing ECMA-376's
-        defaults into the XML explicitly puts the element on the path the
-        converter does read correctly.
+      * `parse_m_CT_GroupChr` reads `chr` through `parse_m_ST_Char`, which
+        has already mapped the character to LaTeX, so its comparison against
+        raw Unicode never matches and only `pos` decides -- with `top`
+        assumed when `pos` is absent. Writing the character's own side into
+        `pos` explicitly puts the element on the path the converter does read
+        correctly.
       * run text is escaped, as `_escape_run_text` describes.
+
+    MEASURED, all seven group characters x three `pos` states, against the
+    pinned converter (gov, 2026-12-10, on #245). `parse_m_ST_Char` maps five
+    of the seven to LaTeX and leaves two alone:
+
+        chr                     maps to         chr arm   pos absent
+        U+23DF bottom brace     \\underbrace     dead      was \\overbrace
+        U+23DD bottom paren     \\undergroup     dead      was \\overbrace
+        U+23B5 bottom bracket   (unmapped)       LIVE      \\underbrace
+        U+23DE top brace        \\overbrace      dead      \\overbrace
+        U+23DC top paren        \\overgroup      dead      \\overbrace
+        U+23B4 top bracket      (unmapped)       LIVE      \\overbrace
+        U+2322 arc              \\frown          dead      \\overbrace
+
+    So the `chr` arm is NOT wholly dead, as this module first recorded: it is
+    live for exactly the two characters that have no LaTeX mapping, and for
+    those two `pos` is ignored altogether -- U+23B5 with `pos=top` still
+    converts to `\\underbrace`. For the five mapped characters `pos` alone
+    decides.
+
+    WHY THE POSITION COMES FROM THE CHARACTER AND NOT FROM ECMA'S DEFAULT.
+    ECMA-376 defaults `pos` to `bot`, and writing `bot` whenever `pos` is
+    absent would indeed fix U+23DF and U+23DD. It would also turn U+23DE,
+    U+23DC and U+2322 -- correct today -- into `\\underbrace`, because for
+    them the absent `pos` is what produces the right answer by accident. A
+    blanket default therefore trades two defects for three. The character
+    names its own side in every case the converter can represent, so that is
+    what is written; ECMA's `bot` is used only where there is no character at
+    all, which is the case that default was written for.
+
+    NOT FIXED, AND VISIBLE RATHER THAN SILENT: the converter collapses all
+    seven characters onto `\\overbrace` and `\\underbrace`, so a group
+    parenthesis or bracket renders as a brace even when it is on the right
+    side -- and it discards its own correct mapping to do it, having just
+    computed `\\undergroup` for U+23DD. That is a wrong glyph in the right
+    place, which a reader can see, so it is not in the class this PR is about
+    and is left alone deliberately.
 
     The node handed in is the re-parsed copy, never the deck: the original
     element is serialised straight into the record, and `omml_plain_text`
@@ -272,11 +325,12 @@ def _prepare_for_conversion(node: Any, in_equation_array: bool = False) -> None:
         character = _UNDER_BRACE
         if character_element is not None:
             character = character_element.get("{%s}val" % MATH_NS) or _UNDER_BRACE
-        if character == _UNDER_BRACE and properties.find("{%s}pos" % MATH_NS) is None:
+        side = _GROUP_CHR_SIDE.get(character)
+        if side is not None and properties.find("{%s}pos" % MATH_NS) is None:
             # Appended rather than placed in schema order: the converter reads
             # these by tag name, and this copy is never written back out.
             position = ElementTree.SubElement(properties, "{%s}pos" % MATH_NS)
-            position.set("{%s}val" % MATH_NS, "bot")
+            position.set("{%s}val" % MATH_NS, side)
 
     if tag == "t" and node.text:
         node.text = _escape_run_text(node.text, alignment_ampersand=inside_array)

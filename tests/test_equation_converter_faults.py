@@ -168,6 +168,66 @@ def test_an_overbrace_is_an_overbrace():
     assert r"\overbrace" in rec["latex"], rec
 
 
+# 7f, on gov's review of #245. tr's set probed U+23DF; the same defect was live
+# on its sibling U+23DD, and a mutant that wrote pos=bot for ANY character
+# survived the suite. These cover all seven group characters with pos absent,
+# which is the only state where the fix decides anything, so no character can
+# be fixed or broken without a test saying so.
+#
+# Three of these would FAIL under a blanket ECMA pos=bot default: the top
+# characters are correct today only because the absent pos falls through to
+# the converter's assumed top. That is why the side comes from the character.
+
+GROUP_CHR_SIDE = {
+    "U+23DF bottom brace": ("⏟", "bot"),
+    "U+23DD bottom paren": ("⏝", "bot"),
+    "U+23B5 bottom bracket": ("⎵", "bot"),
+    "U+23DE top brace": ("⏞", "top"),
+    "U+23DC top paren": ("⏜", "top"),
+    "U+23B4 top bracket": ("⎴", "top"),
+    "U+2322 arc": ("⌢", "top"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(GROUP_CHR_SIDE))
+def test_a_group_character_with_no_pos_takes_its_own_side(case):
+    character, side = GROUP_CHR_SIDE[case]
+    rec = _record(_group('<m:groupChrPr><m:chr m:val="%s"/></m:groupChrPr>' % character))
+    wanted = r"\underbrace" if side == "bot" else r"\overbrace"
+    unwanted = r"\overbrace" if side == "bot" else r"\underbrace"
+    assert wanted in rec["latex"] and unwanted not in rec["latex"], (case, rec)
+
+
+# The converter's own behaviour, pinned rather than changed. U+23B5 and U+23B4
+# are the two characters parse_m_ST_Char does NOT map to LaTeX, so they are the
+# only two its chr arm ever sees -- and that arm ignores pos completely. An
+# explicit pos=top on a bottom bracket is therefore DISREGARDED by the
+# converter, which is wrong and is not ours to fix here. Pinned so that a
+# version bump which starts honouring pos shows up as a red test rather than as
+# a quiet change of meaning.
+
+@pytest.mark.parametrize("character,explicit,still", [
+    ("⎵", "top", r"\underbrace"),
+    ("⎴", "bot", r"\overbrace"),
+])
+def test_an_unmapped_group_character_ignores_an_explicit_pos(character, explicit, still):
+    rec = _record(_group(
+        '<m:groupChrPr><m:chr m:val="%s"/><m:pos m:val="%s"/></m:groupChrPr>'
+        % (character, explicit)
+    ))
+    assert still in rec["latex"], rec
+
+
+def test_an_unknown_group_character_is_left_as_written():
+    """Not in the side map: nothing is asserted about it, so nothing is added.
+
+    The converter falls through to its assumed top. Pinned, not fixed -- an
+    arbitrary group character has no under/over meaning for us to claim.
+    """
+    rec = _record(_group('<m:groupChrPr><m:chr m:val="←"/></m:groupChrPr>'))
+    assert r"\overbrace" in rec["latex"], rec
+
+
 # --- 3. TeX's special characters in a run must be escaped --------------------
 
 def _unescaped(body, char):
