@@ -2294,6 +2294,13 @@ def _plan_the_wipe(neo4j_client, uri_list, context):
     actually saw — a second uri match could bind a node this plan refused, or
     one that appeared in between.
 
+    Those ids are carried on into the stamp and the edge restore, which run in
+    later transactions. Neo4j may reuse the element id of a DELETED node, and a
+    refused node is by definition never deleted, so a refused id stays its own
+    for the life of the sync. The one window left is a concurrent writer between
+    this plan and the delete; that is recorded rather than guarded, because a
+    guard would have to lock a store this pipeline shares.
+
     Read-only. Raises if Neo4j cannot answer: this runs BEFORE the wipe, so a
     run that cannot tell its own nodes from another service's stops with the
     store untouched. Deleting by uri anyway is the defect.
