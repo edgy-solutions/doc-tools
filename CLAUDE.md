@@ -55,9 +55,44 @@ this file is a convention record, not a session file.
   blocks for ever at import (`magic/compat.py`): no output, one core pegged,
   and the process outlives the session — on 2026-10-02 four of these had been
   running for one to two days. The venv interpreter under the Bash tool hangs
-  in collection the same way and prints nothing; from PowerShell the suite
-  finishes in well under a minute. Every module pays for this because
-  `doc_tools/__init__.py` imports the Dagster defs, which pull `unstructured`,
-  which pulls `python-magic`. **A run that produces no output is an
-  interpreter-and-shell problem before it is a code problem** — kill it rather
-  than leaving it running. (From #64, which this supersedes.)
+  in collection the same way and prints nothing, while from PowerShell the
+  suite finishes in well under a minute — but the shell is the symptom and
+  `PATH` is the cause; see the paragraph below before reasoning from it. Every
+  module pays for this because `doc_tools/__init__.py` imports the Dagster
+  defs, which pull `unstructured`, which pulls `python-magic`. **A run that
+  produces no output is an interpreter-and-shell problem before it is a code
+  problem** — kill it rather than leaving it running. (From #64, which this
+  supersedes.)
+
+  **The shell half of that is a `PATH` problem, not a property of bash.**
+  Corrected 2026-12-08 and completed 2026-12-09; this rule carried the
+  unexplained version for ten weeks, and an unexplained fact cannot tell you
+  which cases it covers. Git Bash puts `/usr/bin/msys-magic-1.dll` on `PATH`,
+  and that filename is one of the six names python-magic's Windows loader
+  tries (`magic/loader.py`) — so the venv interpreter under a bash-family
+  shell loads the msys DLL. Under the PowerShell `PATH` **none** of the six
+  resolves, so no DLL loads at all: `import magic` raises the loader's own
+  `ImportError`, `unstructured` catches that, sets
+  `LIBMAGIC_AVAILABLE = False`, and falls back to the `filetype` package.
+  Same `python.exe` either way; one shell loads the wrong DLL, the other
+  loads none. Measured here as a controlled pair, one variable:
+  `import doc_tools` with the venv interpreter under the Bash tool, msys
+  entries **present**, did not finish in 120 s and printed nothing; with
+  `/usr/bin`, `/bin` and `/mingw64/bin` dropped from `PATH` and nothing else
+  changed, it returned in **40.5 s**. Three consequences worth having. A
+  **non-Windows** bash — CI, a container — is not affected by this at all, so
+  do not carry the rule into a Linux runner. A Bash-tool command that
+  genuinely needs `doc_tools` **can** be made to work by dropping those entries
+  from `PATH` for that one command. And no local run gets a working libmagic —
+  Git Bash loads a DLL that hangs, PowerShell loads none — so **a local green
+  on a file-type-detection path proves nothing about where the real library is
+  present.** What is established about the other two, and on what basis — both
+  read out of the workflow, neither one a load observed in place: the **image**
+  installs `libmagic1` (`.github/workflows/build-container.yml`), the library
+  the Linux loader looks for. The **CI `tests` job** runs pytest on bare
+  `ubuntu-latest` and installs no libmagic of its own, so what it loads is
+  **not established at all**, and its green does not settle that in either
+  direction. None of the three consequences licenses abandoning the default:
+  **run the suite from PowerShell.** It is one line, it has no `PATH` to
+  negotiate, and a wrong guess here costs a pegged core and a process that
+  outlives the session.
