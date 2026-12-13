@@ -77,3 +77,14 @@ HANDOFF.md
 # Session files (lane packets and handoffs) are PLACED, NEVER COMMITTED -- ruled
 # 2026-11-12, all repos. They stay local files under sessions/; see CLAUDE.md.
 sessions/
+
+# Local run artifacts. These are outputs of corpus and extraction runs and of
+# repro scripts; they can carry document values, and this repository is public,
+# so they must never be committed. Keep them local or delete them.
+scratchpad/
+out/
+*.err
+eval_draft.json
+mfg_corpus_report*.json
+tests/fixtures/**/_repro_response_*.json
+/out
