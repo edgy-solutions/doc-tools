@@ -1,0 +1,239 @@
+"""Delivers markdown playbooks from a git repository (contract:
+``docs/contracts/playbook-kind.md`` section 2).
+
+A dedicated, small asset rather than a route through ``_build_knowledge_graph_impl``:
+that body reads text from an S3 ``text.json`` (with a mock fallback), prefixes each
+element with ``[Type] ``, mints page-keyed chunk ids and never sets the ``source`` /
+``path`` citation properties. This asset clones, scans, chunks the RAW markdown,
+and writes the tiers directly with the existing pieces.
+
+RE-INGEST WIPE IS FROZEN. This asset never deletes anything. A file whose stored
+CONTENT HASH differs from the file just cloned is SKIPPED with a warning (its
+edited content would have new content-hashed chunk ids, leaving the old tiers
+behind); replacing a document is a separate, ruled change. The comparison is per
+file, not the repo revision: a new commit elsewhere in the repo must not strand
+every unchanged playbook. An unchanged file is rewritten and its revision moved.
+"""
+import base64
+import hashlib
+import os
+import subprocess
+import tempfile
+from pathlib import Path, PurePosixPath
+
+from dagster import (
+    AssetSelection, Config, MaterializeResult, asset,
+    define_asset_job, get_dagster_logger,
+)
+
+from doc_tools.assets.semantic_assets import (
+    MissingVectorError, _ensure_weaviate_collection, _index_chunk,
+)
+from doc_tools.plugins.playbook import PlaybookPlugin
+from doc_tools.utils import content_kind
+from doc_tools.utils.dagster_resources import Neo4jResource, WeaviateResource
+from doc_tools.utils.md_chunks import MarkdownChunkError, chunk_markdown, playbook_doc_id
+
+logger = get_dagster_logger()
+
+URL_ENV = "PLAYBOOK_GIT_REPO_URL"
+
+
+class PlaybookIngestError(RuntimeError):
+    """A playbook file that cannot be delivered. Names the path, never content."""
+
+
+class PlaybookIngestionConfig(Config):
+    git_repo_url: str = os.getenv("PLAYBOOK_GIT_REPO_URL", "")
+    git_branch: str = os.getenv("PLAYBOOK_GIT_BRANCH", "main")
+    git_token: str = os.getenv("PLAYBOOK_GIT_TOKEN", "")
+    git_token_username: str = os.getenv("PLAYBOOK_GIT_TOKEN_USERNAME", "x-access-token")
+    git_ssl_verify: bool = os.getenv("PLAYBOOK_GIT_SSL_VERIFY", "true").lower() == "true"
+    playbook_path_in_repo: str = os.getenv("PLAYBOOK_PATH_IN_REPO", "")
+    vector_collection_name: str = "DocumentChunk"
+
+
+def repo_name_from_url(url: str) -> str:
+    return url.split("/")[-1].replace(".git", "")
+
+
+def _row():
+    return content_kind.KIND_MAPPING["playbook"]
+
+
+def clone_playbook_repo(config, dest: str) -> str:
+    """Clone ``config`` into ``dest`` and return the full HEAD sha."""
+    if not config.git_repo_url:
+        raise ValueError(f"git_repo_url is empty: set {URL_ENV} or the run config")
+    git_cmd = ["git"]
+    if config.git_token:
+        userpass = f"{config.git_token_username}:{config.git_token}"
+        auth = base64.b64encode(userpass.encode()).decode()
+        git_cmd.extend(["-c", f"http.extraHeader=Authorization: Basic {auth}"])
+    if not config.git_ssl_verify:
+        git_cmd.extend(["-c", "http.sslVerify=false"])
+    git_cmd.extend(["clone", "-b", config.git_branch, "--single-branch",
+                    config.git_repo_url, dest])
+    try:
+        subprocess.run(git_cmd, check=True, capture_output=True, text=True)
+        head = subprocess.run(["git", "-C", dest, "rev-parse", "HEAD"],
+                              check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as e:
+        logger.error(f"git clone failed: {e.stderr}")
+        raise RuntimeError("git clone failed (see logs)") from None
+    return head.stdout.strip()
+
+
+def scan_playbooks(root, path_in_repo: str, suffixes) -> list:
+    """Sorted repo-relative POSIX paths under ``path_in_repo`` with a wanted suffix."""
+    root_p = Path(root).resolve()
+    base = (root_p / (path_in_repo or "")).resolve()
+    if base != root_p and root_p not in base.parents:
+        raise ValueError("playbook_path_in_repo escapes the repository root")
+    if not base.is_dir():
+        raise FileNotFoundError(f"playbook_path_in_repo {path_in_repo!r} is not a directory in the clone")
+    wanted = tuple(suffixes)
+    found = []
+    for p in base.rglob("*"):
+        rel = p.relative_to(root_p)
+        if ".git" in rel.parts or not p.is_file():
+            continue
+        if p.suffix in wanted:
+            found.append(PurePosixPath(*rel.parts).as_posix())
+    return sorted(found)
+
+
+def plan_playbook(text: str, repo_name: str, repo_url: str, repo_path: str,
+                  revision: str) -> dict:
+    """Chunk and outline one RAW markdown file; seal chunk ids; build the cypher."""
+    row = _row()
+    doc_id = playbook_doc_id(repo_name, repo_path)
+    content_sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    chunks = chunk_markdown(text, doc_id, source=repo_url, path=repo_path)
+    plugin = PlaybookPlugin(row.domain_type)
+    plugin.process_fulltext(text, doc_id)
+    outline = plugin._outline
+    if outline is None:
+        raise PlaybookIngestError(f"{repo_path}: the playbook pass produced no outline")
+    outline_ids = {s.chunk_id for s in outline.sections if s.chunk_id}
+    chunk_ids = {c["chunk_id"] for c in chunks}
+    if outline_ids != chunk_ids:
+        raise PlaybookIngestError(
+            f"{repo_path}: outline chunk ids and chunker chunk ids disagree "
+            f"({len(outline_ids)} vs {len(chunk_ids)})")
+    label = plugin.domain_label
+    stem = PurePosixPath(repo_path).stem
+    cypher = [{
+        "query": f"""
+        MERGE (d:Playbook:{label} {{id: $doc_id}})
+        SET d.title = $title, d.source = $source, d.path = $path,
+            d.revision = $revision, d.content_sha256 = $content_sha,
+            d.domain = $domain
+        """,
+        "params": {"doc_id": doc_id, "title": stem, "source": repo_url,
+                   "path": repo_path, "revision": revision,
+                   "content_sha": content_sha, "domain": row.domain_type},
+    }]
+    for c in chunks:
+        cypher.append({
+            "query": f"""
+            MERGE (c:Chunk:{label} {{id: $chunk_id}})
+            SET c.doc_id = $doc_id, c.source = $source, c.path = $path
+            """,
+            "params": {"chunk_id": c["chunk_id"], "doc_id": doc_id,
+                       "source": repo_url, "path": repo_path},
+        })
+    graph, _ = plugin.to_graph_queries([], None, doc_id=doc_id)
+    cypher.extend(graph)
+    return {"doc_id": doc_id, "path": repo_path, "source": repo_url,
+            "revision": revision, "content_sha256": content_sha,
+            "chunks": chunks, "cypher": cypher}
+
+
+def _stored_content_sha(neo4j_client, doc_id: str):
+    """(exists, content_sha256) of an existing Playbook node."""
+    rows = neo4j_client.execute_query(
+        "MATCH (d:Playbook {id: $doc_id}) RETURN d.content_sha256 AS content_sha256",
+        {"doc_id": doc_id})
+    rows = list(rows or [])
+    if not rows:
+        return False, None
+    return True, rows[0].get("content_sha256")
+
+
+@asset(group_name="playbook_ingestion")
+def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
+                         neo4j: Neo4jResource, weaviate: WeaviateResource) -> MaterializeResult:
+    """Clone a playbook repo and write each markdown file as Playbook/Section/Chunk
+    nodes plus Weaviate chunk objects, citing repo + path + heading."""
+    if not config.git_repo_url:
+        raise ValueError(f"git_repo_url is empty: set {URL_ENV} or the run config")
+    row = _row()
+    repo_name = repo_name_from_url(config.git_repo_url)
+    counts = dict(documents_written=0, chunks_indexed=0, skipped_changed=0, failed=0)
+
+    neo4j_client = neo4j.get_client()
+    weaviate_client = weaviate.get_client()
+    try:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            revision = clone_playbook_repo(config, tmpdir)
+            files = scan_playbooks(tmpdir, config.playbook_path_in_repo, row.file_suffixes)
+            if not files:
+                raise PlaybookIngestError("no playbook files matched the scan (an empty scan is not success)")
+            _ensure_weaviate_collection(weaviate_client, config.vector_collection_name)
+            for repo_path in files:
+                try:
+                    text = (Path(tmpdir) / repo_path).read_text(encoding="utf-8")
+                    plan = plan_playbook(text, repo_name, config.git_repo_url, repo_path, revision)
+                except (PlaybookIngestError, MarkdownChunkError, UnicodeDecodeError) as e:
+                    counts["failed"] += 1
+                    logger.error(f"playbook file failed: {repo_path}: {type(e).__name__}")
+                    continue
+                exists, stored = _stored_content_sha(neo4j_client, plan["doc_id"])
+                if exists and stored != plan["content_sha256"]:
+                    # A node with no stored hash is treated as changed: unknown
+                    # content is never overwritten in place.
+                    counts["skipped_changed"] += 1
+                    logger.warning(f"{repo_path}: stored content differs; skipped "
+                                   "(re-ingest wipe is frozen, this asset never deletes)")
+                    continue
+                # A chunk with no vector cannot be retrieved, and retrieval is the
+                # purpose: refuse it, and write no graph tier for that file.
+                try:
+                    for chunk in plan["chunks"]:
+                        _index_chunk(weaviate_client, config.vector_collection_name, {
+                            "text": chunk["text"], "doc_id": plan["doc_id"],
+                            "chunk_id": chunk["chunk_id"], "domain": row.domain_type,
+                            "heading": chunk["heading"], "section_id": chunk["section_id"],
+                            "source": chunk["source"], "path": chunk["path"],
+                        }, require_vector=True)
+                        counts["chunks_indexed"] += 1
+                except MissingVectorError:
+                    counts["failed"] += 1
+                    logger.error(f"playbook file failed: {repo_path}: MissingVectorError")
+                    continue
+                for item in plan["cypher"]:
+                    neo4j_client.execute_query(item["query"], item.get("params", {}))
+                counts["documents_written"] += 1
+    finally:
+        for c in (neo4j_client, weaviate_client):
+            close = getattr(c, "close", None)
+            if callable(close):
+                close()
+
+    summary = (f"{len(files)} scanned, {counts['documents_written']} written, "
+               f"{counts['skipped_changed']} skipped_changed, {counts['failed']} failed")
+    if counts["failed"]:
+        raise PlaybookIngestError(f"playbook ingest had failures: {summary}")
+    return MaterializeResult(metadata={
+        "revision": revision, "repo": config.git_repo_url,
+        "files_scanned": len(files),
+        "documents_written": counts["documents_written"],
+        "chunks_indexed": counts["chunks_indexed"],
+        "skipped_changed": counts["skipped_changed"],
+        "failed": counts["failed"],
+    })
+
+
+playbook_ingest_job = define_asset_job(
+    name="playbook_ingest_job", selection=AssetSelection.assets(ingest_playbook_repo))
