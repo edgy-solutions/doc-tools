@@ -42,7 +42,7 @@ Standalone on purpose: it imports only the Neo4j driver, so it runs against an
 image that predates #243. The refusal rule is therefore restated below, and the
 test pins it to the shipped `_wipe_refusal_reason` so the two cannot drift.
 
-    NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD   read from the environment
+    NEO4J_URI, NEO4J_USERNAME (or NEO4J_USER), NEO4J_PASSWORD   read from the environment
     python scripts/ownership_stamp_dry_run.py [--out report.json]
 """
 import argparse
@@ -52,6 +52,9 @@ import sys
 from collections import Counter
 
 STAMP_KEY = "dt_owner"
+
+# Per-transaction limit, enforced by the server.
+QUERY_TIMEOUT_SECONDS = 60
 STAMP_VALUE = "doc-tools"
 
 # Restated from doc_tools/assets/semantic_assets.py; pinned by the test.
@@ -211,6 +214,9 @@ def read_graph(driver):
 
     params = {"stamp_key": STAMP_KEY, "sync_name": ONTOLOGY_SYNC_NAME}
 
+    # The server ends any of these transactions that runs past the limit, so a
+    # slow query cannot sit on the live graph.
+    @neo4j.unit_of_work(timeout=QUERY_TIMEOUT_SECONDS)
     def rows(tx, text):
         return [r.data() for r in tx.run(text, params)]
 
@@ -233,7 +239,12 @@ def main(argv=None):
 
     driver = GraphDatabase.driver(
         os.environ["NEO4J_URI"],
-        auth=(os.environ["NEO4J_USER"], os.environ["NEO4J_PASSWORD"]),
+        # The deployed pod carries NEO4J_USERNAME; a local shell may carry
+        # NEO4J_USER. Neither value is ever printed.
+        auth=(
+            os.environ.get("NEO4J_USERNAME") or os.environ["NEO4J_USER"],
+            os.environ["NEO4J_PASSWORD"],
+        ),
     )
     try:
         report = build_report(*read_graph(driver))

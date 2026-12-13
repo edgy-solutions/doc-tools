@@ -112,3 +112,13 @@ def test_a_store_that_moved_between_reads_is_said_to_be_approximate():
     report = dry.build_report(counts, [_row(("Resource",), ("uri",), 1)], [])
     text = " ".join(report["warnings"])
     assert "approximate" in text and "already carry" in text
+
+
+def test_every_transaction_carries_a_server_side_time_limit():
+    src = _PATH.read_text(encoding="utf-8")
+    assert "@neo4j.unit_of_work(timeout=QUERY_TIMEOUT_SECONDS)" in src
+    assert 0 < dry.QUERY_TIMEOUT_SECONDS <= 120
+
+
+def test_the_pods_own_username_variable_is_read():
+    assert 'os.environ.get("NEO4J_USERNAME")' in _PATH.read_text(encoding="utf-8")
