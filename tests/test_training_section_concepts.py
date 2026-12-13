@@ -128,7 +128,9 @@ def test_an_exception_fails_every_page_of_the_call_after_one_retry(monkeypatch):
     res = _course({1: "a", 2: "b"}, monkeypatch=monkeypatch, stub=stub)
     assert len(calls) == 2
     assert not res.nodes
-    assert res.failures == {1: "ValueError: boom", 2: "ValueError: boom"}
+    # A code and the type name; "boom" itself stays in the log (ruling 2026-11-18).
+    reason = "pass_failed — the pass raised before it produced a result (ValueError)"
+    assert res.failures == {1: reason, 2: reason}
 
 
 def test_a_failed_call_does_not_take_down_another_call(monkeypatch):

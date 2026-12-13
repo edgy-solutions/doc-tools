@@ -197,8 +197,11 @@ def test_llm_path_is_deterministic():
 def test_extract_raising_is_an_outline_build_error():
     def extract():
         raise RuntimeError("gateway down")
-    with pytest.raises(OutlineBuildError, match="gateway down"):
+    # The text is a code and the type name; the cause stays chained for the log.
+    with pytest.raises(OutlineBuildError, match=r"pass_failed .*\(RuntimeError\)") as info:
         build_outline(content(1, "Intro"), extract)
+    assert "gateway down" not in str(info.value)
+    assert str(info.value.__cause__) == "gateway down"
 
 
 def test_one_failed_chunk_of_two_fails_the_build():

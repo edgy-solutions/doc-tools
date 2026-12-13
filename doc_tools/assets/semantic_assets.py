@@ -20,6 +20,7 @@ from doc_tools.plugins.manufacturing import ManufacturingPlugin
 from doc_tools.plugins.sustainment import SustainmentPlugin
 from doc_tools.utils.ingest_rates import render_rates, summarize_rates
 from doc_tools.utils.graph_overlay import overlay_for
+from doc_tools.utils.pass_failure import carries_model_text, reason_phrase, telemetry_text
 from doc_tools.utils.provenance_stamp import (
     PROVENANCE_FIELDS, provenance_params, provenance_set_fragment,
 )
@@ -320,7 +321,7 @@ class AugmentationError(RuntimeError):
 def _augment_failure_detail(failures: list, attempted: int) -> str:
     """One-line, <=500-char account of which chunks failed augmentation.
 
-    `failures` is a list of `"<chunk_id>: <ExcType>: <message>"` strings and
+    `failures` is a list of `"<chunk_id>: <code> — <message>"` strings and
     `attempted` the number of augment calls made. Chunk ids are sorted so the
     string is stable, and at most 5 are named (then `(+k more)`) so a large
     failure does not spend the cap on ids and lose the error.
@@ -337,10 +338,10 @@ def _augment_failure_detail(failures: list, attempted: int) -> str:
 def _graph_write_detail(failures: dict, attempted: dict) -> str:
     """One-line, <=500-char account of which stores failed and how many writes.
 
-    `failures` maps store name -> list of stringified exceptions; `attempted`
+    `failures` maps store name -> list of `"<code> — <message>"`; `attempted`
     maps store name -> writes attempted. Only stores that failed are named, in
     sorted order, e.g. `graph write failed: jena (1 of 3 queries), neo4j (2 of
-    5 queries); first error: RuntimeError: boom`. The cap matches the
+    5 queries); first error: pass_failed — ... (RuntimeError)`. The cap matches the
     wrapper's `[:500]` stamp.
     """
     parts = [
@@ -1051,9 +1052,9 @@ def _build_knowledge_graph_impl(
                 course_texts, {p: f"{doc_id}_p{p}" for p in course_texts},
                 outline_aug.sections if outline_aug is not None else [], doc_id, config)
         except Exception as e:
-            context.log.error(f"Course concept extraction failed: {e}")
+            context.log.error(f"Course concept extraction failed: {telemetry_text(e)}")
             course_aug = CourseAugmentation(
-                failures={p: f"{type(e).__name__}: {e}" for p in course_texts})
+                failures={p: reason_phrase(e) for p in course_texts})
         context.log.info(
             "Concept calls for doc %s: calls=%d concurrency=%s wall=%.1fs failed_pages=%d" % (
                 doc_id, len(course_aug.calls), os.getenv("TRAINING_CONCEPT_CONCURRENCY", "1"),
@@ -1088,7 +1089,7 @@ def _build_knowledge_graph_impl(
             _augment_attempted += 1
             if course_aug is not None:
                 # Precomputed by the concept calls: a node, or the failure that
-                # augment_course already formatted as "<ExcType>: <msg>".
+                # augment_course already reduced to "<code> — <message>".
                 if page_num in course_aug.nodes:
                     node = course_aug.nodes[page_num]
                     document_nodes.append(node)
@@ -1103,8 +1104,11 @@ def _build_knowledge_graph_impl(
                     document_nodes.append(node)
                     citation = _chunk_citation(node)
                 except Exception as e:
-                    context.log.error(f"Plugin augmentation failed for chunk {chunk_id}: {e}")
-                    _augment_failures.append(f"{chunk_id}: {type(e).__name__}: {e}")
+                    # Ruling 2026-11-18: the detail a person reads is a code
+                    # and a short message; the exception's text stays in the log.
+                    context.log.error(
+                        f"Plugin augmentation failed for chunk {chunk_id}: {telemetry_text(e)}")
+                    _augment_failures.append(f"{chunk_id}: {reason_phrase(e)}")
 
         # Neo4j baseline chunk creation
         try:
@@ -1373,7 +1377,9 @@ def _build_knowledge_graph_impl(
     _link_failure: list[str] = []
 
     def _record_graph_failure(store: str, e: Exception) -> None:
-        _graph_failures.setdefault(store, []).append(f"{type(e).__name__}: {e}")
+        # A code, not `str(e)` (ruling 2026-11-18): a store's error can quote
+        # the statement it refused. Each call site logs the text beside this.
+        _graph_failures.setdefault(store, []).append(reason_phrase(e))
 
     for idx, c_query in enumerate(cypher_queries):
         _graph_attempted["neo4j"] = _graph_attempted.get("neo4j", 0) + 1
@@ -1404,8 +1410,8 @@ def _build_knowledge_graph_impl(
         context.log.info(f"Executing Pass 2 Roll-up for {type(plugin).__name__}...")
         plugin.execute_pass2_rollup(neo4j_client, doc_id, config)
     except Exception as e:
-        context.log.error(f"Pass 2 Roll-up failed: {e}")
-        _link_failure.append(f"{type(e).__name__}: {e}")
+        context.log.error(f"Pass 2 Roll-up failed: {telemetry_text(e)}")
+        _link_failure.append(reason_phrase(e))
 
     # TRAINING: unify the domain's Concepts into CanonicalConcepts (contract v5 section 4.7).
     # Deliberately NOT a failure of the ingest: the Course is complete without it and the
@@ -1689,7 +1695,11 @@ def make_build_knowledge_graph(
                     # refused, so this stamp has never landed either: the
                     # graph-asset failure it exists to record left the row at
                     # `extracting` exactly as before it was written.
-                    _stamp = f"{type(e).__name__}: {e}"[:500]
+                    # An error that carries a prompt or a reply is never
+                    # echoed (ruling 2026-11-18); this repo's own guard text
+                    # is, as in `ingest_failure.classify`.
+                    _stamp = (reason_phrase(e) if carries_model_text(e)
+                              else f"{type(e).__name__}: {e}"[:500])
                     IngestStatusResource().update(
                         _iid, "failed", reason_code="extraction_failed",
                         reason=_stamp, detail=_stamp,
