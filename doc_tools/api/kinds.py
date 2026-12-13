@@ -102,20 +102,35 @@ HELD_OUT = {
         ),
         "ruled": "2026-10-16",
     },
-    #: `playbook` WAS HELD HERE AND IS NOT ANY MORE. The hold was 7f's, taken
-    #: on 2026-11-07 because building the chunker made the pass resolve, so arm
-    #: 1 claimed the kind and this door began advertising it with the whole
-    #: suite green -- the exact failure the `xml` comment above predicts,
-    #: arriving by a pass being BUILT rather than a parser row being added.
+    #: `playbook` IS HELD AGAIN, RULED 2026-12-12. Retrieval is its purpose and
+    #: retrieval has no caller: no asset clones a repository of playbooks, no
+    #: job or sensor names the kind, and no revision is recorded
+    #: (docs/contracts/playbook-kind.md, section 2, still owed). The door was
+    #: advertising a kind nothing could deliver.
     #:
-    #: RATIFIED AND THEN LIFTED THE SAME DAY, both by Chris: the hold was to
-    #: stand only until the splitter rule was fixed (text under a non-leaf
-    #: heading, and text before the first heading, were in no chunk and so
-    #: unretrievable). That fix landed with this entry's removal, and the
-    #: ruling is that the door then advertises the kind. Kept as a comment and
-    #: not deleted outright because the FAILURE MODE is the reusable part: a
-    #: pass becoming real is enough to change what this door advertises, and
-    #: nothing fails when it does.
+    #: HISTORY, kept because the failure mode is the reusable part. First held
+    #: by 7f on 2026-11-07: building the chunker made the pass resolve, so arm
+    #: 1 claimed the kind and this door began advertising it with the whole
+    #: suite green. Chris ratified that hold and lifted it the same day, once
+    #: the splitter fix made every chunk retrievable. A pass becoming real is
+    #: enough to change what this door advertises, and nothing fails when it
+    #: does -- which is how a kind with a pass and no way in stayed advertised
+    #: for five weeks.
+    "playbook": {
+        "reason": "no asset, job or sensor delivers a playbook to the pipeline",
+        "evidence": (
+            "the pass and the plugin resolve, but the only clone sites in the "
+            "tree serve other assets, nothing names the kind as a run's "
+            "domain, and no playbook has been ingested through this path"
+        ),
+        "unblocks_when": (
+            "a clone asset with a recorded revision feeds markdown files "
+            "through the pipeline as `playbook`, and one measured run shows "
+            "chunks retrievable -- then delete this entry, in the same commit "
+            "as the measurement that justifies it"
+        ),
+        "ruled": "2026-12-12",
+    },
 }
 
 
