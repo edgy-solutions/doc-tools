@@ -1,6 +1,9 @@
 # ADR-0232 — the `playbook` kind: the contract's status line is stale
 
-**Status:** accepted; partially built
+**Status:** accepted; partially built. **Amended 2026-12-12:** the kind is no longer advertised
+by the door. It is held again until retrieval has a caller, so "keep the hold", listed below
+as rejected on 2026-11-07, is now the ruling, for a different reason (no source, not an
+unexercised pass). The test named below is now `test_playbook_is_held_and_is_not_advertised`.
 **Date:** 2026-11-07 (ruled: the splitter fix, and the hold lifted in the same ruling) · the
 contract's own statements are measured at `main@5c113ce` · recorded 2026-11-18
 **Deciders:** Chris, ratifying this lane's one-day hold and lifting it in the same ruling,
