@@ -1463,7 +1463,13 @@ image:
   # not to this digest: it is read-then-write, per the 2026-11-07 ruling above.
   # The required `corpus-gate` context is red on this PR by design, for the
   # reason given above for e73d8b08.
-  digest: "sha256:dbaaa734c7f77decc308306a120426a4082fe3f1da84d265075c54ec4e60b7fa"
+  #
+  # RE-PIN 2026-12-14: main@3f029c6 -> index
+  # sha256:cf4c6e48786789f1006047928906df6e6b19c86d62a3d2b2551596534f82febc
+  # Same reading method (push run 49372936610, one anchored match). dbaaa734
+  # above was never rolled: #248 merged after it and holds the playbook kind
+  # again, so the 43ee6b7 build was no longer a build of current main.
+  digest: "sha256:cf4c6e48786789f1006047928906df6e6b19c86d62a3d2b2551596534f82febc"
   # `Always` retained DELIBERATELY. Against a digest it is not merely
   # unnecessary but inert -- a digest names exactly one immutable object, so
   # there is nothing a re-pull could fetch differently. It stays because
