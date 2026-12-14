@@ -681,6 +681,35 @@ def test_an_alignment_error_carrying_model_text_is_recorded_as_a_code(monkeypatc
     assert DOC_SENTINEL not in status and REPLY_SENTINEL not in status
 
 
+def test_a_failed_alignment_logs_the_type_and_never_the_prompt(monkeypatch):
+    """The log keeps the error's type (and, for BAML, the reply) but not the prompt,
+    which is the document's text. Asked for by gov on #251."""
+    from unittest.mock import MagicMock
+
+    from doc_tools.assets import semantic_assets as sa
+    from tests.test_no_raw_model_text_in_the_review_record import (
+        DOC_SENTINEL,
+        _baml_validation_error,
+    )
+
+    def boom(*a, **k):
+        raise _baml_validation_error()
+
+    monkeypatch.setenv("TRAINING_CONCEPT_ALIGNMENT", "dry")
+    monkeypatch.setattr("doc_tools.passes.concepts.normalise", boom)
+    ctx = MagicMock()
+    sa._run_concept_alignment(ctx, MagicMock(), MagicMock(), "DocumentChunk", "course-1")
+
+    logged = [str(c.args[0]) for c in ctx.log.error.call_args_list]
+    assert len(logged) == 1, logged
+    assert "BamlValidationError" in logged[0]
+    assert DOC_SENTINEL not in logged[0]
+    # The same call still records the code form, so this test cannot pass on a
+    # pass that never ran.
+    meta = ctx.add_output_metadata.call_args.args[0]
+    assert meta["concept_alignment"].startswith("failed:model_output_invalid — ")
+
+
 def test_a_non_training_run_never_calls_the_pass(monkeypatch):
     from tests.test_training_workbench_golden import _graph_run
 
