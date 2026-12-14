@@ -101,23 +101,22 @@ def test_held_out_says_no_arm_claims_xml_today():
     assert rows["xml"]["claimed_by"] == []
 
 
-def test_playbook_is_advertised_and_is_held_by_nothing():
-    """RULED 2026-11-07: the hold on `playbook` is LIFTED, so the door offers it.
+def test_playbook_is_held_and_is_not_advertised():
+    """RULED 2026-12-12: `playbook` is HELD again, so the door does not offer it.
 
-    It was held for one day, because building the chunker made the pass resolve
-    and arm 1 then claimed the kind -- this door began advertising it with the
-    whole suite green. Chris ratified that hold and lifted it in the same
-    ruling, conditional on the splitter fix that makes every chunk retrievable;
-    that fix landed, so the kind is advertised.
+    Retrieval is the kind's purpose and retrieval has no caller: nothing
+    clones a repository of playbooks and nothing names the kind as a run's
+    domain. The pass resolves, so arm 1 still claims it -- which is exactly
+    the case the hold list exists for.
 
-    Pinned POSITIVELY, not by the absence of an assertion: a kind silently
-    falling out of the advertised list is the failure this file exists for, and
-    the hold that used to keep it out was only a dict entry away.
+    Pinned on both sides: the kind stays processable (the pass is real), it is
+    absent from what the door advertises, and the hold is published with its
+    reason so the omission does not read as a bug.
     """
     assert "playbook" in kinds_mod.processable_kinds()
-    assert "playbook" in kinds_mod.ingestable_kinds()
-    assert "playbook" not in kinds_mod.HELD_OUT
-    assert "playbook" not in {e["kind"] for e in kinds_mod.held_out_entries()}
+    assert "playbook" not in kinds_mod.ingestable_kinds()
+    assert "playbook" in kinds_mod.HELD_OUT
+    assert "playbook" in {e["kind"] for e in kinds_mod.held_out_entries()}
 
 
 # --------------------------------------------------------------------------- #
@@ -203,7 +202,7 @@ def test_the_skip_reason_distinguishes_published_from_refused():
     # a hold being added.
     held = ",".join(sorted(kinds_mod.HELD_OUT))
     assert f"held_out={held}" in ok_text
-    assert held == "xml"
+    assert held == "playbook,xml"
 
 
 def test_the_sensor_launches_no_runs():
