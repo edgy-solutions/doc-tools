@@ -641,9 +641,10 @@ def test_ingest_honours_off_and_dry(monkeypatch):
     assert [k["dry_run"] for k in calls] == [True] and _meta(ctx)["concept_alignment"] == "dry"
 
 
-def test_a_raising_pass_does_not_fail_the_run_and_is_recorded(monkeypatch):
+def _alignment_status_after(monkeypatch, exc):
+    """Run a green course ingest whose alignment pass raises `exc`; return the status."""
     def boom(*a, **k):
-        raise RuntimeError("x" * 500)
+        raise exc
 
     from tests.test_training_workbench_golden import _graph_run, empty_section_reply
 
@@ -652,8 +653,32 @@ def test_a_raising_pass_does_not_fail_the_run_and_is_recorded(monkeypatch):
     # reraise=True: any exception out of the asset fails this test, so the run is green
     _graph_run(manifest, client, monkeypatch, normalise=boom, ctx_out=ctxs, reraise=True,
                extract=lambda self, text, instr: empty_section_reply(text))
-    status = _meta(ctxs[0])["concept_alignment"]
-    assert status.startswith("failed:RuntimeError: xxx") and len(status) == len("failed:RuntimeError: ") + 200
+    return _meta(ctxs[0])["concept_alignment"]
+
+
+def test_a_raising_pass_does_not_fail_the_run_and_is_recorded(monkeypatch):
+    """Recorded as a code, a fixed sentence and the exception type: never the
+    message, which can carry a concept name and so the slide's words (ruling of
+    2026-11-18, applied to this entry by the architect 2026-12-14)."""
+    from tests.test_no_raw_model_text_in_the_review_record import DOC_SENTINEL
+
+    status = _alignment_status_after(monkeypatch, RuntimeError(f"{DOC_SENTINEL} " + "x" * 500))
+    assert status == "failed:pass_failed — the pass raised before it produced a result (RuntimeError)"
+    assert DOC_SENTINEL not in status and "xxx" not in status
+
+
+def test_an_alignment_error_carrying_model_text_is_recorded_as_a_code(monkeypatch):
+    """BAML's error puts the prompt (the document) and the reply in its own text."""
+    from tests.test_no_raw_model_text_in_the_review_record import (
+        DOC_SENTINEL,
+        REPLY_SENTINEL,
+        _baml_validation_error,
+    )
+
+    status = _alignment_status_after(monkeypatch, _baml_validation_error())
+    assert status == ("failed:model_output_invalid — the model answered and the reply "
+                      "did not satisfy the schema (BamlValidationError)")
+    assert DOC_SENTINEL not in status and REPLY_SENTINEL not in status
 
 
 def test_a_non_training_run_never_calls_the_pass(monkeypatch):
