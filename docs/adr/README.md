@@ -157,7 +157,7 @@ component records, one flow record, and this repo's half of the not-established 
 | [ADR-0112 — a kind may declare no domain, and origin is resolved by evidence](ADR-0112-a-kind-may-declare-no-domain.md) | built |
 | [ADR-0113 — where the manifest and the kind disagree on domain, the kind wins](ADR-0113-the-kind-wins-over-the-manifest.md) | built |
 | [ADR-0114 — `xml` is held out of the door until a drop proves the path](ADR-0114-xml-is-held-out-until-a-drop-proves-it.md) | accepted + measured |
-| [ADR-0115 — the hold on `playbook` is lifted](ADR-0115-the-playbook-hold-is-lifted.md) | accepted + built |
+| [ADR-0115 — the hold on `playbook` is lifted](ADR-0115-the-playbook-hold-is-lifted.md) | accepted + built; superseded in part 2026-12-12 (held again) |
 | [ADR-0116 — a sensor cannot declare a content kind; the drop path carries it](ADR-0116-a-sensor-cannot-declare-a-kind.md) | accepted + built |
 | [ADR-0117 — one general manufacturing kind, not a kind per step class](ADR-0117-one-general-manufacturing-kind.md) | accepted + built |
 

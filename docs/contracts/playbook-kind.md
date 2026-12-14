@@ -11,7 +11,7 @@ design.
 | § | state | where |
 | --- | --- | --- |
 | 1 the kind row | **built** | `KIND_MAPPING["playbook"]` in `doc_tools/utils/content_kind.py`, generated into `registry/content_kinds/playbook.yaml` |
-| 1.2 the pass is declared unbuilt | **SUPERSEDED** | `playbook.playbook_outline` resolves (`doc_tools/passes/playbook.py`) and is **not** in `UNBUILT_PASSES`. The kind is advertised by both `processable_kinds()` and `ingestable_kinds()` — the one-day hold was lifted by the ruling of 2026-11-07 and the lift is pinned positively in `tests/test_processable_kinds_publisher.py` |
+| 1.2 the pass is declared unbuilt | **SUPERSEDED** | `playbook.playbook_outline` resolves (`doc_tools/passes/playbook.py`) and is **not** in `UNBUILT_PASSES`. **Held again by the ruling of 2026-12-12**: `processable_kinds()` lists the kind, `ingestable_kinds()` does not, until §2 has a caller and one measured run. Before that it was advertised by both — the one-day hold was lifted by the ruling of 2026-11-07 and the renewed hold is pinned on both sides in `tests/test_processable_kinds_publisher.py` |
 | 2 the source: clone, glob, recorded ref | **OWED — the one part still unbuilt** | No asset scans a repo for playbooks. The only clone sites are `doc_tools/assets/dds_ingestion.py` and `doc_tools/assets/rabbitmq_ingestion.py`, each with its pattern hardcoded, and `rev-parse` appears **nowhere** under `doc_tools/`. §2.2 and §2.3 therefore stand exactly as written: a playbook has no way in yet, and an advertised kind is not an ingested one |
 | 3 the chunker | **built** | `doc_tools/utils/md_chunks.py`, carrying the two chunking rulings of 2026-11-07 (every heading with prose is a chunk; the splitter fix that makes every chunk retrievable) |
 | 4 the citation properties | **built** | `doc_tools/assets/semantic_assets.py` |
@@ -287,8 +287,9 @@ Nothing about cloning, auth or globbing changes.
   fixture, the one sentence saying when to use the runbook at all. Ruled: both
   become chunks (§3), the title is the file stem, and citations move **once**,
   before any production corpus exists. `playbook` was held out of
-  `ingestable_kinds()` until that landed; the hold is lifted and the door
-  advertises the kind.
+  `ingestable_kinds()` until that landed; that hold was lifted. It is held
+  again from 2026-12-12, for a different reason: §2 is unbuilt, so nothing
+  delivers a playbook.
 * **A chunk cannot be resolved to a commit.** The packet named two properties and
   this spec adds two; the resolved sha lands in the run metadata and on the
   document node, not on the chunk. So a retrieved chunk cites repo + path +
