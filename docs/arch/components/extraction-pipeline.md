@@ -118,10 +118,10 @@ Nothing in this record was run: it is read from the code, the chart and the test
 19. **What the pipeline advertises is a union of two arms minus an explicit hold list.**
     `ingestable_kinds()` is the python-pass arm plus the ingress-user XML arm, minus
     `HELD_OUT`. The arms can disagree, and the union sides with the one that actually ran the
-    kind; the hold survives an arm claiming it. `HELD_OUT` holds `xml` alone, with its reason,
-    its evidence and the condition that lifts it written in the entry: *a user-drop sensor
-    processing a bare `xml` drop end to end*. `playbook` was held and lifted the same day and
-    the entry is kept as a comment, because the failure mode is the reusable part — a pass
+    kind; the hold survives an arm claiming it. `HELD_OUT` holds `xml` and `playbook`, each with its reason,
+    its evidence and the condition that lifts it written in the entry. For `xml`: *a user-drop sensor
+    processing a bare `xml` drop end to end*. `playbook` was held and lifted on 2026-11-07 and
+    held again on 2026-12-12, because nothing delivers one. Its history is kept in the entry's comment, because the failure mode is the reusable part — a pass
     becoming real is enough to change what this door advertises, and nothing fails when it
     does. `built`
 20. **The registry fingerprint covers kinds and passes, and nothing else.** It is a sha256
@@ -245,6 +245,6 @@ otherwise.
 | The plugin ladder and its Training `else` | `doc_tools/assets/semantic_assets.py:932`, `:943`, `:946`, `:953`, `:955`, `:957-963`, `:964`, `:968-969` | architect's ruling, recorded at `:959` | `tests/test_document_kind_golden.py::test_the_document_domain_gets_its_own_plugin_branch` | `built` |
 | `KIND_MAPPING` is the source of truth; 14 generated rows; the domain sidecar | `doc_tools/utils/content_kind.py:87`, `:734`; `registry/content_kinds/`; `registry/content_kind_domains.json` | — | `tests/test_kind_registry.py::test_the_generated_rows_are_in_sync_with_the_table`, `::test_the_rows_load_and_validate_through_the_sdk`, `::test_the_domain_sidecar_covers_every_registered_kind`, `::test_a_format_level_kind_declares_none_and_that_is_not_an_empty_string` | `built` |
 | Field ownership: platform owns four fields; `extra="forbid"`; optional projection | `doc_tools/utils/kind_registrations.py:11-30`, `:116`, `:119` | ruled 2026-10-24 | `tests/test_overlay_kind_drift.py::test_the_shared_kinds_declare_the_same_passes`, `::test_the_shared_kinds_declare_the_same_domain` | `built` |
-| `ingestable_kinds()` = two arms minus `HELD_OUT`; `xml` held with its lifting condition | `doc_tools/api/kinds.py:70-71`, `:90-118`, `:131-139`, `:142-157`; `content_kind.py:927` | ruled 2026-10-16 (`xml`); held and lifted 2026-11-07 (`playbook`) | `tests/test_kinds_route.py::test_kinds_is_the_union_of_the_arms_MINUS_the_hold_list`, `::test_the_arms_disagree_on_s1000d_and_the_union_sides_with_the_one_that_RAN_it`; `tests/test_processable_kinds_publisher.py::test_the_hold_survives_an_arm_claiming_the_kind`, `::test_playbook_is_advertised_and_is_held_by_nothing`; `tests/test_ingress_prefix_registry.py::test_processable_kinds_is_a_strict_subset_of_registered` | `built` |
+| `ingestable_kinds()` = two arms minus `HELD_OUT`; `xml` and `playbook` held, each with its lifting condition | `doc_tools/api/kinds.py:70-71`, `:90-134`, `:147-155`, `:158-173`; `content_kind.py:927` | ruled 2026-10-16 (`xml`); held and lifted 2026-11-07, held again 2026-12-12 (`playbook`) | `tests/test_kinds_route.py::test_kinds_is_the_union_of_the_arms_MINUS_the_hold_list`, `::test_the_arms_disagree_on_s1000d_and_the_union_sides_with_the_one_that_RAN_it`; `tests/test_processable_kinds_publisher.py::test_the_hold_survives_an_arm_claiming_the_kind`, `::test_playbook_is_held_and_is_not_advertised`; `tests/test_ingress_prefix_registry.py::test_processable_kinds_is_a_strict_subset_of_registered` | `built` |
 | The fingerprint is `(kind, passes)` only, 16 hex, environment-free | `doc_tools/api/kinds.py:122-128` | — | — | `built` |
 | The pod is the code-location gRPC server; defaults; the image pin guard | `charts/doc-tools/values.yaml:2`, `:49-50`, `:67-69`, `:71`, `:74`, `:265`, `:277`, `:284`; `templates/deployment.yaml:70`, `:106-109` | — | `tests/test_chart_image_pin_guard.py::test_a_bare_tag_is_REFUSED`, `::test_a_DIGEST_renders_and_needs_no_acknowledgement`, `::test_the_COMMITTED_sandbox_values_still_render` | `built` |
