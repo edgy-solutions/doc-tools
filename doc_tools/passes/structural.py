@@ -22,6 +22,8 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from pydantic import BaseModel
 
+from doc_tools.utils.pass_failure import reason_phrase
+
 
 class CourseSection(BaseModel):
     title: str
@@ -182,7 +184,9 @@ def build_outline(elements: Optional[List[dict]], extract: Extract) -> Tuple[Lis
     except OutlineBuildError:
         raise
     except Exception as e:  # noqa: BLE001
-        raise OutlineBuildError(f"outline extraction failed: {type(e).__name__}: {e}") from e
+        # A code, not `str(e)`: this text reaches the ingest row, and a model
+        # error's text is the reply and the slides. The cause stays chained.
+        raise OutlineBuildError(f"outline extraction failed: {reason_phrase(e)}") from e
     if failures:
         raise OutlineBuildError(
             f"{len(failures)} outline chunk(s) failed: " + "; ".join(failures))

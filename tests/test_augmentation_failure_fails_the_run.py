@@ -26,6 +26,7 @@ from doc_tools.plugins.manufacturing import ManufacturingPlugin
 from doc_tools.utils.ingest_failure import (
     EMITTABLE_CODES, REASON_CODE_SLUG_RE, REASON_CODES,
 )
+from doc_tools.utils.pass_failure import reason_phrase
 
 from tests.test_graph_write_seal import _failed_posts, _manifest
 
@@ -128,13 +129,16 @@ def test_the_detail_names_the_chunk_and_the_count():
     detail = _failed_posts(status)[0].kwargs["detail"]
     assert chunk in detail
     assert f"1 of {len(seen)}" in detail
-    assert "Missing required field: summary" in detail
+    # A code and the type name, never the exception's text (ruling 2026-11-18).
+    assert "pass_failed" in detail and "(ValueError)" in detail
+    assert "Missing required field: summary" not in detail
 
 
 def test_detail_is_stable_capped_and_keeps_the_error():
-    fails = [f"d_p{i}: ValueError: boom" for i in range(60, 0, -1)]
+    reason = reason_phrase(ValueError("boom"))
+    fails = [f"d_p{i}: {reason}" for i in range(60, 0, -1)]
     d = _augment_failure_detail(fails, 80)
-    assert len(d) <= 500 and "(+55 more)" in d and "ValueError: boom" in d
+    assert len(d) <= 500 and "(+55 more)" in d and f"first error: {reason}" in d
     assert "d_p1, d_p10," in d  # sorted
     assert "60 of 80" in d
     assert len(_augment_failure_detail(["c: E: " + "x" * 5000], 1)) <= 500
