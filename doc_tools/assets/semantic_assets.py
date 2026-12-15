@@ -473,8 +473,14 @@ def _run_concept_alignment(context, neo4j_client, weaviate_client, collection_na
                                          propose_only=(mode == "propose"))
             status = mode if mode in ("dry", "propose") else "ok"
         except Exception as e:
-            context.log.error(f"Concept alignment failed for {doc_id}: {type(e).__name__}: {e}")
-            status = f"failed:{type(e).__name__}: {str(e)[:200]}"
+            # The run's metadata is read by people, so it gets a code, a fixed
+            # sentence and the exception type -- never the message, which can
+            # carry a concept name (slide words) or a model's prompt and reply.
+            # The text goes to the log only (ruling of 2026-11-18).
+            from doc_tools.utils.pass_failure import reason_phrase, telemetry_text
+
+            context.log.error(f"Concept alignment failed for {doc_id}: {telemetry_text(e)}")
+            status = f"failed:{reason_phrase(e)}"
     meta = {"concept_alignment": status}
     if summary:
         meta["concept_alignment_summary"] = json.dumps(summary, sort_keys=True, default=str)
