@@ -163,6 +163,29 @@ def classify_pass_failure(
         return "pass_failed", "%s (unknown)" % _SENTENCES["pass_failed"]
 
 
+#: The code for a failure at a site that only ever talks to a STORE: the graph
+#: writes to Neo4j and Jena, and the Pass 2 roll-up, which is Neo4j queries
+#: alone. Deliberately NOT in `PASS_FAILURE_CODES`: that set is the review
+#: record's contract, and this code is written only into the ingest row's
+#: `graph_write` / `link_write` detail. Fed to `reason_phrase`, a store timeout
+#: (httpx `ReadTimeout`) read `call_cancelled` and a store error carrying a
+#: `status_code` would read `model_endpoint_refused` (7f's read of #249,
+#: 2026-12-14; taken up by the architect 2026-12-15).
+STORE_WRITE_FAILED = "store_write_failed"
+_STORE_SENTENCE = "the store did not complete the write"
+
+
+def store_write_phrase(exc: object) -> str:
+    """`"store_write_failed — <sentence> (<TypeName>)"` for a store-only site.
+
+    Same shape and bound as `reason_phrase`, and like it carries no part of
+    `str(exc)`: a store's error can quote the statement it refused, and a
+    statement on these paths carries document text. The type name is kept, so
+    a timeout still reads as one. Total: never raises.
+    """
+    return ("%s — %s (%s)" % (STORE_WRITE_FAILED, _STORE_SENTENCE, _type_name(exc)))[:_MAX_PHRASE]
+
+
 def reason_phrase(exc: object, *, cancelled: Optional[bool] = None) -> str:
     """`"<code> — <message>"`, the one spelling every review-record site uses.
 
