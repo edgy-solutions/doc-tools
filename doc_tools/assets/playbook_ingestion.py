@@ -37,6 +37,7 @@ from doc_tools.utils.md_chunks import MarkdownChunkError, chunk_markdown, playbo
 logger = get_dagster_logger()
 
 URL_ENV = "PLAYBOOK_GIT_REPO_URL"
+TOKEN_ENV = "PLAYBOOK_GIT_TOKEN"
 
 
 class PlaybookIngestError(RuntimeError):
@@ -46,7 +47,9 @@ class PlaybookIngestError(RuntimeError):
 class PlaybookIngestionConfig(Config):
     git_repo_url: str = os.getenv("PLAYBOOK_GIT_REPO_URL", "")
     git_branch: str = os.getenv("PLAYBOOK_GIT_BRANCH", "main")
-    git_token: str = os.getenv("PLAYBOOK_GIT_TOKEN", "")
+    # NO token field. A Config default is part of the job's config schema, so
+    # a token read here at import would be published with it. The token is
+    # read from the environment at clone time and nowhere else.
     git_token_username: str = os.getenv("PLAYBOOK_GIT_TOKEN_USERNAME", "x-access-token")
     git_ssl_verify: bool = os.getenv("PLAYBOOK_GIT_SSL_VERIFY", "true").lower() == "true"
     playbook_path_in_repo: str = os.getenv("PLAYBOOK_PATH_IN_REPO", "")
@@ -66,20 +69,30 @@ def clone_playbook_repo(config, dest: str) -> str:
     if not config.git_repo_url:
         raise ValueError(f"git_repo_url is empty: set {URL_ENV} or the run config")
     git_cmd = ["git"]
-    if config.git_token:
-        userpass = f"{config.git_token_username}:{config.git_token}"
+    env = dict(os.environ)
+    token = os.environ.get(TOKEN_ENV, "")
+    secrets = []
+    if token:
+        userpass = f"{config.git_token_username}:{token}"
         auth = base64.b64encode(userpass.encode()).decode()
-        git_cmd.extend(["-c", f"http.extraHeader=Authorization: Basic {auth}"])
+        secrets = [auth, token]
+        # Through git's environment config, not argv: a command line is
+        # readable by any process on the host.
+        env.update({"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.extraHeader",
+                    "GIT_CONFIG_VALUE_0": f"Authorization: Basic {auth}"})
     if not config.git_ssl_verify:
         git_cmd.extend(["-c", "http.sslVerify=false"])
     git_cmd.extend(["clone", "-b", config.git_branch, "--single-branch",
                     config.git_repo_url, dest])
     try:
-        subprocess.run(git_cmd, check=True, capture_output=True, text=True)
+        subprocess.run(git_cmd, check=True, capture_output=True, text=True, env=env)
         head = subprocess.run(["git", "-C", dest, "rev-parse", "HEAD"],
                               check=True, capture_output=True, text=True)
     except subprocess.CalledProcessError as e:
-        logger.error(f"git clone failed: {e.stderr}")
+        stderr = str(e.stderr or "")
+        for secret in secrets:
+            stderr = stderr.replace(secret, "<redacted>")
+        logger.error(f"git clone failed: {stderr}")
         raise RuntimeError("git clone failed (see logs)") from None
     return head.stdout.strip()
 

@@ -95,21 +95,79 @@ def test_revision_is_head_and_recorded(tmp_path, harness):
     assert docs and all(p["revision"] == head for p in docs)
 
 
-def test_token_only_in_header_and_failed_clone_is_scrubbed(tmp_path, monkeypatch):
-    seen = []
-    real = subprocess.run
-    monkeypatch.setattr(pi.subprocess, "run", lambda cmd, **k: seen.append(cmd) or real(cmd, **k))
-    cfg = pi.PlaybookIngestionConfig(git_repo_url=str(tmp_path / "nope"), git_token="s3cr3ttoken",
-                                     git_ssl_verify=True)
+def test_token_is_read_at_clone_time_and_never_reaches_argv_error_or_log(tmp_path, monkeypatch):
+    import base64
+    token = "s3cr3ttoken"
+    header = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    monkeypatch.setenv(pi.TOKEN_ENV, token)
+    seen, logged = [], []
+
+    def run(cmd, **k):
+        seen.append((cmd, k.get("env") or {}))
+        # A git that echoes both the token and the header it was given.
+        raise subprocess.CalledProcessError(128, ["git"], stderr=f"fatal: {token} Basic {header}")
+
+    monkeypatch.setattr(pi.subprocess, "run", run)
+    monkeypatch.setattr(pi.logger, "error", lambda m, *a, **k: logged.append(str(m)))
+    cfg = pi.PlaybookIngestionConfig(git_repo_url=str(tmp_path / "nope"), git_ssl_verify=True)
     with pytest.raises(RuntimeError) as ei:
         pi.clone_playbook_repo(cfg, str(tmp_path / "d"))
-    assert "s3cr3ttoken" not in str(ei.value) and "x-access-token" not in str(ei.value)
-    cmd = seen[0]
-    assert not any("s3cr3ttoken" in a for a in cmd)
-    assert cmd[cmd.index(str(tmp_path / "nope"))] == str(tmp_path / "nope")
-    hdr = [a for a in cmd if a.startswith("http.extraHeader=")]
-    assert len(hdr) == 1 and "Authorization: Basic " in hdr[0]
+    cmd, env = seen[0]
+    assert env["GIT_CONFIG_VALUE_0"] == f"Authorization: Basic {header}"
+    assert env["GIT_CONFIG_KEY_0"] == "http.extraHeader" and env["GIT_CONFIG_COUNT"] == "1"
+    assert logged
+    for text in [str(ei.value), repr(ei.value.__cause__), *logged, *cmd]:
+        assert token not in text and header not in text
 
+
+def test_no_token_means_no_header(tmp_path, monkeypatch):
+    monkeypatch.delenv(pi.TOKEN_ENV, raising=False)
+    seen = []
+    real = subprocess.run
+    monkeypatch.setattr(pi.subprocess, "run",
+                        lambda cmd, **k: seen.append(k.get("env") or {}) or real(cmd, **k))
+    repo = _make_repo(tmp_path)
+    cfg = pi.PlaybookIngestionConfig(git_repo_url=str(repo), git_ssl_verify=True)
+    assert len(pi.clone_playbook_repo(cfg, str(tmp_path / "d"))) == 40
+    assert "GIT_CONFIG_VALUE_0" not in seen[0]
+
+
+def test_the_config_schema_carries_no_token_even_with_the_variable_set(monkeypatch):
+    import importlib
+    token = "s3cr3ttoken-in-env"
+    monkeypatch.setenv(pi.TOKEN_ENV, token)
+    try:
+        mod = importlib.reload(pi)
+        fields = mod.PlaybookIngestionConfig.model_fields
+        assert "git_token" not in fields
+        assert all(token not in repr(f.default) for f in fields.values())
+        assert token not in repr(mod.PlaybookIngestionConfig.model_json_schema())
+        assert token not in repr(mod.PlaybookIngestionConfig().model_dump())
+    finally:
+        monkeypatch.delenv(pi.TOKEN_ENV)
+        importlib.reload(pi)
+
+
+def test_an_outline_and_chunker_id_disagreement_fails_the_file_with_no_graph_write(
+        tmp_path, monkeypatch, harness):
+    repo = _make_repo(tmp_path)
+    did = pi.playbook_doc_id("playbooks", "runbooks/nested.md")
+    real = pi.chunk_markdown
+
+    def chunk(text, doc_id, **k):
+        chunks = real(text, doc_id, **k)
+        if doc_id == did:
+            chunks[0] = dict(chunks[0], chunk_id=chunks[0]["chunk_id"] + "-drifted")
+        return chunks
+
+    monkeypatch.setattr(pi, "chunk_markdown", chunk)
+    indexed, _ = harness
+    n = FakeNeo4jClient()
+    with pytest.raises(pi.PlaybookIngestError) as ei:
+        _run(_cfg(repo), n)
+    assert "1 failed" in str(ei.value) and "1 written" in str(ei.value)
+    assert not any(p.get("doc_id") == did for q, p in n.writes())
+    assert not any(p.get("doc_id") == did for p in indexed)
 
 def test_scan_filters_sorts_and_rejects_escapes(tmp_path):
     repo = _make_repo(tmp_path)
@@ -237,8 +295,10 @@ def test_different_stored_content_skips_same_content_rewrites(tmp_path, harness)
 
 
 def test_a_chunk_without_a_vector_fails_its_file_and_writes_no_graph(tmp_path, monkeypatch, harness):
-    repo = _make_repo(tmp_path)
+    # A file that sorts AFTER the failing one: the loop must go on, not stop.
+    repo = _make_repo(tmp_path, extra={"runbooks/zlast.md": HEAD_FIRST})
     did = pi.playbook_doc_id("playbooks", "runbooks/nested.md")
+    after = pi.playbook_doc_id("playbooks", "runbooks/zlast.md")
     seen = []
 
     def index(c, n, props, **k):
@@ -249,10 +309,12 @@ def test_a_chunk_without_a_vector_fails_its_file_and_writes_no_graph(tmp_path, m
 
     monkeypatch.setattr(pi, "_index_chunk", index)
     n = FakeNeo4jClient()
-    with pytest.raises(Exception):
+    with pytest.raises(pi.PlaybookIngestError) as ei:
         _run(_cfg(repo), n)
+    assert "1 failed" in str(ei.value) and "2 written" in str(ei.value)
     assert seen and all(k == {"require_vector": True} for k in seen)
     assert not any(p.get("doc_id") == did for q, p in n.writes())
+    assert any(p.get("doc_id") == after for q, p in n.writes())
     assert n.writes()  # the other file was still written
 
 
