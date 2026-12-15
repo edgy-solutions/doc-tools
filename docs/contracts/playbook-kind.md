@@ -124,6 +124,14 @@ stderr carries no credential — and the existing handler logs `e.stderr` and th
 raises a scrubbed `RuntimeError("git clone failed (see logs)") from None`. A
 playbook clone inherits that and must not re-shape it.
 
+> **Changed 2026-12-15.** The two paragraphs above describe `origin/main@54de79c`.
+> Neither config carries `git_token` now: a `Config` default is part of the job's
+> config schema, so the token is read from the environment when the clone runs.
+> It reaches git through `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_0` /
+> `GIT_CONFIG_VALUE_0` in the process environment, not argv, and the logged
+> stderr has the token and its header redacted
+> (`doc_tools/utils/git_clone.py`).
+
 Three qualifications the build has to absorb:
 
 ### 2.1 These are not rows
