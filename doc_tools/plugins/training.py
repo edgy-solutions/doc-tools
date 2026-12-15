@@ -10,6 +10,7 @@ from doc_tools.plugins.base import AugmentationPlugin
 from doc_tools.plugins.models import BaseSection, DocumentNode
 from doc_tools.utils.formatters import convert_element_to_markdown
 from doc_tools.utils.graph_overlay import overlay_for
+from doc_tools.utils.pass_failure import reason_phrase, telemetry_text
 # --- BAML-ready Schemas (Domain A: Training) ---
 class Concept(BaseModel):
     name: str
@@ -40,7 +41,7 @@ class OutlineAugmentation(BaseModel):
 class CourseAugmentation:
     """What ``augment_course`` returns: a node or a failure per page, plus the notes."""
     nodes: Dict[int, DocumentNode] = field(default_factory=dict)
-    failures: Dict[int, str] = field(default_factory=dict)  # page -> "<ExcType>: <msg>"
+    failures: Dict[int, str] = field(default_factory=dict)  # page -> "<code> — <message>"
     section_notes: Dict[str, SectionNote] = field(default_factory=dict)
     calls: List[dict] = field(default_factory=list)  # per call: pages, seconds, attempts, ok
 
@@ -137,8 +138,14 @@ class TrainingPlugin(AugmentationPlugin):
         for call, out in zip(calls, outcomes):
             reply, err = out["reply"], out["error"]
             if reply is None:
+                # Ruling 2026-11-18: what a person reads is a code and a short
+                # message. The reply stays in the log; `str(err)` of a model
+                # error carries the reply and the slide's own words.
+                print(f"[TrainingPlugin] Concept call failed for slides "
+                      f"{list(call.pages)}: {telemetry_text(err)}")
+                phrase = reason_phrase(err)
                 for p in call.pages:
-                    result.failures[p] = f"{type(err).__name__}: {err}"
+                    result.failures[p] = phrase
                 result.calls.append({"pages": list(call.pages), "seconds": out["seconds"],
                                      "attempts": out["attempts"], "ok": False})
                 continue
@@ -268,8 +275,8 @@ class TrainingPlugin(AugmentationPlugin):
                 )
                 baml_responses.append(partial)
             except Exception as e:
-                print(f"[TrainingPlugin] Outline extraction failed on chunk {i+1}: {e}")
-                failures.append(f"chunk {i+1}/{len(safe_chunks)}: {type(e).__name__}: {e}")
+                print(f"[TrainingPlugin] Outline extraction failed on chunk {i+1}: {telemetry_text(e)}")
+                failures.append(f"chunk {i+1}/{len(safe_chunks)}: {reason_phrase(e)}")
                 
         return baml_responses, failures
 
@@ -294,8 +301,8 @@ class TrainingPlugin(AugmentationPlugin):
                 outlines.append(b.ExtractOutline(document_text=chunk_text,
                                                  system_instructions=dynamic_instructions))
             except Exception as e:
-                print(f"[TrainingPlugin] Chunk {i+1} failed: {e}")
-                failures.append(f"chunk {i+1}/{len(chunks)}: {type(e).__name__}: {e}")
+                print(f"[TrainingPlugin] Chunk {i+1} failed: {telemetry_text(e)}")
+                failures.append(f"chunk {i+1}/{len(chunks)}: {reason_phrase(e)}")
         return outlines, failures
 
     def process_fulltext(self, full_text: str, doc_id: str, metadata: Dict[str, Any] = None, elements: List[Dict[str, Any]] = None) -> List[DocumentNode]:
