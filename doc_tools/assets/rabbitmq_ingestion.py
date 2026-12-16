@@ -1,27 +1,30 @@
 import os
 import glob
-import base64
 import tempfile
-import subprocess
 from dagster import asset, MaterializeResult, Config, get_dagster_logger
 from datahub.emitter.rest_emitter import DatahubRestEmitter
 from doc_tools.ingestion.json_schema_parser import JSONSchemaParser
 from doc_tools.ingestion.datahub_emitter import DDSToDataHubEmitter
 from dag_tools.utils.k8s import resolve_k8s_resource_tags
+from doc_tools.utils.git_clone import clone_with_env_token
 
 metadata_k8s_tags = resolve_k8s_resource_tags(prefix="METADATA_INGEST", default_cpu="1000m", default_mem="2Gi")
 
 logger = get_dagster_logger()
 
+GIT_TOKEN_ENV = "RABBITMQ_GIT_TOKEN"
+DATAHUB_TOKEN_ENV = "DATAHUB_TOKEN"
+
 class RabbitMQIngestionConfig(Config):
     git_repo_url: str = os.getenv("RABBITMQ_GIT_REPO_URL", "")
     git_branch: str = os.getenv("RABBITMQ_GIT_BRANCH", "main")
-    git_token: str = os.getenv("RABBITMQ_GIT_TOKEN", "")
+    # NO token fields. A Config default is part of the job's config schema, so
+    # a token read here at import would be published with it. Both tokens are
+    # read from the environment when the asset runs.
     git_token_username: str = os.getenv("RABBITMQ_GIT_TOKEN_USERNAME", "x-access-token")
     git_ssl_verify: bool = os.getenv("RABBITMQ_GIT_SSL_VERIFY", "true").lower() == "true"
     schema_path_in_repo: str = os.getenv("RABBITMQ_SCHEMA_PATH", "schemas/rabbitmq")
     datahub_gms_url: str = os.getenv("DATAHUB_GMS_URL", "http://localhost:8080")
-    datahub_token: str = os.getenv("DATAHUB_TOKEN", "")
     raw_kafka_topic: str = os.getenv("RAW_KAFKA_TOPIC", "openddil.sensor.data")
 
 @asset(group_name="metadata_ingestion", op_tags=metadata_k8s_tags)
@@ -33,7 +36,7 @@ def ingest_rabbitmq_schemas(config: RabbitMQIngestionConfig):
     parser = JSONSchemaParser()
     emitter_client = DatahubRestEmitter(
         gms_server=config.datahub_gms_url, 
-        token=config.datahub_token if config.datahub_token else None
+        token=os.environ.get(DATAHUB_TOKEN_ENV) or None
     )
     emitter = DDSToDataHubEmitter(emitter_client)
     
@@ -45,25 +48,10 @@ def ingest_rabbitmq_schemas(config: RabbitMQIngestionConfig):
         clone_url = config.git_repo_url
         repo_name = clone_url.split("/")[-1].replace(".git", "")
             
-        git_cmd = ["git"]
-        if config.git_token:
-            userpass = f"{config.git_token_username}:{config.git_token}"
-            auth = base64.b64encode(userpass.encode()).decode()
-            git_cmd.extend(["-c", f"http.extraHeader=Authorization: Basic {auth}"])
-        if not config.git_ssl_verify:
-            git_cmd.extend(["-c", "http.sslVerify=false"])
-        git_cmd.extend(["clone", "-b", config.git_branch, "--single-branch", clone_url, tmpdir])
-            
-        try:
-            subprocess.run(
-                git_cmd,
-                check=True,
-                capture_output=True,
-                text=True
-            )
-        except subprocess.CalledProcessError as e:
-            logger.error(f"git clone failed: {e.stderr}")
-            raise RuntimeError("git clone failed (see logs)") from None
+        clone_with_env_token(
+            clone_url, config.git_branch, tmpdir, token_env=GIT_TOKEN_ENV,
+            username=config.git_token_username, ssl_verify=config.git_ssl_verify,
+            logger=logger)
         
         search_path = os.path.join(tmpdir, config.schema_path_in_repo)
         schema_files = glob.glob(os.path.join(search_path, "**/*.json"), recursive=True)
