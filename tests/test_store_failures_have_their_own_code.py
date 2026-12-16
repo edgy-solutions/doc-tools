@@ -88,6 +88,23 @@ def test_a_store_timeout_on_a_graph_write_is_a_store_failure():
     assert "call_cancelled" not in detail and DOC_SENTINEL not in str(err)
 
 
+def test_a_store_timeout_on_a_jena_write_is_a_store_failure():
+    # gov's ask on #253 (2026-12-16): the Jena write site is a second call
+    # into the helper, so it is driven on its own. The plugin is made to emit
+    # one SPARQL update and no Cypher, and Jena's update times out.
+    jena = MagicMock()
+    jena.get_client.return_value.execute_update.side_effect = httpx.ReadTimeout(DOC_SENTINEL)
+    err, status = _run(_manifest(), _no_rollup() + [
+        patch.object(ManufacturingPlugin, "to_graph_queries",
+                     MagicMock(return_value=([], ["INSERT DATA {}"])))], jena=jena)
+    assert jena.get_client.return_value.execute_update.call_count == 1
+    assert isinstance(err, GraphWriteError), repr(err)
+    detail = _one_failed_post(status, "graph_write")
+    assert "jena (1 of 1 queries)" in detail and "neo4j" not in detail
+    assert f"first error: store_write_failed — {SENTENCE} (ReadTimeout)" in detail
+    assert "call_cancelled" not in detail and DOC_SENTINEL not in str(err)
+
+
 def test_a_store_error_with_a_status_on_a_graph_write_is_a_store_failure():
     err, status = _run(_manifest(), _no_rollup(),
                        neo4j=_neo4j_failing_after_parent(lambda: _StoreStatusError(DOC_SENTINEL)))
