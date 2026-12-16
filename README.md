@@ -300,7 +300,7 @@ Unlike the event-driven PDF and XML pipelines which use `S3SensorComponent` to s
 To configure the ingestion assets (`ingest_dds_idl_schemas` and `ingest_rabbitmq_schemas`), you must provide the following parameters in your Dagster Run Config:
 - `git_repo_url`: The HTTPS URL of the Git repository containing your schemas.
 - `git_branch`: The branch to clone (defaults to `"main"`).
-- `git_token`: (Optional) A Personal Access Token (PAT) for private repositories. The asset securely injects this into the HTTPS URL (`https://<token>@github.com/...`).
+- The token for a private repository is **not** a run-config value. Set `DDS_GIT_TOKEN` / `RABBITMQ_GIT_TOKEN` in the pod's environment; the asset reads it when the clone runs and passes it to git as an HTTP header through the process environment, never in the URL or the command line. `DATAHUB_TOKEN` is read the same way.
 - `schema_path_in_repo`: The relative path inside the repository where the schemas are located (defaults to `"schemas/dds"` or `"schemas/rabbitmq"`).
 
 The assets use Python's `tempfile.TemporaryDirectory()` and `subprocess` to clone the repository, parse the schemas, and then automatically wipe the cloned repository from the pod's disk upon completion, guaranteeing no state bleed between runs.
