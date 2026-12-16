@@ -1490,6 +1490,19 @@ def ingest_ontology_to_jena(context: AssetExecutionContext, config: S3FileConfig
         context.log.error(f"Failed to fetch ontology from MinIO: {e}")
         raise e
 
+    # GRAPH-ONLY FLAG, `vectorize: false` (2026-12-16). Read from the SAME response as the bytes,
+    # so the flag and the content are one object version. A flagged object is
+    # pushed to Jena as usual and writes NO row to the vector store; the Neo4j
+    # sync and the readiness check read the same flag through the same reader.
+    # Default (no flag) is unchanged, and so is any value other than `false`,
+    # which is logged. Run config wins over the object, as it does for `domain`.
+    from doc_tools.utils.ontology_readiness import object_is_graph_only
+    graph_only, flag_warning = object_is_graph_only(
+        response.get("Metadata"), config.extra_metadata
+    )
+    if flag_warning:
+        context.log.warning(f"{obj_key!r}: {flag_warning}")
+
     # 2. Validate with rdflib
     g = rdflib.Graph()
     content_type = "text/turtle"
@@ -1658,7 +1671,13 @@ def ingest_ontology_to_jena(context: AssetExecutionContext, config: S3FileConfig
             "skipped_would_strip_vector": 0,
             "skipped_content_unchanged": 0, "declared": 0,
         }
-        if extracted_classes:
+        if graph_only:
+            context.log.info(
+                f"{obj_key!r} is flagged vectorize=false: "
+                f"{len(extracted_classes)} class(es) pushed to Jena only; "
+                f"no vector-store row written."
+            )
+        elif extracted_classes:
             # Computed HERE because this is where the rdflib graph lives; the
             # SPARQL above deliberately selects only uri/label/definition and a
             # response shape is identified by its subClassOf root, not by any
@@ -1721,6 +1740,9 @@ def ingest_ontology_to_jena(context: AssetExecutionContext, config: S3FileConfig
             "graph_uri": graph_uri,
             "triples": len(g),
             "s3_path": f"s3://{bucket}/{obj_key}",
+            # True when the object's flag withheld the vector-store write, so
+            # zero rows below reads as intended and not as an empty ontology.
+            "graph_only": graph_only,
             # THE DEGRADATION IS REPORTED, not folded into the success count.
             # `rows_written` counts SEARCHABLE rows; the other two are the run
             # declaring its own damage where a Dagster viewer sees it without
@@ -1780,8 +1802,10 @@ def weaviate_ontology_readiness(
     from doc_tools.utils.ontology_readiness import (
         ontology_ingest_posture,
         format_posture,
+        object_is_graph_only,
         STATE_ABSENT,
         STATE_UNATTRIBUTED,
+        STATE_GRAPH_ONLY_HAS_ROWS,
     )
 
     bucket = os.getenv("ONTOLOGY_BUCKET", "ontologies")
@@ -1790,6 +1814,7 @@ def weaviate_ontology_readiness(
     # ----- the EXPECTATION, read off the bucket rather than off the store ----
     declared: dict[str, str] = {}
     undeclared_domain: list[str] = []
+    graph_only: set[str] = set()
     paginator = s3_client.get_paginator("list_objects_v2")
     for page in paginator.paginate(Bucket=bucket):
         for obj in page.get("Contents", []) or []:
@@ -1805,6 +1830,14 @@ def weaviate_ontology_readiness(
                 undeclared_domain.append(key)
                 continue
             declared[key] = str(domain).upper()
+            # A graph-only object is still DECLARED (it must reach Jena), but
+            # is expected to hold no row. Read off the OBJECT: this check has no
+            # run config, so a flag sent only in run config is invisible here.
+            flagged, flag_warning = object_is_graph_only(head.get("Metadata"))
+            if flag_warning:
+                context.log.warning(f"{key!r}: {flag_warning}")
+            if flagged:
+                graph_only.add(key)
 
     if not declared:
         raise Exception(
@@ -1844,6 +1877,7 @@ def weaviate_ontology_readiness(
         declared=declared,
         rows_by_source=rows_by_source,
         unattributed_rows_by_domain=unattributed_by_domain,
+        graph_only_sources=frozenset(graph_only),
     )
     report = format_posture(postures)
     context.log.info("Ontology ingest posture:\n" + report)
@@ -1859,9 +1893,14 @@ def weaviate_ontology_readiness(
             f"{undeclared_domain[:5]}"
         )
 
+    stale_graph_only = [
+        e.s3_key for _, e in not_ready if e.state == STATE_GRAPH_ONLY_HAS_ROWS
+    ]
     if not_ready or undeclared_domain:
         raise Exception(
             f"Ontology substrate NOT READY. "
+            f"{len(stale_graph_only)} graph-only entry/entries still have rows "
+            f"attributed to them: {stale_graph_only[:8]}. "
             f"{len(absent)} declared manifest entry/entries have ZERO rows in "
             f"the OntologyClass pool: {[k for _, e in absent for k in [e.s3_key]][:8]}. "
             f"{len(unattributed)} entry/entries could not be attributed (rows "
@@ -1877,6 +1916,7 @@ def weaviate_ontology_readiness(
         metadata={
             "domains_ready": len(postures),
             "entries_declared": len(declared),
+            "entries_graph_only": len(graph_only),
             "rows_total": sum(rows_by_source.values()),
             "posture": report,
         }
@@ -2093,6 +2133,30 @@ def sync_jena_ontologies_to_neo4j(
             f"dep) succeeded so the file exists; check MinIO ACLs and "
             f"the S3 resource credentials."
         ) from e
+
+    # GRAPH-ONLY FLAG (2026-12-16): the same flag, read by the same reader, as
+    # `ingest_ontology_to_jena`. A flagged object writes NO node and NO edge.
+    # Returned as a materialisation that says so, not raised and not silent.
+    from doc_tools.utils.ontology_readiness import object_is_graph_only
+    graph_only, flag_warning = object_is_graph_only(
+        response.get("Metadata"), config.extra_metadata
+    )
+    if flag_warning:
+        context.log.warning(f"{obj_key!r}: {flag_warning}")
+    if graph_only:
+        context.log.info(
+            f"{obj_key!r} is flagged vectorize=false: no Neo4j write."
+        )
+        return MaterializeResult(
+            metadata={
+                "domain": domain,
+                "graph_only": True,
+                "classes_merged": 0,
+                "subclassof_edges_merged": 0,
+                "s3_path": f"s3://{bucket}/{obj_key}",
+                "partition_key": context.partition_key,
+            }
+        )
 
     g = rdflib.Graph()
     fmt = "xml" if filename.endswith((".rdf", ".owl")) else "turtle"

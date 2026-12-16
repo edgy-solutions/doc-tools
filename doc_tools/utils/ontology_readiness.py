@@ -68,6 +68,56 @@ STATE_ABSENT = "ABSENT"
 STATE_EXCLUDED = "EXCLUDED"
 #: Rows exist for the domain but carry no source, so this entry cannot be resolved.
 STATE_UNATTRIBUTED = "UNATTRIBUTED"
+#: The object carries the graph-only flag and has no rows. Green: none are expected.
+STATE_GRAPH_ONLY = "GRAPH_ONLY"
+#: The object carries the graph-only flag and rows are still attributed to it.
+#: NOT green: the flag says this object writes no row, so these rows were written
+#: before the flag and name a source that no longer owns them.
+STATE_GRAPH_ONLY_HAS_ROWS = "GRAPH_ONLY_HAS_ROWS"
+
+#: The key that carries the flag, in S3 user metadata (`x-amz-meta-vectorize`;
+#: boto3 returns it without the prefix) and in a run's `extra_metadata`. The
+#: name and the value are `invincible-agent` Lane 1's contract of 2026-12-16:
+#: the prime manifest is the one writer.
+VECTORIZE_KEY = "vectorize"
+
+
+def object_is_graph_only(
+    metadata: Mapping[str, str] | None,
+    extra_metadata: Mapping[str, str] | None = None,
+) -> tuple[bool, str | None]:
+    """``(graph_only, warning)`` for one ontology object.
+
+    Graph-only means exactly one thing: the resolved ``vectorize`` value is
+    ``false``, compared case-insensitively after stripping whitespace. A missing
+    key is the default (every store is written). ANY OTHER VALUE IS ALSO THE
+    DEFAULT, and comes back with a warning for the run log, because a value
+    nobody defined must not withhold a domain's rows.
+
+    Precedence is the same as for ``domain``: an explicit run-config
+    ``extra_metadata["vectorize"]`` wins over the object's metadata. The
+    readiness check has no run config and passes the object's metadata alone.
+
+    One reader for the ingest, the Neo4j sync and the readiness check, so the
+    three cannot disagree about what a value means.
+    """
+    raw, source = None, None
+    for src_name, src in (("run config extra_metadata", extra_metadata),
+                          ("object metadata", metadata)):
+        for key, value in (src or {}).items():
+            if str(key).lower() == VECTORIZE_KEY and value is not None and raw is None:
+                raw, source = value, src_name
+    if raw is None:
+        return False, None
+    value = str(raw).strip().lower()
+    if value == "false":
+        return True, None
+    if value == "true":
+        return False, None
+    return False, (
+        f"{VECTORIZE_KEY}={str(raw)[:40]!r} from {source} is neither 'true' nor "
+        f"'false'; treated as unset, so every store is written."
+    )
 
 
 @dataclass(frozen=True)
@@ -81,7 +131,7 @@ class EntryPosture:
 
     @property
     def ready(self) -> bool:
-        return self.state in (STATE_INGESTED, STATE_EXCLUDED)
+        return self.state in (STATE_INGESTED, STATE_EXCLUDED, STATE_GRAPH_ONLY)
 
 
 @dataclass(frozen=True)
@@ -114,6 +164,7 @@ def ontology_ingest_posture(
     rows_by_source: Mapping[str, int],
     excluded_sources: frozenset = frozenset(),
     unattributed_rows_by_domain: Mapping[str, int] | None = None,
+    graph_only_sources: frozenset = frozenset(),
 ) -> tuple[DomainPosture, ...]:
     """Derive the per-entry, per-domain posture. No I/O, no globals.
 
@@ -129,6 +180,10 @@ def ontology_ingest_posture(
             ``source_ontology``. An entry with no rows of its own, in a domain that has
             unattributed rows, is UNATTRIBUTED rather than ABSENT — the measurement could
             not be made, which is not the same as the ingest having failed.
+        graph_only_sources: entries whose object carries the graph-only flag. Such an
+            entry is expected to have NO rows: zero is GRAPH_ONLY (green), and any rows
+            still attributed to it are GRAPH_ONLY_HAS_ROWS (not green). Checked before
+            every other state, so a flagged entry is never ABSENT or UNATTRIBUTED.
 
     Returns one DomainPosture per domain, domains sorted, entries sorted within each.
     """
@@ -138,7 +193,9 @@ def ontology_ingest_posture(
     for s3_key in sorted(declared):
         domain = declared[s3_key]
         rows = int(rows_by_source.get(s3_key, 0))
-        if rows > 0:
+        if s3_key in graph_only_sources:
+            state = STATE_GRAPH_ONLY_HAS_ROWS if rows > 0 else STATE_GRAPH_ONLY
+        elif rows > 0:
             state = STATE_INGESTED
         elif s3_key in excluded_sources:
             state = STATE_EXCLUDED
