@@ -11,6 +11,7 @@ Neo4j predicate edge. The sensor's poll interval bounds end-to-end
 registration latency (typically ~30s).
 """
 
+import os
 import hashlib
 import json
 import time
@@ -35,6 +36,9 @@ from doc_tools.assets.aitool_linker import (
 )
 
 
+DATAHUB_TOKEN_ENV = "DATAHUB_TOKEN"
+
+
 class AIToolSensorComponent(Component, Resolvable, Model):
     """Watches DataHub for mesh tool registrations and triggers Neo4j sync.
 
@@ -47,7 +51,9 @@ class AIToolSensorComponent(Component, Resolvable, Model):
     name: str = Field(default="aitool_registration_sensor",
                       description="Name of the sensor.")
     datahub_gms_url: str = Field(description="DataHub GraphQL URL")
-    datahub_token: str = Field(description="DataHub API Token")
+    # NO token field (ruled 2026-12-15): a field is held on the component from
+    # import and shows in its repr and dump. The token is read from the
+    # environment on each tick.
 
     def build_defs(self, context: ComponentLoadContext) -> Definitions:
         sync_job = define_asset_job(
@@ -56,7 +62,6 @@ class AIToolSensorComponent(Component, Resolvable, Model):
         )
 
         gms_url = self.datahub_gms_url
-        token = self.datahub_token
 
         @sensor(name=self.name, job=sync_job)
         def aitool_sensor(sensor_context: SensorEvaluationContext):
@@ -104,7 +109,7 @@ class AIToolSensorComponent(Component, Resolvable, Model):
                 }
             }
             headers = {
-                "Authorization": f"Bearer {token}",
+                "Authorization": f"Bearer {os.environ.get(DATAHUB_TOKEN_ENV, '')}",
                 "Content-Type": "application/json",
             }
 

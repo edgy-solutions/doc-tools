@@ -427,7 +427,6 @@ _design_parser_defs = design_parser.build_defs(None)
 datahub_sensor = DataHubSensorComponent(
     name="datahub_approval_sensor",
     datahub_gms_url=os.getenv("DATAHUB_GMS_URL", "http://datahub-gms:8080/api/graphql"),
-    datahub_token=os.getenv("DATAHUB_TOKEN", "")
 )
 _datahub_sensor_defs = datahub_sensor.build_defs(None)
 
@@ -465,7 +464,6 @@ _datahub_sensor_defs = datahub_sensor.build_defs(None)
 # aitool_sensor = AIToolSensorComponent(
 #     name="aitool_registration_sensor",
 #     datahub_gms_url=os.getenv("DATAHUB_GMS_URL", "http://datahub-gms:8080/api/graphql"),
-#     datahub_token=os.getenv("DATAHUB_TOKEN", "")
 # )
 # _aitool_sensor_defs = aitool_sensor.build_defs(None)
 
