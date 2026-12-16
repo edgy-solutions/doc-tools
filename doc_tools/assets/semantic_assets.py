@@ -20,7 +20,12 @@ from doc_tools.plugins.manufacturing import ManufacturingPlugin
 from doc_tools.plugins.sustainment import SustainmentPlugin
 from doc_tools.utils.ingest_rates import render_rates, summarize_rates
 from doc_tools.utils.graph_overlay import overlay_for
-from doc_tools.utils.pass_failure import carries_model_text, reason_phrase, telemetry_text
+from doc_tools.utils.pass_failure import (
+    carries_model_text,
+    reason_phrase,
+    store_write_phrase,
+    telemetry_text,
+)
 from doc_tools.utils.provenance_stamp import (
     PROVENANCE_FIELDS, provenance_params, provenance_set_fragment,
 )
@@ -341,7 +346,7 @@ def _graph_write_detail(failures: dict, attempted: dict) -> str:
     `failures` maps store name -> list of `"<code> — <message>"`; `attempted`
     maps store name -> writes attempted. Only stores that failed are named, in
     sorted order, e.g. `graph write failed: jena (1 of 3 queries), neo4j (2 of
-    5 queries); first error: pass_failed — ... (RuntimeError)`. The cap matches the
+    5 queries); first error: store_write_failed — ... (RuntimeError)`. The cap matches the
     wrapper's `[:500]` stamp.
     """
     parts = [
@@ -1385,7 +1390,8 @@ def _build_knowledge_graph_impl(
     def _record_graph_failure(store: str, e: Exception) -> None:
         # A code, not `str(e)` (ruling 2026-11-18): a store's error can quote
         # the statement it refused. Each call site logs the text beside this.
-        _graph_failures.setdefault(store, []).append(reason_phrase(e))
+        # The store's own code, not a model call's (2026-12-15).
+        _graph_failures.setdefault(store, []).append(store_write_phrase(e))
 
     for idx, c_query in enumerate(cypher_queries):
         _graph_attempted["neo4j"] = _graph_attempted.get("neo4j", 0) + 1
@@ -1417,7 +1423,8 @@ def _build_knowledge_graph_impl(
         plugin.execute_pass2_rollup(neo4j_client, doc_id, config)
     except Exception as e:
         context.log.error(f"Pass 2 Roll-up failed: {telemetry_text(e)}")
-        _link_failure.append(reason_phrase(e))
+        # The roll-up is store writes only, so the store's code (2026-12-15).
+        _link_failure.append(store_write_phrase(e))
 
     # TRAINING: unify the domain's Concepts into CanonicalConcepts (contract v5 section 4.7).
     # Deliberately NOT a failure of the ingest: the Course is complete without it and the

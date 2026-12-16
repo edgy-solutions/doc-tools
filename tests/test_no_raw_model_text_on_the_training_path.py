@@ -136,7 +136,7 @@ def test_an_outline_with_failed_chunks_still_refuses_to_build():
 # The asset: what is posted to the ingest row, and what fails the run
 # --------------------------------------------------------------------------- #
 
-def _run(manifest, patches, *, neo4j=None):
+def _run(manifest, patches, *, neo4j=None, jena=None):
     status = MagicMock()
     patches = [patch("doc_tools.utils.dagster_resources.IngestStatusResource",
                      return_value=status)] + list(patches)
@@ -149,7 +149,7 @@ def _run(manifest, patches, *, neo4j=None):
         build_knowledge_graph(
             build_asset_context(), cfg, manifest,
             s3=MagicMock(), neo4j=neo4j or MagicMock(), weaviate=MagicMock(),
-            llm=MagicMock(), jena=MagicMock())
+            llm=MagicMock(), jena=jena or MagicMock())
     except Exception as e:  # noqa: BLE001
         caught = e
     finally:
