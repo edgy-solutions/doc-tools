@@ -16,8 +16,8 @@ def clone_with_env_token(repo_url: str, branch: str, dest: str, *, token_env: st
                          username: str, ssl_verify: bool, logger) -> None:
     """``git clone -b branch --single-branch repo_url dest``.
 
-    Raises ``RuntimeError("git clone failed (see logs)")`` with no cause
-    chained, so neither the token nor git's own text rides on the exception.
+    Raises ``RuntimeError("git clone failed (see logs)")`` from outside the
+    handler, with neither a cause nor a context, so neither the token nor git's own text rides on the exception.
     """
     git_cmd = ["git"]
     env = dict(os.environ)
@@ -31,6 +31,7 @@ def clone_with_env_token(repo_url: str, branch: str, dest: str, *, token_env: st
     if not ssl_verify:
         git_cmd.extend(["-c", "http.sslVerify=false"])
     git_cmd.extend(["clone", "-b", branch, "--single-branch", repo_url, dest])
+    failed = False
     try:
         subprocess.run(git_cmd, check=True, capture_output=True, text=True, env=env)
     except subprocess.CalledProcessError as e:
@@ -38,4 +39,9 @@ def clone_with_env_token(repo_url: str, branch: str, dest: str, *, token_env: st
         for secret in secrets:
             stderr = stderr.replace(secret, "<redacted>")
         logger.error(f"git clone failed: {stderr}")
-        raise RuntimeError("git clone failed (see logs)") from None
+        failed = True
+    # Raised OUTSIDE the except block: `from None` only hides the context from
+    # the traceback, and `__context__` would still hold the CalledProcessError
+    # with git's unredacted stderr.
+    if failed:
+        raise RuntimeError("git clone failed (see logs)")

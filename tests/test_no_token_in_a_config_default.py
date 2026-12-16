@@ -80,7 +80,9 @@ def test_tokens_are_read_at_run_time_and_never_reach_argv_error_or_log(
     assert env["GIT_CONFIG_COUNT"] == "1" and env["GIT_CONFIG_KEY_0"] == "http.extraHeader"
     assert env["GIT_CONFIG_VALUE_0"] == f"Authorization: Basic {header}"
     assert logged
-    for text in [str(ei.value), repr(ei.value.__cause__), *logged, *cmd]:
+    # No cause AND no context: the CalledProcessError holds the unredacted stderr.
+    assert ei.value.__cause__ is None and ei.value.__context__ is None
+    for text in [str(ei.value), *logged, *cmd]:
         assert GIT_TOKEN not in text and header not in text
     assert all(HUB_TOKEN not in text for text in [str(ei.value), *logged, *cmd])
 
@@ -103,6 +105,30 @@ def test_no_tokens_means_no_header_and_an_anonymous_emitter(
     cmd, env = seen[0]
     assert "GIT_CONFIG_VALUE_0" not in env
     assert not any("extraHeader" in a for a in cmd)
+
+
+@pytest.mark.parametrize("mod,cfg_name,asset_name,git_env", CASES, ids=IDS)
+def test_the_asset_passes_its_branch_username_and_ssl_setting_to_the_clone(
+        monkeypatch, mod, cfg_name, asset_name, git_env):
+    seen = []
+
+    def run(cmd, **k):
+        seen.append((cmd, k.get("env") or {}))
+        raise subprocess.CalledProcessError(128, ["git"], stderr="fatal: nope")
+
+    _, fn, _, _ = _run_asset(monkeypatch, mod, cfg_name, asset_name, run)
+    cfg = getattr(mod, cfg_name)(
+        git_repo_url="https://git.example/ops/schemas.git", git_branch="release-7",
+        git_token_username="deploy-bot", git_ssl_verify=False)
+    monkeypatch.setenv(git_env, GIT_TOKEN)
+    with pytest.raises(RuntimeError):
+        fn(cfg)
+    cmd, env = seen[0]
+    assert cmd[:3] == ["git", "-c", "http.sslVerify=false"]
+    assert cmd[3:8] == ["clone", "-b", "release-7", "--single-branch",
+                        "https://git.example/ops/schemas.git"]
+    header = base64.b64encode(f"deploy-bot:{GIT_TOKEN}".encode()).decode()
+    assert env["GIT_CONFIG_VALUE_0"] == f"Authorization: Basic {header}"
 
 
 def test_ssl_verify_off_and_the_clone_arguments(monkeypatch):
