@@ -104,10 +104,10 @@ def test_the_default_is_unchanged(monkeypatch, metadata):
     assert result.metadata["rows_written"] == 2
 
 
-def _run_neo4j(metadata, **extra):
+def _run_neo4j(metadata, context=None, **extra):
     neo4j = MagicMock()
     neo4j.get_client.return_value.execute_query.return_value = []
-    context = MagicMock()
+    context = context or MagicMock()
     context.partition_key = "maintenance__core.ttl"
     try:
         result = _fn(oa.sync_jena_ontologies_to_neo4j)(context, _config(**extra), _s3(metadata), neo4j)
@@ -127,6 +127,21 @@ def test_an_unflagged_object_still_opens_neo4j():
     _, neo4j = _run_neo4j({})
     assert neo4j.get_client.call_count == 1
     assert neo4j.get_client.return_value.mock_calls, "no statement reached the client"
+
+
+def _warnings(context):
+    return [str(c.args[0]) for c in context.log.warning.call_args_list]
+
+
+def test_the_neo4j_sync_writes_on_an_undefined_value_and_says_so():
+    context = MagicMock()
+    _, neo4j = _run_neo4j({"vectorize": "no"}, context=context)
+    assert neo4j.get_client.call_count == 1
+    assert any("neither 'true' nor 'false'" in w for w in _warnings(context))
+
+    quiet = MagicMock()
+    _run_neo4j({"vectorize": "true"}, context=quiet)
+    assert not any("neither" in w for w in _warnings(quiet))
 
 
 def test_run_config_wins_over_the_object_in_both_directions(monkeypatch):
@@ -208,7 +223,7 @@ def test_a_flagged_entry_is_never_unattributed():
     assert all(p.ready for p in postures)
 
 
-def _run_readiness(monkeypatch, flags, rows_by_source):
+def _run_readiness(monkeypatch, flags, rows_by_source, context=None):
     client = MagicMock()
     client.get_paginator.return_value.paginate.return_value = [
         {"Contents": [{"Key": k} for k in _DECLARED]}]
@@ -222,7 +237,7 @@ def _run_readiness(monkeypatch, flags, rows_by_source):
     wv.collections.exists.return_value = True
     wv.collections.get.return_value.iterator.return_value = rows
     monkeypatch.setattr(oa, "get_weaviate_client", lambda: wv)
-    return _fn(oa.weaviate_ontology_readiness)(MagicMock(), s3)
+    return _fn(oa.weaviate_ontology_readiness)(context or MagicMock(), s3)
 
 
 def test_the_readiness_asset_fails_today_on_the_unflagged_twin(monkeypatch):
@@ -246,7 +261,11 @@ def test_the_readiness_asset_fails_on_a_flagged_entry_with_rows(monkeypatch):
 
 
 def test_the_readiness_asset_treats_an_undefined_value_as_unflagged(monkeypatch):
+    context = MagicMock()
     with pytest.raises(Exception, match="1 declared manifest entry/entries have ZERO rows"):
         _run_readiness(
             monkeypatch, {"maintenance/IOF_Core.rdf": {"vectorize": "no"}},
-            {"sustainment/IOF_Core.rdf": 3})
+            {"sustainment/IOF_Core.rdf": 3}, context=context)
+    # The warning is the only line in this run's log that says why rows were expected.
+    named = [w for w in _warnings(context) if "neither 'true' nor 'false'" in w]
+    assert len(named) == 1 and "maintenance/IOF_Core.rdf" in named[0]
