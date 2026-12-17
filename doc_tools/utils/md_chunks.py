@@ -14,6 +14,18 @@ code block (three backticks or three tildes) is NOT one: a shell comment in a
 runbook step is not a section. Setext headings (underlined) are not recognized;
 the contract says ATX.
 
+RULED 2026-12-17, two more places a ``#`` line is never a heading:
+
+  - Inside an HTML comment. A comment opens at ``<!--`` outside a fence and
+    closes at the next ``-->``; a line that BEGINS inside an open comment is
+    not a heading. The comment's text stays in the chunk that encloses it,
+    because a chunk is a verbatim line span. A comment that never closes runs
+    to the end of the file, as it does in CommonMark.
+  - Inside YAML front matter. Front matter is a first line of exactly ``---``
+    and everything up to the next line of exactly ``---`` or ``...``. It holds
+    no heading and is in NO chunk: the text before the first heading starts
+    after it. A first ``---`` with no closing line is not front matter.
+
 One chunk per LEAF heading -- a heading with no deeper heading under it. Its
 ancestors are carried as the heading path. Consequences, stated because they
 are choices and not accidents:
@@ -70,6 +82,11 @@ from typing import Optional
 _ATX = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$")
 _CLOSING_HASHES = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_CODE_SPAN = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
+_COMMENT_OPEN = "<!--"
+_COMMENT_CLOSE = "-->"
+_FRONT_MATTER_OPEN = "---"
+_FRONT_MATTER_CLOSE = ("---", "...")
 _UNSAFE = re.compile(r"[^a-z0-9]+")
 PATH_SEP = "__"
 
@@ -139,11 +156,61 @@ def document_title(doc_id: str) -> str:
     return tail or doc_id
 
 
+def front_matter_lines(lines: list[str]) -> int:
+    """How many leading lines are YAML front matter, closing line included.
+
+    Zero unless line 1 is exactly ``---`` and a later line is exactly ``---``
+    or ``...``. An opening line with no closing line is a thematic break and
+    the file has no front matter: guessing where unclosed metadata ends would
+    drop real text from every chunk.
+    """
+    if not lines or lines[0].lstrip("\ufeff").rstrip() != _FRONT_MATTER_OPEN:
+        return 0
+    for index in range(1, len(lines)):
+        if lines[index].rstrip() in _FRONT_MATTER_CLOSE:
+            return index + 1
+    return 0
+
+
+def _comment_open_after(raw: str, inside: bool) -> bool:
+    """Whether an HTML comment is open at the END of ``raw``."""
+    at = 0
+    if not inside:
+        # `<!--` quoted in an inline code span opens nothing. Only done on a
+        # line that starts outside a comment: inside one, a backtick is text.
+        raw = _CODE_SPAN.sub(lambda m: " " * len(m.group(0)), raw)
+    while True:
+        if inside:
+            close = raw.find(_COMMENT_CLOSE, at)
+            if close < 0:
+                return True
+            inside, at = False, close + len(_COMMENT_CLOSE)
+        else:
+            opened = raw.find(_COMMENT_OPEN, at)
+            if opened < 0:
+                return False
+            inside, at = True, opened + len(_COMMENT_OPEN)
+
+
 def read_headings(text: str) -> list[MdHeading]:
-    """Every ATX heading in ``text``, in order, outside fenced code blocks."""
+    """Every ATX heading in ``text``, in order.
+
+    Not a heading: a ``#`` line inside a fenced code block, inside an HTML
+    comment, or inside YAML front matter (the last two RULED 2026-12-17).
+    """
     found: list[MdHeading] = []
     fence: Optional[str] = None
-    for index, raw in enumerate(text.splitlines()):
+    in_comment = False
+    lines = text.splitlines()
+    skip = front_matter_lines(lines)
+    for index, raw in enumerate(lines):
+        if index < skip:
+            continue
+        if fence is None:
+            began_in_comment = in_comment
+            in_comment = _comment_open_after(raw, in_comment)
+            if began_in_comment:
+                continue        # a fence marker in a comment opens nothing
         marker = _FENCE.match(raw)
         if marker:
             run = marker.group(1)
@@ -233,8 +300,14 @@ def split_markdown(text: str, doc_id: str, title: str = "") -> list[dict]:
         raise MarkdownChunkError(f"{doc_id}: no text to chunk")
 
     nodes = layout(text, doc_id)
+    lines = text.splitlines()
+    front = front_matter_lines(lines)
     if not nodes:
-        body = text.strip()
+        body = "\n".join(lines[front:]).strip()
+        if not body:
+            raise MarkdownChunkError(
+                f"{doc_id}: front matter and no text after it, so there is "
+                f"nothing to chunk")
         return [{
             "text": body, "doc_id": doc_id,
             "chunk_id": _chunk_id(doc_id, "", body),
@@ -242,7 +315,6 @@ def split_markdown(text: str, doc_id: str, title: str = "") -> list[dict]:
             "heading_path": [], "level": 0, "synthetic": True,
         }]
 
-    lines = text.splitlines()
     out: list[dict] = []
     seen_ids: set[str] = set()
     taken_sections = {n.section_id for n in nodes}
@@ -250,7 +322,7 @@ def split_markdown(text: str, doc_id: str, title: str = "") -> list[dict]:
     # Text before the first heading. Its section id is minted here and not in
     # `layout`, because `layout` reads headings that are IN the source and this
     # one is not -- keeping the verbatim invariant exactly as strict as it was.
-    lead = "\n".join(lines[:nodes[0].heading.line]).strip()
+    lead = "\n".join(lines[front:nodes[0].heading.line]).strip()
     if lead:
         name = title or document_title(doc_id)
         path_slug = slug(name)

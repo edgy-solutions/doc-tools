@@ -197,6 +197,27 @@ The only chunker in the tree is `doc_tools/utils/xml_chunks.py` (graph → chunk
   verbatim substring of the source file, or raise. A heading that is not in the
   file it cites is the failure this design exists to prevent.
 * **A heading-less file gets one chunk, marked synthetic** — never silently.
+* **A `#` line inside an HTML comment is never a heading. RULED 2026-12-17.**
+  A comment opens at `<!--` outside a fenced block and closes at the next
+  `-->`. A line that *begins* inside an open comment is not a heading, so a
+  commented-out section cannot become an ancestor of the live heading after it.
+  * The comment's text **stays in the chunk that encloses it**: a chunk is a
+    verbatim line span, and cutting lines out of it would break that.
+  * A heading line that itself opens a comment is still a heading.
+  * `<!--` quoted in an inline code span, or inside a fenced block, opens
+    nothing; a fence marker inside a comment opens nothing.
+  * A comment that never closes runs to the end of the file, as in CommonMark,
+    so every `#` line after it is text.
+* **A `#` line inside YAML front matter is never a heading, and front matter is
+  in no chunk. RULED 2026-12-17.** Front matter is a first line of exactly
+  `---` and everything up to and including the next line of exactly `---` or
+  `...`. It is metadata: the text before the first heading starts after it, and
+  a heading-less file's one chunk leaves it out.
+  * A first `---` with no closing line is **not** front matter. Guessing where
+    unclosed metadata ends would drop real text.
+  * A file that is front matter and nothing else **raises**: there is nothing
+    to cite.
+  * Nothing reads the front matter's values. That is not ruled here.
 
 `doc_id`: the existing convention on this very path is the DDS asset's
 `f"{repo_name}.{repo_path}"`. A playbook `doc_id` should be built the same way,
@@ -310,6 +331,15 @@ Nothing about cloning, auth or globbing changes.
   the write is the remedy and is safe here *because* every `chunk_id` is prefixed
   with its `doc_id` — unlike component IRIs, which are shared, where delete-by-
   subject is destructive.
+* **OPEN — should commented-out text be retrievable at all.** The 2026-12-17
+  ruling says a `#` line in a comment is not a heading; it does not say the
+  comment's text leaves the chunk. Today it stays, so a search can return a
+  procedure its author commented out. Removing it would make a chunk something
+  other than a verbatim line span, which is a §11 change.
+* **An unclosed `<!--` hides every later heading.** The text is still chunked,
+  under the last heading before the comment, but the file's structure after
+  that point is lost and nothing reports it. It follows CommonMark; a refusal
+  would be the stricter choice and is not taken without a ruling.
 * **`.md` only.** No `.markdown`, no `.rst`, no `.adoc`. Widening is a measured
   change, not a tuple edit.
 * **No live fire.** Nothing exercises this until the build; the golden will be the
