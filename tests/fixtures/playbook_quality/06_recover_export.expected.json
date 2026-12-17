@@ -1,0 +1,79 @@
+{
+  "schema": "playbook-quality-fixture/1",
+  "fixture": "06_recover_export.md",
+  "md_sha256": "88378edab305a62297f235a30379fd00e008ad12b1fc47ad2ea5ce25ffe84c3f",
+  "repo_path": "runbooks/06_recover_export.md",
+  "doc_id": "playbooks.runbooks/06_recover_export",
+  "title": "06_recover_export",
+  "probes": [
+    "YAML front matter holding a # line",
+    "setext (underlined) headings"
+  ],
+  "outcome": "chunks",
+  "headings": [
+    {
+      "line": 17,
+      "level": 2,
+      "heading": "Cancel the job",
+      "path": [
+        "Cancel the job"
+      ],
+      "own_prose": true
+    }
+  ],
+  "chunks": [
+    {
+      "kind": "preamble",
+      "lines": [
+        7,
+        15
+      ],
+      "heading": "06_recover_export",
+      "heading_path": [
+        "06_recover_export"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        17,
+        19
+      ],
+      "heading": "Cancel the job",
+      "heading_path": [
+        "Cancel the job"
+      ]
+    }
+  ],
+  "not_headings": [
+    {
+      "line": 3,
+      "why": "a YAML comment inside front matter"
+    },
+    {
+      "line": 7,
+      "why": "a setext heading; the contract reads ATX only"
+    },
+    {
+      "line": 12,
+      "why": "a setext heading; the contract reads ATX only"
+    }
+  ],
+  "rulings": [
+    {
+      "case": "setext headings",
+      "expected": "not headings: their lines are prose in the enclosing chunk",
+      "basis": "contract §3"
+    },
+    {
+      "case": "YAML front matter (lines 1-5)",
+      "expected": "metadata: no heading and in no chunk, so the preamble starts after it",
+      "basis": "UNRULED: proposed by tr"
+    },
+    {
+      "case": "a document whose only real title is a setext heading",
+      "expected": "OPEN: under the ATX-only ruling it is lost as a heading",
+      "basis": "UNRULED: proposed by tr"
+    }
+  ]
+}
