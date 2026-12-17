@@ -1,0 +1,154 @@
+"""The playbook extraction-quality fixtures agree with themselves.
+
+`tests/fixtures/playbook_quality/` holds synthetic playbooks, each with a
+hand-written `<stem>.expected.json` (see the README there). This file does NOT
+run the extractor; that comparison is the later quality check. It checks only
+that every expectation is consistent with the bytes it describes, so a later
+mismatch is a finding about extraction and never a typo in the fixture.
+
+Nothing here imports doc_tools.
+"""
+import hashlib
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).parent / "fixtures" / "playbook_quality"
+ATX = re.compile(r"^ {0,3}(#{1,6})[ \t]+\S")
+ATX_MARKER = re.compile(r"^ {0,3}#{1,6}(.*)$")
+CLOSING_HASHES = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
+SETEXT_UNDERLINE = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
+BASES = {
+    "contract §3",
+    "md_chunks module docstring (code, not the contract)",
+    "UNRULED: proposed by tr",
+}
+STEMS = sorted(p.name[: -len(".expected.json")] for p in HERE.glob("*.expected.json"))
+
+
+def _load(stem):
+    raw = (HERE / f"{stem}.md").read_bytes()
+    exp = json.loads((HERE / f"{stem}.expected.json").read_text(encoding="utf-8"))
+    return raw, raw.decode("utf-8").splitlines(), exp
+
+
+def _heading_text(src):
+    """The heading a line names: the ATX marker and any closing run removed."""
+    after_marker = ATX_MARKER.match(src).group(1)
+    return CLOSING_HASHES.sub("", after_marker).strip()
+
+
+def _span_text(lines, span):
+    a, b = span
+    return "\n".join(lines[a - 1:b]).strip()
+
+
+def test_every_fixture_has_an_expectation_and_the_set_is_the_one_documented():
+    mds = sorted(p.stem for p in HERE.glob("*.md") if p.name != "README.md")
+    assert mds == STEMS
+    assert len(STEMS) == 7
+    readme = (HERE / "README.md").read_text(encoding="utf-8")
+    for stem in STEMS:
+        assert f"`{stem}`" in readme, stem
+
+
+@pytest.mark.parametrize("stem", STEMS)
+def test_the_expectation_pins_its_fixture_and_derives_its_ids(stem):
+    raw, _lines, exp = _load(stem)
+    assert exp["schema"] == "playbook-quality-fixture/1"
+    assert exp["fixture"] == f"{stem}.md"
+    assert exp["md_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert exp["repo_path"] == f"runbooks/{stem}.md"
+    assert exp["doc_id"] == f"playbooks.runbooks/{stem}"
+    assert exp["title"] == stem
+    assert exp["outcome"] in {"chunks", "refused"}
+    assert exp["probes"] and exp["rulings"]
+    for r in exp["rulings"]:
+        assert r["basis"] in BASES, r
+        assert r["case"] and r["expected"]
+
+
+@pytest.mark.parametrize("stem", STEMS)
+def test_every_expected_heading_is_on_its_line_verbatim(stem):
+    _raw, lines, exp = _load(stem)
+    by_line = {}
+    for h in exp["headings"]:
+        src = lines[h["line"] - 1]
+        m = ATX.match(src)
+        assert m, (stem, h["line"])
+        assert len(m.group(1)) == h["level"], (stem, h["line"])
+        # Equal, not contained: a shortened heading is a fixture error.
+        assert h["heading"] == _heading_text(src), (stem, h["line"])
+        assert h["path"] and h["path"][-1] == h["heading"]
+        by_line[h["line"]] = h
+    # A path's ancestors are the nearest earlier headings of lower level.
+    ordered = sorted(by_line.values(), key=lambda h: h["line"])
+    for i, h in enumerate(ordered):
+        stack = []
+        for prior in ordered[:i]:
+            while stack and stack[-1]["level"] >= prior["level"]:
+                stack.pop()
+            stack.append(prior)
+        while stack and stack[-1]["level"] >= h["level"]:
+            stack.pop()
+        assert h["path"] == [s["heading"] for s in stack] + [h["heading"]], (stem, h["line"])
+    not_heads = set()
+    for nh in exp["not_headings"]:
+        assert nh["line"] not in by_line and nh["why"]
+        assert 1 <= nh["line"] <= len(lines)
+        # It must look like a heading, or listing it says nothing.
+        src = lines[nh["line"] - 1]
+        nxt = lines[nh["line"]] if nh["line"] < len(lines) else ""
+        assert src.strip().startswith("#") or SETEXT_UNDERLINE.match(nxt), (stem, nh["line"])
+        not_heads.add(nh["line"])
+    # Complete: every line with an ATX heading's shape is accounted for, as an
+    # expected heading or as a line that must not be read as one.
+    for n, src in enumerate(lines, 1):
+        if ATX.match(src):
+            assert n in by_line or n in not_heads, (stem, n)
+
+
+@pytest.mark.parametrize("stem", STEMS)
+def test_the_chunk_spans_are_ordered_disjoint_and_match_the_headings(stem):
+    _raw, lines, exp = _load(stem)
+    heads = {h["line"]: h for h in exp["headings"]}
+    head_lines = sorted(heads)
+    chunks = exp["chunks"]
+
+    if exp["outcome"] == "refused":
+        assert chunks == []
+        assert heads and not any(h["own_prose"] for h in heads.values())
+        return
+    assert chunks
+
+    last_end = 0
+    for c in chunks:
+        a, b = c["lines"]
+        assert last_end < a <= b <= len(lines), (stem, c["lines"])
+        assert lines[a - 1].strip() and lines[b - 1].strip(), (stem, c["lines"])
+        assert _span_text(lines, c["lines"])
+        last_end = b
+        # Nothing but blank lines between the span's end and the next heading
+        # (or the end of the file): a narrowed span is a fixture error.
+        stop = next((n for n in head_lines if n > a), len(lines) + 1)
+        for n in range(b + 1, stop):
+            assert not lines[n - 1].strip(), (stem, c["lines"], n)
+        if c["kind"] == "heading":
+            h = heads[a]
+            assert c["heading"] == h["heading"] and c["heading_path"] == h["path"]
+            after = [n for n in head_lines if n > a]
+            assert not after or b < after[0], (stem, c["lines"])
+        elif c["kind"] == "preamble":
+            assert c["heading"] == exp["title"] and c["heading_path"] == [exp["title"]]
+            assert not head_lines or b < head_lines[0]
+        else:
+            assert c["kind"] == "synthetic"
+            assert head_lines == [] and len(chunks) == 1
+            assert c["heading"] == "" and c["heading_path"] == []
+
+    # own_prose and a heading chunk are the same fact, stated twice.
+    chunk_starts = {c["lines"][0] for c in chunks if c["kind"] == "heading"}
+    for line, h in heads.items():
+        assert h["own_prose"] == (line in chunk_starts), (stem, line)

@@ -1,0 +1,63 @@
+{
+  "schema": "playbook-quality-fixture/1",
+  "fixture": "05_decommission_worker.md",
+  "md_sha256": "796ee4d1342ef4bd9ef8d0bb6c4819f690f5197173f2d032674c80f38c97a2c8",
+  "repo_path": "runbooks/05_decommission_worker.md",
+  "doc_id": "playbooks.runbooks/05_decommission_worker",
+  "title": "05_decommission_worker",
+  "probes": [
+    "headings and no prose anywhere (and so no preamble line either)"
+  ],
+  "outcome": "refused",
+  "headings": [
+    {
+      "line": 1,
+      "level": 1,
+      "heading": "Decommission a worker",
+      "path": [
+        "Decommission a worker"
+      ],
+      "own_prose": false
+    },
+    {
+      "line": 3,
+      "level": 2,
+      "heading": "Drain",
+      "path": [
+        "Decommission a worker",
+        "Drain"
+      ],
+      "own_prose": false
+    },
+    {
+      "line": 5,
+      "level": 2,
+      "heading": "Remove",
+      "path": [
+        "Decommission a worker",
+        "Remove"
+      ],
+      "own_prose": false
+    },
+    {
+      "line": 7,
+      "level": 3,
+      "heading": "Confirm",
+      "path": [
+        "Decommission a worker",
+        "Remove",
+        "Confirm"
+      ],
+      "own_prose": false
+    }
+  ],
+  "chunks": [],
+  "not_headings": [],
+  "rulings": [
+    {
+      "case": "a file of headings with no prose",
+      "expected": "refused (raises), never zero chunks",
+      "basis": "contract §3"
+    }
+  ]
+}

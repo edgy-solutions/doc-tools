@@ -1,0 +1,83 @@
+{
+  "schema": "playbook-quality-fixture/1",
+  "fixture": "07_warteschlange_crlf.md",
+  "md_sha256": "9b3f76cec308271c51cc5ff5739cd399e6a7cf46a45097a4eccaefb1eccf3e36",
+  "repo_path": "runbooks/07_warteschlange_crlf.md",
+  "doc_id": "playbooks.runbooks/07_warteschlange_crlf",
+  "title": "07_warteschlange_crlf",
+  "probes": [
+    "CRLF line endings",
+    "non-ASCII letters and an em dash in headings"
+  ],
+  "outcome": "chunks",
+  "headings": [
+    {
+      "line": 3,
+      "level": 1,
+      "heading": "Überprüfung der Warteschlange",
+      "path": [
+        "Überprüfung der Warteschlange"
+      ],
+      "own_prose": true
+    },
+    {
+      "line": 7,
+      "level": 2,
+      "heading": "Schritt 2 — Neustart",
+      "path": [
+        "Überprüfung der Warteschlange",
+        "Schritt 2 — Neustart"
+      ],
+      "own_prose": true
+    }
+  ],
+  "chunks": [
+    {
+      "kind": "preamble",
+      "lines": [
+        1,
+        1
+      ],
+      "heading": "07_warteschlange_crlf",
+      "heading_path": [
+        "07_warteschlange_crlf"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        3,
+        5
+      ],
+      "heading": "Überprüfung der Warteschlange",
+      "heading_path": [
+        "Überprüfung der Warteschlange"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        7,
+        9
+      ],
+      "heading": "Schritt 2 — Neustart",
+      "heading_path": [
+        "Überprüfung der Warteschlange",
+        "Schritt 2 — Neustart"
+      ]
+    }
+  ],
+  "not_headings": [],
+  "rulings": [
+    {
+      "case": "CRLF endings",
+      "expected": "the same structure as LF; no heading or chunk text carries a CR",
+      "basis": "UNRULED: proposed by tr"
+    },
+    {
+      "case": "non-ASCII heading text",
+      "expected": "kept verbatim in heading and heading_path",
+      "basis": "contract §3"
+    }
+  ]
+}

@@ -1,0 +1,139 @@
+{
+  "schema": "playbook-quality-fixture/1",
+  "fixture": "02_rebuild_index.md",
+  "md_sha256": "58411898219518bfa9f5300fa15bf39d9b890bea4d8d42741df7782637547959",
+  "repo_path": "runbooks/02_rebuild_index.md",
+  "doc_id": "playbooks.runbooks/02_rebuild_index",
+  "title": "02_rebuild_index",
+  "probes": [
+    "backtick fence holding a # line",
+    "tilde fence holding a ## line",
+    "a four-backtick fence holding a three-backtick fence",
+    "an indented (4-space) code line starting with #",
+    "an HTML comment holding a # line"
+  ],
+  "outcome": "chunks",
+  "headings": [
+    {
+      "line": 3,
+      "level": 1,
+      "heading": "Rebuild the search index",
+      "path": [
+        "Rebuild the search index"
+      ],
+      "own_prose": true
+    },
+    {
+      "line": 7,
+      "level": 2,
+      "heading": "Commands",
+      "path": [
+        "Rebuild the search index",
+        "Commands"
+      ],
+      "own_prose": true
+    },
+    {
+      "line": 32,
+      "level": 2,
+      "heading": "Restart",
+      "path": [
+        "Rebuild the search index",
+        "Restart"
+      ],
+      "own_prose": true
+    }
+  ],
+  "chunks": [
+    {
+      "kind": "preamble",
+      "lines": [
+        1,
+        1
+      ],
+      "heading": "02_rebuild_index",
+      "heading_path": [
+        "02_rebuild_index"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        3,
+        5
+      ],
+      "heading": "Rebuild the search index",
+      "heading_path": [
+        "Rebuild the search index"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        7,
+        30
+      ],
+      "heading": "Commands",
+      "heading_path": [
+        "Rebuild the search index",
+        "Commands"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        32,
+        34
+      ],
+      "heading": "Restart",
+      "heading_path": [
+        "Rebuild the search index",
+        "Restart"
+      ]
+    }
+  ],
+  "not_headings": [
+    {
+      "line": 10,
+      "why": "inside a backtick fence"
+    },
+    {
+      "line": 15,
+      "why": "inside a tilde fence"
+    },
+    {
+      "line": 21,
+      "why": "inside a four-backtick fence; the inner three-backtick lines do not close it"
+    },
+    {
+      "line": 25,
+      "why": "four spaces of indent make it an indented code line"
+    },
+    {
+      "line": 28,
+      "why": "inside an HTML comment"
+    }
+  ],
+  "rulings": [
+    {
+      "case": "a # line inside a fenced code block",
+      "expected": "not a heading",
+      "basis": "md_chunks module docstring (code, not the contract)"
+    },
+    {
+      "case": "a # line indented four or more spaces",
+      "expected": "not a heading (CommonMark: indented code)",
+      "basis": "md_chunks module docstring (code, not the contract)"
+    },
+    {
+      "case": "a # line inside an HTML comment",
+      "expected": "not a heading; the comment stays inside the enclosing section's text",
+      "basis": "UNRULED: proposed by tr"
+    },
+    {
+      "case": "whether commented-out text should be retrievable at all",
+      "expected": "OPEN: it is kept here only because a chunk is a verbatim line span",
+      "basis": "UNRULED: proposed by tr"
+    }
+  ]
+}
