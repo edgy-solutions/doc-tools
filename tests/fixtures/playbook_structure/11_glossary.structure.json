@@ -1,0 +1,121 @@
+{
+  "schema": "playbook-structure-golden/1",
+  "md": "playbook_structure/11_glossary.md",
+  "md_sha256": "c0fc638f7d274a88a05a6b51326b34dfa3abed55fcbf48dd06b3ae4a34600490",
+  "doc_id": "playbooks.11_glossary",
+  "outcome": "pieces",
+  "counts": {
+    "section": 3,
+    "term": 4,
+    "warning": 1
+  },
+  "pieces": [
+    {
+      "kind": "section",
+      "id": "playbooks.11_glossary_11-glossary",
+      "parent": "playbooks.11_glossary",
+      "lines": [
+        1,
+        1
+      ],
+      "attrs": {
+        "heading": ""
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.11_glossary_glossary",
+      "parent": "playbooks.11_glossary",
+      "lines": [
+        3,
+        14
+      ],
+      "attrs": {
+        "heading": "Glossary"
+      }
+    },
+    {
+      "kind": "term",
+      "id": "playbooks.11_glossary_glossary__term-001",
+      "parent": "playbooks.11_glossary_glossary",
+      "lines": [
+        5,
+        5
+      ],
+      "attrs": {
+        "term": "Cold spare",
+        "definition": "a relay that is installed and switched off."
+      },
+      "text": "**Cold spare**: a relay that is installed and switched off."
+    },
+    {
+      "kind": "term",
+      "id": "playbooks.11_glossary_glossary__term-002",
+      "parent": "playbooks.11_glossary_glossary",
+      "lines": [
+        6,
+        6
+      ],
+      "attrs": {
+        "term": "Warm spare",
+        "definition": "a relay that is running and takes no traffic."
+      },
+      "text": "- **Warm spare** — a relay that is running and takes no traffic."
+    },
+    {
+      "kind": "term",
+      "id": "playbooks.11_glossary_glossary__term-003",
+      "parent": "playbooks.11_glossary_glossary",
+      "lines": [
+        7,
+        7
+      ],
+      "attrs": {
+        "term": "Drain",
+        "definition": "to stop new sessions and let the open ones end."
+      },
+      "text": "- __Drain:__ to stop new sessions and let the open ones end."
+    },
+    {
+      "kind": "term",
+      "id": "playbooks.11_glossary_glossary__term-004",
+      "parent": "playbooks.11_glossary_glossary",
+      "lines": [
+        9,
+        10
+      ],
+      "attrs": {
+        "term": "Quorum",
+        "definition": "the smallest number of relays that may accept a change."
+      },
+      "text": "Quorum\n: the smallest number of relays that may accept a change."
+    },
+    {
+      "kind": "warning",
+      "id": "playbooks.11_glossary_glossary__warning-001",
+      "parent": "playbooks.11_glossary_glossary",
+      "lines": [
+        12,
+        12
+      ],
+      "attrs": {
+        "type": "note",
+        "marker": "**Note:**",
+        "attached_to": "section"
+      },
+      "text": "**Note:** These terms apply to the relay pool only."
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.11_glossary_other-words",
+      "parent": "playbooks.11_glossary",
+      "lines": [
+        16,
+        18
+      ],
+      "attrs": {
+        "heading": "Other words"
+      }
+    }
+  ]
+}

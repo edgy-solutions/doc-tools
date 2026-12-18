@@ -1,10 +1,9 @@
 # Contract: playbook structure — procedures, steps, warnings, tools and terms
 
-**Status: DESIGN ONLY. Nothing in this file is built.** The decisions in it were
-ruled by the architect on 2026-12-17 (section 9). The state of the code it
-describes was read from `main` at `a094242` on 2026-12-17. When a part is
-built, replace this line with a table that names a file per claim, as
-[`playbook-kind.md`](playbook-kind.md) does.
+**Status: PARTLY BUILT. Section 12 says what is built and names a file per
+claim. Everything else in this file is design only.** The decisions in it were
+ruled by the architect on 2026-12-17 (section 9). The state of the code that
+section 1 describes was read from `main` at `a094242` on 2026-12-17.
 
 This file covers what a playbook is broken into beyond sections and chunks.
 The kind row, the source, the chunker and the citation properties are in
@@ -225,3 +224,93 @@ The piece types, the three things every piece carries, the precedence order and
 the warning types are what a reader and a reviewer rely on. Changing one is a
 contract change: say so in the PR and tell the consumer. A ruling in section 9
 changes only by a new ruling.
+
+## 12. What is built: the rules
+
+Built: finding sections, procedures, steps, marked warnings and glossary terms
+by rule, and the conservation checks. Nothing else in this file is built.
+
+| Claim | Where |
+| --- | --- |
+| The rules and the conservation checks | `doc_tools/utils/md_structure.py` |
+| The flag, the declared scope, and the per-file refusal | `doc_tools/assets/playbook_ingestion.py` |
+| The fixtures and one golden per fixture | `tests/fixtures/playbook_structure/`, over `tests/fixtures/playbook_quality/` |
+| The tests, including the planted faults | `tests/test_md_structure.py` |
+
+**The flag is `PLAYBOOK_STRUCTURE_ENABLED` and it defaults to off.** With it
+off, the ingest does exactly what it did before the flag existed.
+
+**With it on, nothing is stored for a piece.** No store has a writer for
+pieces yet. The flag does three things only:
+
+- It requires a declared scope, `PLAYBOOK_ACCESS_SCOPE`. With none, the run is
+  refused before the repository is read.
+- It extracts and conservation-checks every file. A file that fails a check
+  fails, as a file the chunker refuses fails, and nothing is written for it.
+- It reports how many pieces of each kind were found.
+
+### The rules
+
+- **Section.** Every heading the chunker places, with the lines it owns up to
+  the next heading. Text before the first heading, and a file with no heading,
+  are sections too. A section's id is the chunker's section id.
+- **Procedure.** A section that owns at least one ordered-list item. There is
+  one procedure per section, however many lists the section holds.
+- **Step.** One ordered-list item at the list's own indent, with the lines that
+  continue it. A nested list, a fenced block or a paragraph indented under an
+  item is part of that step's text. The step's number is its position; the
+  number the author printed is kept beside it.
+- **Warning.** A line that starts with a declared marker, up to the next blank
+  line or the next marker. The marker forms are:
+  - `> [!LABEL]`, an alert block. Any label is a marker.
+  - `**Label:**` or `**Label**:` at the start of a line, in any case, and the
+    same with underscores.
+  - `LABEL:` in capitals at the start of a line.
+  - Any of those label forms after a leading `>`.
+- **Warning type.** `warning`, `caution` or `note` when the label is that word.
+  The labels `danger`, `important`, `attention`, `notice`, `hazard` and `tip`,
+  and any other alert label, are `untyped`. No other bold or capital label is
+  a marker.
+- **Where a warning attaches.** To the step it is indented under; otherwise to
+  its section's procedure; otherwise to its section.
+- **Term.** Only in a section headed `Terms`, `Glossary`, `Definitions`,
+  `Terminology` or `Terms and definitions`. An entry is `**Term**: definition`
+  (also with a dash, or as a bullet), or a term line followed by a line that
+  starts `: `.
+- **Text.** Every piece's text is the lines it cites, with HTML comments cut
+  out as the chunker cuts them. Lines are counted from 1.
+
+### The conservation checks
+
+| Check | What must hold |
+| --- | --- |
+| `warning_count` | marker lines in the file equal warning pieces |
+| `step_count` | ordered-list items in each section equal that section's steps; a section has a procedure exactly when it has items |
+| `term_count` | glossary entries equal term pieces |
+| `text_hash` | each piece's text is the lines it cites |
+| `parent` | a step belongs to a procedure; a warning to a step, procedure or section that exists; no id is used twice |
+
+Source and scope are checked when a piece is stamped: an empty repository,
+path, commit or scope is refused.
+
+A failure message names checks, counts and line numbers. It never quotes the
+document, and the ingest log carries the check names only.
+
+### Known gaps in the rules
+
+- **Steps laid out as a table are not found.** tr's fixture 01 has one.
+- **A marker in an indented code block is read as a warning.** A fenced block
+  is the way to quote one. Showing a doubtful warning costs less than hiding a
+  real one.
+- **A warning written as a list item**, such as `2. **Warning:** ...`, is a
+  step and not a warning.
+- **A plain `Note:` that is neither bold nor in capitals is not a marker.**
+- **A file cannot yet narrow its scope in its front matter.** Every piece
+  takes the repository's scope.
+- **Piece ids for steps, warnings and terms are positional.** Inserting a step
+  renumbers the ones after it. That is safe only while section 7 holds: a
+  document's pieces are replaced in one write.
+- **The goldens were generated from the extractor and then read line by
+  line.** The contract's example (section 8) and tr's expected files are the
+  two checks written by hand.
+

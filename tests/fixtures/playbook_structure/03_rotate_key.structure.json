@@ -1,0 +1,120 @@
+{
+  "schema": "playbook-structure-golden/1",
+  "md": "playbook_quality/03_rotate_key.md",
+  "md_sha256": "81317776044b3efa722df63f4f8d53ba228591efde166a730b4f32ce200654bb",
+  "doc_id": "playbooks.03_rotate_key",
+  "outcome": "pieces",
+  "counts": {
+    "section": 9
+  },
+  "pieces": [
+    {
+      "kind": "section",
+      "id": "playbooks.03_rotate_key_03-rotate-key",
+      "parent": "playbooks.03_rotate_key",
+      "lines": [
+        1,
+        1
+      ],
+      "attrs": {
+        "heading": ""
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.03_rotate_key_rotate-the-signing-key",
+      "parent": "playbooks.03_rotate_key",
+      "lines": [
+        3,
+        3
+      ],
+      "attrs": {
+        "heading": "Rotate the signing key"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.03_rotate_key_rotate-the-signing-key__find-the-current-key",
+      "parent": "playbooks.03_rotate_key_rotate-the-signing-key",
+      "lines": [
+        5,
+        7
+      ],
+      "attrs": {
+        "heading": "Find the current key"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.03_rotate_key_rotate-the-signing-key__rollback",
+      "parent": "playbooks.03_rotate_key_rotate-the-signing-key",
+      "lines": [
+        9,
+        11
+      ],
+      "attrs": {
+        "heading": "Rollback"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.03_rotate_key_rotate-the-signing-key__rotate",
+      "parent": "playbooks.03_rotate_key_rotate-the-signing-key",
+      "lines": [
+        13,
+        13
+      ],
+      "attrs": {
+        "heading": "Rotate"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.03_rotate_key_rotate-the-signing-key__rotate__rollback",
+      "parent": "playbooks.03_rotate_key_rotate-the-signing-key__rotate",
+      "lines": [
+        15,
+        17
+      ],
+      "attrs": {
+        "heading": "Rollback"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.03_rotate_key_rotate-the-signing-key__rotate__rollback_2",
+      "parent": "playbooks.03_rotate_key_rotate-the-signing-key__rotate",
+      "lines": [
+        19,
+        21
+      ],
+      "attrs": {
+        "heading": "Rollback"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.03_rotate_key_rotate-the-signing-key__check-keyctl-status-twice",
+      "parent": "playbooks.03_rotate_key_rotate-the-signing-key",
+      "lines": [
+        23,
+        25
+      ],
+      "attrs": {
+        "heading": "Check `keyctl status` **twice**"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.03_rotate_key_rotate-the-signing-key__notes",
+      "parent": "playbooks.03_rotate_key_rotate-the-signing-key",
+      "lines": [
+        27,
+        27
+      ],
+      "attrs": {
+        "heading": "Notes"
+      }
+    }
+  ]
+}

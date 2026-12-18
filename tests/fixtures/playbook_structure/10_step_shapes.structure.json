@@ -1,0 +1,196 @@
+{
+  "schema": "playbook-structure-golden/1",
+  "md": "playbook_structure/10_step_shapes.md",
+  "md_sha256": "05b1cd215619df60e04ca04a0e9f5b4cb63adb1047314a846cebb0f17d8c81d5",
+  "doc_id": "playbooks.10_step_shapes",
+  "outcome": "pieces",
+  "counts": {
+    "section": 5,
+    "procedure": 2,
+    "step": 7
+  },
+  "pieces": [
+    {
+      "kind": "section",
+      "id": "playbooks.10_step_shapes_10-step-shapes",
+      "parent": "playbooks.10_step_shapes",
+      "lines": [
+        1,
+        1
+      ],
+      "attrs": {
+        "heading": ""
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror",
+      "parent": "playbooks.10_step_shapes",
+      "lines": [
+        3,
+        3
+      ],
+      "attrs": {
+        "heading": "Reseed the ledger mirror"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror",
+      "lines": [
+        5,
+        25
+      ],
+      "attrs": {
+        "heading": "Reseed"
+      }
+    },
+    {
+      "kind": "procedure",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed",
+      "lines": [
+        5,
+        25
+      ],
+      "attrs": {
+        "step_count": 5
+      }
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure__step-001",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure",
+      "lines": [
+        7,
+        8
+      ],
+      "attrs": {
+        "ordinal": 1,
+        "marker": "1."
+      },
+      "text": "1. Stop the mirror\n   and wait for it to report stopped."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure__step-002",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure",
+      "lines": [
+        9,
+        17
+      ],
+      "attrs": {
+        "ordinal": 2,
+        "marker": "2."
+      },
+      "text": "2. Clear the staging area:\n\n   ```sh\n   mirrorctl clear --stage\n   1. this line is code\n   ```\n\n   - Old snapshots go too.\n   - The live area is untouched."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure__step-003",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure",
+      "lines": [
+        18,
+        20
+      ],
+      "attrs": {
+        "ordinal": 3,
+        "marker": "3)"
+      },
+      "text": "3) Start the reseed.\n   1. Pick the newest snapshot.\n   2. Confirm its checksum."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure__step-004",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure",
+      "lines": [
+        24,
+        24
+      ],
+      "attrs": {
+        "ordinal": 4,
+        "marker": "10."
+      },
+      "text": "10. Check the row count."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure__step-005",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure",
+      "lines": [
+        25,
+        25
+      ],
+      "attrs": {
+        "ordinal": 5,
+        "marker": "11."
+      },
+      "text": "11. Reopen the mirror."
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__check-twice",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror",
+      "lines": [
+        27,
+        33
+      ],
+      "attrs": {
+        "heading": "Check twice"
+      }
+    },
+    {
+      "kind": "procedure",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__check-twice__procedure",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__check-twice",
+      "lines": [
+        27,
+        33
+      ],
+      "attrs": {
+        "step_count": 2
+      }
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__check-twice__procedure__step-001",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__check-twice__procedure",
+      "lines": [
+        29,
+        29
+      ],
+      "attrs": {
+        "ordinal": 1,
+        "marker": "1."
+      },
+      "text": "1. Read the count."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__check-twice__procedure__step-002",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__check-twice__procedure",
+      "lines": [
+        33,
+        33
+      ],
+      "attrs": {
+        "ordinal": 2,
+        "marker": "1."
+      },
+      "text": "1. Read it again."
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__no-list-here",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror",
+      "lines": [
+        35,
+        37
+      ],
+      "attrs": {
+        "heading": "No list here"
+      }
+    }
+  ]
+}

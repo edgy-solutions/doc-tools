@@ -1,0 +1,150 @@
+{
+  "schema": "playbook-structure-golden/1",
+  "md": "playbook_structure/08_restore_cache.md",
+  "md_sha256": "c9e256c805cb9689c4a0b278b59c23c5675143486de1696a9e604b31e00e9152",
+  "doc_id": "playbooks.08_restore_cache",
+  "outcome": "pieces",
+  "counts": {
+    "section": 3,
+    "term": 1,
+    "procedure": 1,
+    "warning": 2,
+    "step": 3
+  },
+  "pieces": [
+    {
+      "kind": "section",
+      "id": "playbooks.08_restore_cache_restore-the-build-cache",
+      "parent": "playbooks.08_restore_cache",
+      "lines": [
+        1,
+        3
+      ],
+      "attrs": {
+        "heading": "Restore the build cache"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.08_restore_cache_restore-the-build-cache__terms",
+      "parent": "playbooks.08_restore_cache_restore-the-build-cache",
+      "lines": [
+        5,
+        7
+      ],
+      "attrs": {
+        "heading": "Terms"
+      }
+    },
+    {
+      "kind": "term",
+      "id": "playbooks.08_restore_cache_restore-the-build-cache__terms__term-001",
+      "parent": "playbooks.08_restore_cache_restore-the-build-cache__terms",
+      "lines": [
+        7,
+        7
+      ],
+      "attrs": {
+        "term": "Warm copy",
+        "definition": "the replica that is refreshed every hour."
+      },
+      "text": "**Warm copy**: the replica that is refreshed every hour."
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.08_restore_cache_restore-the-build-cache__procedure",
+      "parent": "playbooks.08_restore_cache_restore-the-build-cache",
+      "lines": [
+        9,
+        18
+      ],
+      "attrs": {
+        "heading": "Procedure"
+      }
+    },
+    {
+      "kind": "procedure",
+      "id": "playbooks.08_restore_cache_restore-the-build-cache__procedure__procedure",
+      "parent": "playbooks.08_restore_cache_restore-the-build-cache__procedure",
+      "lines": [
+        9,
+        18
+      ],
+      "attrs": {
+        "step_count": 3
+      }
+    },
+    {
+      "kind": "warning",
+      "id": "playbooks.08_restore_cache_restore-the-build-cache__procedure__warning-001",
+      "parent": "playbooks.08_restore_cache_restore-the-build-cache__procedure__procedure",
+      "lines": [
+        11,
+        12
+      ],
+      "attrs": {
+        "type": "warning",
+        "marker": "> [!WARNING]",
+        "attached_to": "procedure"
+      },
+      "text": "> [!WARNING]\n> Step 2 erases the volume. Confirm the warm copy is less than one hour old first."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.08_restore_cache_restore-the-build-cache__procedure__procedure__step-001",
+      "parent": "playbooks.08_restore_cache_restore-the-build-cache__procedure__procedure",
+      "lines": [
+        14,
+        14
+      ],
+      "attrs": {
+        "ordinal": 1,
+        "marker": "1."
+      },
+      "text": "1. Pause the build queue with `queuectl pause`."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.08_restore_cache_restore-the-build-cache__procedure__procedure__step-002",
+      "parent": "playbooks.08_restore_cache_restore-the-build-cache__procedure__procedure",
+      "lines": [
+        15,
+        15
+      ],
+      "attrs": {
+        "ordinal": 2,
+        "marker": "2."
+      },
+      "text": "2. Format the cache volume."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.08_restore_cache_restore-the-build-cache__procedure__procedure__step-003",
+      "parent": "playbooks.08_restore_cache_restore-the-build-cache__procedure__procedure",
+      "lines": [
+        16,
+        16
+      ],
+      "attrs": {
+        "ordinal": 3,
+        "marker": "3."
+      },
+      "text": "3. Copy the warm copy back with `cachesync restore`."
+    },
+    {
+      "kind": "warning",
+      "id": "playbooks.08_restore_cache_restore-the-build-cache__procedure__warning-002",
+      "parent": "playbooks.08_restore_cache_restore-the-build-cache__procedure__procedure",
+      "lines": [
+        18,
+        18
+      ],
+      "attrs": {
+        "type": "caution",
+        "marker": "**Caution:**",
+        "attached_to": "procedure"
+      },
+      "text": "**Caution:** Do not resume the queue until the copy reports complete."
+    }
+  ]
+}

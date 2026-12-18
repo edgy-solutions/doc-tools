@@ -201,6 +201,7 @@ class _Line:
     visible: str            # ``raw`` with HTML comment text cut out
     structural: bool        # may be a heading: not front matter, fence or comment
     dropped: bool           # front matter, or emptied by cutting a comment
+    fence: str = ""         # "open", "in" or "close" for a fenced code block line
 
 
 def _cut_comments(raw: str, inside: bool) -> tuple[str, bool]:
@@ -259,14 +260,16 @@ def _scan(text: str) -> list[_Line]:
             run = marker.group(1)
             fence = run[0] * len(run)
             in_comment = False
-            out.append(_Line(raw, raw, False, False))
+            out.append(_Line(raw, raw, False, False, "open"))
             continue
         marker = _FENCE.match(raw)
+        where = "in"
         if marker:
             run = marker.group(1)
             if run[0] == fence[0] and len(run) >= len(fence):
                 fence = None
-        out.append(_Line(raw, raw, False, False))
+                where = "close"
+        out.append(_Line(raw, raw, False, False, where))
     if in_comment:
         raise UnclosedCommentError(opened_on + 1)
     return out

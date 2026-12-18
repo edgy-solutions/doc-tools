@@ -1,0 +1,60 @@
+{
+  "schema": "playbook-structure-golden/1",
+  "md": "playbook_quality/02_rebuild_index.md",
+  "md_sha256": "58411898219518bfa9f5300fa15bf39d9b890bea4d8d42741df7782637547959",
+  "doc_id": "playbooks.02_rebuild_index",
+  "outcome": "pieces",
+  "counts": {
+    "section": 4
+  },
+  "pieces": [
+    {
+      "kind": "section",
+      "id": "playbooks.02_rebuild_index_02-rebuild-index",
+      "parent": "playbooks.02_rebuild_index",
+      "lines": [
+        1,
+        1
+      ],
+      "attrs": {
+        "heading": ""
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.02_rebuild_index_rebuild-the-search-index",
+      "parent": "playbooks.02_rebuild_index",
+      "lines": [
+        3,
+        5
+      ],
+      "attrs": {
+        "heading": "Rebuild the search index"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.02_rebuild_index_rebuild-the-search-index__commands",
+      "parent": "playbooks.02_rebuild_index_rebuild-the-search-index",
+      "lines": [
+        7,
+        25
+      ],
+      "attrs": {
+        "heading": "Commands"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.02_rebuild_index_rebuild-the-search-index__restart",
+      "parent": "playbooks.02_rebuild_index_rebuild-the-search-index",
+      "lines": [
+        32,
+        34
+      ],
+      "attrs": {
+        "heading": "Restart"
+      }
+    }
+  ]
+}
