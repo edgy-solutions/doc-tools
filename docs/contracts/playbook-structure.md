@@ -25,7 +25,7 @@ below is invented.
 | Sections | yes | yes | data modules |
 | Procedures and steps | no | yes, read by a model | partly |
 | Warnings | no | a hazard-class string and a safety-critical yes/no on the step; the warning's text is not kept as its own piece | a node per warning with its text; no caution or note |
-| Tools | no | a node per tool name, shared by every manual in the domain | same |
+| Tools | no | a node per tool name, shared by every manual in the domain | two shapes: in Neo4j a node per part number, shared by every manual and carrying no domain; in the RDF graph a node per part number per document, shared with nothing |
 | Terms and definitions | no | no | no |
 | Source on each piece | repository, path and heading on the chunk; the commit only on the document | the document id | the document's own graph |
 | Review status | no | no | no |
@@ -34,7 +34,7 @@ below is invented.
 Three things follow.
 
 - **Review status and access scope are new for everything, not only for playbooks.** No field for access scope exists anywhere in the code. A review state exists only on the notice path, and it is written by the ingest itself, so it is not a review store.
-- **Shared nodes cannot carry a source.** A tool node keyed on its name belongs to every document that mentions it. It cannot say which document it came from, who reviewed it or who may see it. It is also the kind of node the wipe ruling says must never be deleted on a label alone.
+- **Shared nodes cannot carry a source.** This holds for the PDF path and for the XML path in Neo4j. It does not hold for the XML path's RDF graph, where a tool node already belongs to one document. A tool node keyed on its name or part number alone belongs to every document that mentions it. It cannot say which document it came from, who reviewed it or who may see it. It is also the kind of node the wipe ruling says must never be deleted on a label alone.
 - **The playbook kind is still held.** It has never run against a real repository. This design can be built and tested on fixtures while the hold and the freeze stand.
 
 ## 2. The target shape
