@@ -17,7 +17,8 @@ the contract says ATX.
 RULED 2026-12-17, two more places a ``#`` line is never a heading:
 
   - Inside an HTML comment. A comment opens at ``<!--`` outside a fence and
-    closes at the next ``-->``; a line that BEGINS inside an open comment is
+    closes at the next ``-->``, which may share the opener's dashes
+    (``<!-->`` and ``<!--->`` are whole comments, as in CommonMark); a line that BEGINS inside an open comment is
     not a heading. The comment's text stays in the chunk that encloses it,
     because a chunk is a verbatim line span. A comment that never closes runs
     to the end of the file, as it does in CommonMark.
@@ -189,7 +190,9 @@ def _comment_open_after(raw: str, inside: bool) -> bool:
             opened = raw.find(_COMMENT_OPEN, at)
             if opened < 0:
                 return False
-            inside, at = True, opened + len(_COMMENT_OPEN)
+            # The close may share the opener's dashes: `<!-->` and `<!--->`
+            # are whole comments in CommonMark, so look from the first dash.
+            inside, at = True, opened + len(_COMMENT_OPEN) - 2
 
 
 def read_headings(text: str) -> list[MdHeading]:

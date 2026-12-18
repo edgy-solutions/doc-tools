@@ -106,6 +106,26 @@ def test_an_unclosed_comment_runs_to_the_end_of_the_file():
     assert "## neither" in split_markdown(text, "d")[0]["text"]
 
 
+def test_a_close_in_backticks_on_a_line_inside_a_comment_still_closes_it():
+    # Inside a comment a backtick is text, so the code-span mask is not applied.
+    text = "# Top\n\n<!--\n`-->` x\n\n# After\n"
+    assert [h.heading for h in read_headings(text)] == ["Top", "After"]
+
+
+@pytest.mark.parametrize("comment", ["<!-->", "<!--->"])
+def test_a_close_that_shares_the_openers_dashes_closes_the_comment(comment):
+    # CommonMark reads both as whole, empty comments.
+    text = f"# Top\n\n{comment}\n\n# After\n"
+    assert [h.heading for h in read_headings(text)] == ["Top", "After"]
+
+
+@pytest.mark.parametrize("opener", ["<!-", "<!- ->", "<!--  >", "<!-- ->"])
+def test_only_the_two_short_forms_close_on_the_opener(opener):
+    text = f"# Top\n\n{opener}\n\n# After\n"
+    want = ["Top", "After"] if not opener.startswith("<!--") else ["Top"]
+    assert [h.heading for h in read_headings(text)] == want
+
+
 def test_a_comment_opener_inside_a_fence_opens_nothing():
     assert _headings("# A\n\n```\n<!--\n```\n\n## B\n\nx\n") == ["A", "B"]
 

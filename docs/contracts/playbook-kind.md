@@ -206,6 +206,10 @@ The only chunker in the tree is `doc_tools/utils/xml_chunks.py` (graph → chunk
   * A heading line that itself opens a comment is still a heading.
   * `<!--` quoted in an inline code span, or inside a fenced block, opens
     nothing; a fence marker inside a comment opens nothing.
+  * The close may share the opener's dashes: `<!-->` and `<!--->` are whole,
+    empty comments, as in CommonMark, and the line after them is read normally.
+  * On a line that begins inside a comment a backtick is text, so `` `-->` ``
+    there closes the comment.
   * A comment that never closes runs to the end of the file, as in CommonMark,
     so every `#` line after it is text.
 * **A `#` line inside YAML front matter is never a heading, and front matter is
