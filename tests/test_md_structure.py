@@ -347,6 +347,19 @@ def test_a_steps_own_text_runs_to_its_first_sub_step_or_warning_or_its_end():
     assert steps[1].text == "next"
 
 
+def test_a_steps_text_does_not_reopen_after_a_warning_inside_it():
+    """A known gap, pinned: the line after the warning is in no step."""
+    text = "# P\n\n1. one\n\n   > [!NOTE]\n   > inside\n\n   after the note\n2. two\n"
+    steps = _kinds(text, "step")
+    assert [(s.first_line, s.last_line, s.text) for s in steps] == [(3, 3, "one"), (9, 9, "two")]
+    assert [(w.first_line, w.last_line, w.text) for w in _kinds(text, "warning")] == [(5, 6, "inside")]
+
+
+def test_a_quoted_warning_in_a_step_does_not_run_on_into_a_quote_at_the_margin():
+    text = "# P\n\n1. one\n   > [!NOTE]\n   > inside\n> outside\n"
+    assert [(w.first_line, w.last_line, w.text) for w in _kinds(text, "warning")] == [(4, 5, "inside")]
+
+
 def test_a_paragraph_after_a_blank_line_ends_the_step():
     steps = _kinds("# P\n\n1. one\n\nprose\n\n2. two\n", "step")
     assert [(s.first_line, s.last_line, s.attrs["path"]) for s in steps] == [
@@ -516,6 +529,15 @@ def test_text_that_is_not_in_the_cited_lines_fails_text_hash(change, kind):
     victim = [p for p in pieces if p.kind == kind][1]
     changed = [change(p) if p is victim else p for p in pieces]
     assert "text_hash" in _checks(_read(source), changed)
+
+
+@pytest.mark.parametrize("kind", ["step", "warning", "section", "procedure", "term"])
+def test_a_hash_that_is_not_the_hash_of_the_text_fails_text_hash(kind):
+    source = GLOSSARY if kind == "term" else RICH
+    pieces = _pieces(source)
+    victim = next(p for p in pieces if p.kind == kind)
+    changed = [dataclasses.replace(p, text_sha256="0" * 64) if p is victim else p for p in pieces]
+    assert _checks(_read(source), changed) == ["text_hash"]
 
 
 def test_text_out_of_order_fails_text_hash():
