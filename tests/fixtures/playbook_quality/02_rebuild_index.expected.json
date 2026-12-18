@@ -128,7 +128,7 @@
     {
       "case": "a # line inside an HTML comment",
       "expected": "not a heading; the comment stays inside the enclosing section's text",
-      "basis": "UNRULED: proposed by tr"
+      "basis": "contract §3"
     },
     {
       "case": "whether commented-out text should be retrievable at all",
