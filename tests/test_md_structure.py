@@ -1,5 +1,5 @@
-"""Rules-based playbook structure: goldens, the contract's example, tr's
-hand-written expectations, the conservation checks, and the ingest flag.
+"""Rules-based playbook structure: tr's hand-written expectations, this lane's
+goldens, the conservation checks, and the ingest flag.
 
 No model, no store, no cluster. Every fixture is invented.
 """
@@ -21,9 +21,12 @@ from tests.test_playbook_ingestion import (  # the same offline harness
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
-QUALITY = FIXTURES / "playbook_quality"          # tr's, not edited here
-STRUCTURE = FIXTURES / "playbook_structure"      # this lane's
-GOLDENS = sorted(STRUCTURE.glob("*.structure.json"))
+QUALITY = FIXTURES / "playbook_quality"            # tr's chunk fixtures, not edited here
+HAND = FIXTURES / "playbook_structure"             # tr's structure fixtures, not edited here
+RULES = FIXTURES / "playbook_structure_rules"      # this lane's
+GOLDENS = sorted(RULES.glob("*.structure.json"))
+HAND_WRITTEN = sorted(HAND.glob("*.expected.json"))
+CONTRACT_FIXTURE = HAND / "01_restore_cache.md"
 
 
 def _read(path: Path) -> str:
@@ -51,14 +54,102 @@ def golden_form(pieces) -> list:
 
 
 # --------------------------------------------------------------------------
-# Goldens: tr's seven fixtures and this lane's four.
+# tr's five hand-written structure fixtures (doc-tools #261) are the goldens:
+# written by hand before this extractor read them, and not edited here.
+# --------------------------------------------------------------------------
+
+def hand_form(pieces) -> dict:
+    """The extractor's pieces in the shape tr's expected files use."""
+    by_id = {p.piece_id: p for p in pieces}
+
+    def heading_line(p) -> int:
+        section = by_id[p.section_id]
+        return section.first_line if section.attrs["heading"] else 0
+
+    procedures = [
+        {"heading_line": heading_line(pr), "heading": by_id[pr.section_id].attrs["heading"],
+         "heading_path": list(pr.heading_path),
+         "steps": [{"path": s.attrs["path"], "lines": [s.first_line, s.last_line], "text": s.text}
+                   for s in pieces if s.kind == "step" and s.section_id == pr.section_id]}
+        for pr in pieces if pr.kind == "procedure"]
+    warnings = []
+    for w in (p for p in pieces if p.kind == "warning"):
+        on = {"kind": w.attrs["attached_to"], "heading_line": heading_line(w)}
+        if on["kind"] == "step":
+            on["path"] = by_id[w.parent_id].attrs["path"]
+        warnings.append({"type": w.attrs["type"], "marker": w.attrs["marker"],
+                         "lines": [w.first_line, w.last_line], "text": w.text,
+                         "attached_to": on})
+    terms = [{"term": t.attrs["term"], "definition": t.attrs["definition"],
+              "lines": [t.first_line, t.last_line], "form": t.attrs["form"],
+              "heading_line": heading_line(t)}
+             for t in pieces if t.kind == "term"]
+    return {"procedures": procedures, "warnings": warnings, "terms": terms}
+
+
+def test_trs_five_structure_fixtures_are_all_here():
+    assert [p.name.split(".")[0] for p in HAND_WRITTEN] == [
+        "01_restore_cache", "02_rotate_signing_key", "03_replace_storage_node",
+        "04_rebalance_message_bus", "05_restart_report_scheduler"]
+
+
+@pytest.mark.parametrize("expected", HAND_WRITTEN, ids=lambda p: p.name.split(".")[0])
+def test_the_extractor_gives_what_tr_wrote_by_hand(expected):
+    want = json.loads(expected.read_text(encoding="utf-8"))
+    md = HAND / (want["fixture"] + ".md")
+    assert hashlib.sha256(md.read_bytes()).hexdigest() == want["md_sha256"]
+    pieces = _pieces(md)
+    got = hand_form(pieces)
+    assert got["procedures"] == want["procedures"]
+    assert got["warnings"] == want["warnings"]
+    assert got["terms"] == want["terms"]
+
+    # What must NOT become a piece.
+    of = lambda kind: [p for p in pieces if p.kind == kind]          # noqa: E731
+    procedure_lines = {p["heading_line"] for p in got["procedures"]}
+    assert not procedure_lines & {n["heading_line"] for n in want["not_procedures"]}
+    for n in want["not_steps"]:
+        assert not [s for s in of("step") if s.first_line <= n["line"] <= s.last_line]
+    for n in want["not_warnings"]:
+        assert not [w for w in of("warning") if w.first_line <= n["line"] <= w.last_line]
+    for n in want["not_terms"]:
+        assert not [t for t in of("term") if t.first_line <= n["line"] <= t.last_line]
+
+    # The section 6 counts, as tr counted them by hand.
+    counts = want["conservation"]
+    by_type = {k: sum(1 for w in of("warning") if w.attrs["type"] == k)
+               for k in ("warning", "caution", "note", "untyped")}
+    assert by_type == counts["markers"]
+    assert len(of("warning")) == counts["warning_pieces"]
+    assert len(of("step")) == counts["steps"] == counts["procedure_list_items"]
+    assert len(of("term")) == counts["terms"]
+
+    # Every fixture declares the source it is read as, and a row carries it.
+    rows = stamp(pieces, doc_id=_doc_id(md), source=want["repo"], path=want["path"],
+                 revision="0" * 40, access_scope=want["scope"])
+    assert {r["access_scope"] for r in rows} == {want["scope"]} and len(rows) == len(pieces)
+
+
+def test_the_extractor_follows_every_rule_tr_marked_unruled():
+    """tr's proposals are followed, not ruled. If the list moves, the contract's
+    section 12 list of open points must move with it."""
+    unruled = sorted({r["case"] for e in HAND_WRITTEN
+                      for r in json.loads(e.read_text(encoding="utf-8"))["rulings"]
+                      if r["basis"].startswith("UNRULED")})
+    contract = (Path(__file__).parents[1] / "docs/contracts/playbook-structure.md").read_text()
+    assert f"all {len(unruled)} points tr marked unruled" in contract
+
+
+# --------------------------------------------------------------------------
+# This lane's goldens: the extractor's output on tr's seven chunk fixtures and
+# on three files of its own, generated and then read line by line.
 # --------------------------------------------------------------------------
 
 def test_every_fixture_has_a_golden():
-    mds = sorted(p for d in (QUALITY, STRUCTURE) for p in d.glob("*.md")
+    mds = sorted(p for d in (QUALITY, RULES) for p in d.glob("*.md")
                  if p.name != "README.md")
     assert [p.stem for p in mds] == sorted(g.name[: -len(".structure.json")] for g in GOLDENS)
-    assert len(mds) == 11
+    assert len(mds) == 10
 
 
 @pytest.mark.parametrize("golden", GOLDENS, ids=lambda g: g.name.split(".")[0])
@@ -94,7 +185,7 @@ CONTRACT_EXAMPLE = [
 
 
 def test_the_contract_example_gives_the_contract_table():
-    pieces = _pieces(STRUCTURE / "08_restore_cache.md")
+    pieces = _pieces(CONTRACT_FIXTURE)
     got = [(p.kind, p.first_line, p.last_line, p.attrs.get("type")) for p in pieces]
     assert got == CONTRACT_EXAMPLE
     by_kind = ms.counts_by_kind(pieces)
@@ -103,19 +194,19 @@ def test_the_contract_example_gives_the_contract_table():
     assert all(p.parent_id == procedure.piece_id
                for p in pieces if p.kind in ("warning", "step"))
     term = next(p for p in pieces if p.kind == "term")
-    assert term.attrs == {"term": "Warm copy",
+    assert term.attrs == {"term": "Warm copy", "form": "bold-colon",
                           "definition": "the replica that is refreshed every hour."}
-    assert pieces[6].text == "1. Pause the build queue with `queuectl pause`."
+    assert pieces[6].text == "Pause the build queue with `queuectl pause`."
 
 
 def test_the_contract_example_is_the_text_in_the_contract():
     contract = (Path(__file__).parents[1] / "docs/contracts/playbook-structure.md").read_text()
     block = contract.split("```markdown\n", 1)[1].split("```", 1)[0]
-    assert block == _read(STRUCTURE / "08_restore_cache.md")
+    assert block == _read(CONTRACT_FIXTURE)
 
 
 # --------------------------------------------------------------------------
-# tr's hand-written expectations: a section's text is tr's chunk text.
+# tr's chunk expectations: a section's text is tr's chunk text.
 # --------------------------------------------------------------------------
 
 TR = sorted(QUALITY.glob("*.expected.json"))
@@ -142,19 +233,6 @@ def test_sections_agree_with_trs_expected_chunks(expected):
     assert {h["line"] for h in want.get("headings", [])} <= set(by_first)
 
 
-def test_trs_fixtures_hold_two_procedures_and_no_marked_warning_or_term():
-    """What tr's set does and does not exercise, so nobody reads it as wider."""
-    total = {}
-    for md in sorted(QUALITY.glob("0*.md")):
-        try:
-            for kind, n in ms.counts_by_kind(_pieces(md)).items():
-                total[kind] = total.get(kind, 0) + n
-        except MarkdownChunkError:
-            pass
-    assert total.get("procedure") == 2 and total.get("step") == 5
-    assert "warning" not in total and "term" not in total
-
-
 # --------------------------------------------------------------------------
 # The rules.
 # --------------------------------------------------------------------------
@@ -163,79 +241,123 @@ def _kinds(text, kind):
     return [p for p in extract_structure(text, "d") if p.kind == kind]
 
 
-@pytest.mark.parametrize("line, kind", [
-    ("> [!WARNING]", "warning"), ("> [!caution]", "caution"), ("> [!NOTE] tail", "note"),
-    ("> [!TIP]", "untyped"), ("> [!IMPORTANT]", "untyped"), ("> [!ANYTHING]", "untyped"),
-    ("**Warning:** x", "warning"), ("**Warning**: x", "warning"), ("**warning** : x", "warning"),
-    ("__Caution:__ x", "caution"), ("__Note__: x", "note"),
-    ("WARNING: x", "warning"), ("NOTE:", "note"),
-    ("**Danger:** x", "untyped"), ("IMPORTANT: x", "untyped"),
-    ("> **Note:** x", "note"), ("> CAUTION: x", "caution"),
-    ("   **Warning:** indented", "warning"),
+@pytest.mark.parametrize("line, kind, marker", [
+    ("> [!WARNING]", "warning", "> [!WARNING]"),
+    ("> [!caution]", "caution", "> [!caution]"),
+    (">[!Note]", "note", "> [!Note]"),
+    ("> [!TIP]", "untyped", "> [!TIP]"),
+    ("> [!IMPORTANT]", "untyped", "> [!IMPORTANT]"),
+    ("> [!ANYTHING]", "untyped", "> [!ANYTHING]"),
+    ("**Warning:** x", "warning", "**Warning:**"),
+    ("**CAUTION:** x", "caution", "**CAUTION:**"),
+    ("**note:** x", "note", "**note:**"),
+    ("   **Warning:** indented", "warning", "**Warning:**"),
+    ("**Warning:**", "warning", "**Warning:**"),
 ])
-def test_a_declared_marker_gives_its_type_and_never_a_guess(line, kind):
+def test_a_declared_marker_gives_its_type_and_never_a_guess(line, kind, marker):
     found = _kinds(f"# T\n\ntext\n\n{line}\n", "warning")
-    assert [w.attrs["type"] for w in found] == [kind]
-    assert found[0].text == line.rstrip() and found[0].attrs["attached_to"] == "section"
+    assert [(w.attrs["type"], w.attrs["marker"]) for w in found] == [(kind, marker)]
+    assert found[0].attrs["attached_to"] == "section"
+    assert (found[0].first_line, found[0].last_line) == (5, 5)
 
 
 @pytest.mark.parametrize("line", [
-    "Warning: lower case and not bold", "A Warning: in the middle", "**Owner:** a team",
-    "**Warning** with no colon", "> quoted and plain", "WARNINGS: plural", "No: too short",
-    "`WARNING:` quoted in code at the start is still text",
+    "Warning: lower case and not bold", "A **Warning:** in the middle", "**Owner:** a team",
+    "**Danger:** not one of the three words", "**Warning** with no colon",
+    "**Warning**: colon outside the bold", "__Warning:__ underscores", "WARNING: bare capitals",
+    "> **Caution:** quoted bold", "> quoted and plain", "- **Note:** in a bullet",
+    "`> [!WARNING]` in code",
 ])
-def test_what_is_not_a_marker(line):
+def test_what_is_not_on_the_marker_list(line):
     assert _kinds(f"# T\n\ntext\n\n{line}\n", "warning") == []
 
 
+def test_a_bold_marker_must_start_its_paragraph_and_an_alert_need_not():
+    assert _kinds("# T\n\ntext\n**Warning:** mid-paragraph\n", "warning") == []
+    assert len(_kinds("# T\n**Warning:** right under the heading\n", "warning")) == 1
+    assert len(_kinds("# T\n\ntext\n> [!NOTE]\n> x\n", "warning")) == 1
+    assert len(_kinds("# T\n\n```\ncode\n```\n**Note:** after a fence\n", "warning")) == 1
+
+
 def test_a_marker_in_a_fence_or_a_comment_is_not_a_warning():
-    text = "# T\n\nx\n\n```\nWARNING: quoted\n```\n\n<!-- **Warning:** gone -->\n<!--\nNOTE: gone\n-->\n"
+    text = "# T\n\nx\n\n```\n> [!WARNING]\n```\n\n<!-- **Warning:** gone -->\n\n<!--\n> [!NOTE]\n-->\n"
     assert _kinds(text, "warning") == []
 
 
-def test_a_warning_runs_to_the_blank_line_and_a_new_marker_starts_a_new_one():
-    text = "# T\n\n**Warning:** one\nstill one\n**Note:** two\n\nafter\n"
-    found = _kinds(text, "warning")
-    assert [(w.first_line, w.last_line, w.attrs["type"]) for w in found] == [
-        (3, 4, "warning"), (5, 5, "note")]
+def test_a_warnings_text_leaves_out_the_marker_and_its_lines_keep_it():
+    alert = _kinds("# T\n\n> [!WARNING]\n> one\n>two\n>\n> three\nnot quoted\n", "warning")[0]
+    assert (alert.first_line, alert.last_line) == (3, 7)
+    assert alert.text == "one\ntwo\n\nthree"
+    bold = _kinds("# T\n\n**Warning:** one\nstill one\n**Note:** not a new one\n\nafter\n", "warning")
+    assert [(w.first_line, w.last_line, w.text) for w in bold] == [
+        (3, 5, "one\nstill one\n**Note:** not a new one")]
+    assert _kinds("# T\n\n> [!NOTE] same line\n> more\n", "warning")[0].text == "same line\nmore"
+    assert _kinds("# T\n\n**Caution:**\nalone\n", "warning")[0].text == "alone"
+    empty = _kinds("# T\n\ntext\n\n> [!NOTE]\n", "warning")[0]
+    assert empty.text == "" and empty.first_line == empty.last_line == 5
 
 
-def test_a_quoted_warning_ends_where_the_quote_ends():
-    found = _kinds("# T\n\n> [!WARNING]\n> body\nnot quoted\n", "warning")
-    assert (found[0].first_line, found[0].last_line) == (3, 4)
+def test_a_new_alert_starts_a_new_warning():
+    found = _kinds("# T\n\n> [!WARNING]\n> one\n> [!NOTE]\n> two\n", "warning")
+    assert [(w.attrs["type"], w.first_line, w.last_line, w.text) for w in found] == [
+        ("warning", 3, 4, "one"), ("note", 5, 6, "two")]
 
 
 def test_a_warning_attaches_to_its_step_then_its_procedure_then_its_section():
     text = ("# P\n\n**Note:** before\n\n1. one\n\n   **Warning:** in step one\n"
-            "2. two\n\n**Caution:** after\n\n# S\n\n**Note:** alone\n")
+            "2. two\n   1. sub\n\n      > [!CAUTION]\n      > in the sub-step\n\n"
+            "**Caution:** after\n\n# S\n\n**Note:** alone\n")
     pieces = extract_structure(text, "d")
     on = [(w.attrs["type"], w.attrs["attached_to"]) for w in pieces if w.kind == "warning"]
-    assert on == [("note", "procedure"), ("warning", "step"), ("caution", "procedure"),
-                  ("note", "section")]
-    step_one = next(p for p in pieces if p.kind == "step")
-    inside = next(p for p in pieces if p.attrs.get("type") == "warning")
-    assert inside.parent_id == step_one.piece_id
-    assert (step_one.first_line, step_one.last_line) == (5, 7)
+    assert on == [("note", "procedure"), ("warning", "step"), ("caution", "step"),
+                  ("caution", "procedure"), ("note", "section")]
+    steps = [p for p in pieces if p.kind == "step"]
+    warnings = [p for p in pieces if p.kind == "warning"]
+    assert warnings[1].parent_id == steps[0].piece_id
+    assert warnings[2].parent_id == steps[2].piece_id and steps[2].attrs["path"] == [2, 1]
+    # A warning inside a step is a piece of its own: not in the step's lines or text.
+    assert (steps[0].first_line, steps[0].last_line, steps[0].text) == (5, 5, "one")
 
 
-def test_a_step_keeps_its_words_and_a_nested_list_is_not_a_step():
-    text = "# P\n\n1. one\n   more\n2. two\n   1. nested\n   - bullet\n3) three\n"
+def test_steps_are_numbered_by_position_and_a_sub_item_is_a_step_of_its_own():
+    text = ("# P\n\n1. one\n   more\nlazy\n1. two\n   1. first under two\n"
+            "      1. deeper\n   2. second under two\n\n   back in two\n7) three\n")
     steps = _kinds(text, "step")
-    assert [s.text for s in steps] == ["1. one\n   more", "2. two\n   1. nested\n   - bullet",
-                                       "3) three"]
-    assert [s.attrs["ordinal"] for s in steps] == [1, 2, 3]
-    assert [s.attrs["marker"] for s in steps] == ["1.", "2.", "3)"]
+    assert [s.attrs["path"] for s in steps] == [[1], [2], [2, 1], [2, 1, 1], [2, 2], [3]]
+    assert [s.text for s in steps] == ["one\nmore\nlazy", "two", "first under two", "deeper",
+                                       "second under two", "three"]
+    assert [(s.first_line, s.last_line) for s in steps] == [
+        (3, 5), (6, 6), (7, 7), (8, 8), (9, 9), (12, 12)]
+    assert [s.attrs["marker"] for s in steps] == ["1.", "1.", "1.", "1.", "2.", "7)"]
+    ids = [s.piece_id for s in steps]
+    assert ids == ["d_p__procedure__step-001", "d_p__procedure__step-002",
+                   "d_p__procedure__step-002-001", "d_p__procedure__step-002-001-001",
+                   "d_p__procedure__step-002-002", "d_p__procedure__step-003"]
+    assert [s.parent_id for s in steps] == ["d_p__procedure", "d_p__procedure", ids[1], ids[2],
+                                            ids[1], "d_p__procedure"]
+
+
+def test_a_steps_own_text_runs_to_its_first_sub_step_or_warning_or_its_end():
+    text = ("# P\n\n1. run this:\n\n   ```sh\n   cmd --flag\n     indented\n   ```\n\n"
+            "   - a bullet\n\n   a second paragraph\n2. next\n")
+    steps = _kinds(text, "step")
+    assert (steps[0].first_line, steps[0].last_line) == (3, 12)
+    assert steps[0].text == ("run this:\n\n```sh\ncmd --flag\n  indented\n```\n\n"
+                             "- a bullet\n\na second paragraph")
+    assert steps[1].text == "next"
 
 
 def test_a_paragraph_after_a_blank_line_ends_the_step():
     steps = _kinds("# P\n\n1. one\n\nprose\n\n2. two\n", "step")
-    assert [(s.first_line, s.last_line) for s in steps] == [(3, 3), (7, 7)]
+    assert [(s.first_line, s.last_line, s.attrs["path"]) for s in steps] == [
+        (3, 3, [1]), (7, 7, [2])]
 
 
-def test_a_numbered_line_in_a_fence_is_not_a_step_and_a_fence_in_a_step_stays():
-    text = "# P\n\n```\n1. code\n```\n\n1. real\n\n   ```\n   2. code\n   ```\n2. next\n"
+def test_a_numbered_line_in_a_fence_or_indented_as_code_is_not_a_step():
+    text = "# P\n\n```\n1. code\n```\n\n    1. indented code\n\n1. real\n\n   ```\n   2. code\n   ```\n2. next\n"
     steps = _kinds(text, "step")
-    assert [(s.first_line, s.last_line) for s in steps] == [(7, 11), (12, 12)]
+    assert [(s.first_line, s.last_line) for s in steps] == [(9, 13), (14, 14)]
+    assert _kinds("# P\n\ntext\n\n```\n1. code\n```\n", "procedure") == []
 
 
 def test_a_fence_at_the_margin_ends_the_step():
@@ -244,11 +366,12 @@ def test_a_fence_at_the_margin_ends_the_step():
 
 
 def test_one_procedure_per_section_and_none_without_a_list():
-    text = "# A\n\n1. x\n\ntext\n\n1. y\n\n# B\n\nprose\n\n## C\n\n1. z\n"
+    text = "# A\n\n1. x\n\ntext\n\n1. y\n\n# B\n\nprose\n\n## C\n\n1. z\n   1. zz\n"
     pieces = extract_structure(text, "d")
     procedures = [p for p in pieces if p.kind == "procedure"]
-    assert [p.attrs["step_count"] for p in procedures] == [2, 1]
+    assert [p.attrs["step_count"] for p in procedures] == [2, 2]
     assert [p.piece_id for p in procedures] == ["d_a__procedure", "d_b__c__procedure"]
+    assert [s.attrs["path"] for s in pieces if s.kind == "step"] == [[1], [2], [1], [1, 1]]
 
 
 def test_a_file_with_no_heading_can_still_be_a_procedure():
@@ -259,21 +382,32 @@ def test_a_file_with_no_heading_can_still_be_a_procedure():
 
 def test_comment_text_is_cut_from_a_step_and_its_hash_is_of_the_cut_text():
     step = _kinds("# P\n\n1. keep <!-- gone --> this\n", "step")[0]
-    assert step.text == "1. keep  this"
+    assert step.text == "keep  this"
     assert step.text_sha256 == hashlib.sha256(step.text.encode()).hexdigest()
 
 
-def test_terms_are_read_only_under_a_glossary_heading():
-    text = ("# Terms\n\n**A**: one\n- **B** - two\n\nC\n: three\n\n"
-            "# Elsewhere\n\n**D**: four\n")
-    terms = _kinds(text, "term")
-    assert [(t.attrs["term"], t.attrs["definition"]) for t in terms] == [
-        ("A", "one"), ("B", "two"), ("C", "three")]
-    assert (terms[2].first_line, terms[2].last_line) == (6, 7)
+def test_a_bold_term_is_read_only_under_a_glossary_heading_and_a_definition_list_anywhere():
+    text = ("# Terms\n\n**A**: one\n- **B**: two\n  and more\n- **C:** colon inside\n"
+            "- **D** - a dash\n\nE\n: three\n  and four\n\n**Note**: a term named Note\n\n"
+            "**Note:** a note, not a term\n\n"
+            "# Elsewhere\n\n**F**: not a term here\n\nG\n: five\n\nrunning\ntext\n: not a list\n")
+    pieces = extract_structure(text, "d")
+    terms = [p for p in pieces if p.kind == "term"]
+    assert [(t.attrs["term"], t.attrs["definition"], t.attrs["form"]) for t in terms] == [
+        ("A", "one", "bold-colon"), ("B", "two\nand more", "bold-colon"),
+        ("E", "three\nand four", "definition-list"),
+        ("Note", "a term named Note", "bold-colon"), ("G", "five", "definition-list")]
+    assert [(t.first_line, t.last_line) for t in terms] == [(3, 3), (4, 5), (9, 11), (13, 13),
+                                                            (21, 22)]
+    assert terms[2].text == "E\nthree\nand four"
+    assert [w.attrs["type"] for w in pieces if w.kind == "warning"] == ["note"]
+    assert _kinds("# Glossary\n\n**A**: one\n", "term") and not _kinds("# Definitions\n\n**A**: one\n", "term")
 
 
 def test_every_piece_id_starts_with_the_document_id_and_is_unique():
-    for md in sorted(STRUCTURE.glob("*.md")):
+    for md in sorted([*RULES.glob("*.md"), *HAND.glob("*.md")]):
+        if md.name == "README.md":
+            continue
         pieces = _pieces(md)
         ids = [p.piece_id for p in pieces]
         assert len(set(ids)) == len(ids)
@@ -291,8 +425,9 @@ def test_a_file_the_chunker_refuses_is_refused_here_too():
 # Conservation: each check is shown to fail on a planted fault.
 # --------------------------------------------------------------------------
 
-RICH = STRUCTURE / "09_marker_forms.md"
-GLOSSARY = STRUCTURE / "11_glossary.md"
+RICH = RULES / "09_marker_forms.md"
+SHAPES = RULES / "10_step_shapes.md"
+GLOSSARY = RULES / "11_glossary.md"
 
 
 def _checks(text, pieces):
@@ -300,10 +435,13 @@ def _checks(text, pieces):
 
 
 def test_conservation_holds_on_every_fixture():
-    for md in sorted(p for d in (QUALITY, STRUCTURE) for p in d.glob("*.md")
+    seen = 0
+    for md in sorted(p for d in (QUALITY, RULES, HAND) for p in d.glob("*.md")
                      if p.name not in ("README.md", "05_decommission_worker.md")):
         text = _read(md)
         assert check_conservation(text, ms._extract(text, _doc_id(md), md.stem)) == []
+        seen += 1
+    assert seen == 14
 
 
 def _without(pieces, kind, index=0):
@@ -313,7 +451,8 @@ def _without(pieces, kind, index=0):
 
 def test_a_dropped_warning_fails_warning_count():
     text = _read(RICH)
-    for index in range(7):
+    assert len([p for p in _pieces(RICH) if p.kind == "warning"]) == 6
+    for index in range(6):
         assert _checks(text, _without(_pieces(RICH), "warning", index)) == ["warning_count"]
 
 
@@ -324,10 +463,29 @@ def test_a_warning_counted_twice_fails():
     assert "warning_count" in _checks(_read(RICH), twice)
 
 
+def test_a_warning_filed_under_another_type_fails_warning_count():
+    pieces = _pieces(RICH)
+    victim = next(p for p in pieces if p.attrs.get("type") == "caution")
+    for other in ("warning", "note", "untyped"):
+        wrong = [dataclasses.replace(p, attrs={**p.attrs, "type": other}) if p is victim else p
+                 for p in pieces]
+        assert _checks(_read(RICH), wrong) == ["warning_count"]
+
+
 def test_a_dropped_step_fails_step_count():
     pieces = _pieces(RICH)
     step = [p for p in pieces if p.kind == "step"][2]      # no warning hangs on step 3
     assert _checks(_read(RICH), [p for p in pieces if p is not step]) == ["step_count"]
+
+
+def test_a_dropped_sub_step_fails_step_count():
+    pieces = _pieces(SHAPES)
+    for step in [p for p in pieces if p.kind == "step" and len(p.attrs["path"]) > 1]:
+        hangs = {p.piece_id for p in pieces if p.parent_id == step.piece_id}
+        left = [p for p in pieces if p is not step and p.piece_id not in hangs
+                and p.parent_id not in hangs]
+        assert "step_count" in _checks(_read(SHAPES), left)
+    assert len([p for p in pieces if p.kind == "step" and len(p.attrs["path"]) > 1]) == 5
 
 
 def test_a_procedure_with_no_steps_or_steps_with_no_procedure_fails():
@@ -338,6 +496,7 @@ def test_a_procedure_with_no_steps_or_steps_with_no_procedure_fails():
 
 def test_a_dropped_term_fails_term_count():
     text = _read(GLOSSARY)
+    assert len([p for p in _pieces(GLOSSARY) if p.kind == "term"]) == 4
     for index in range(4):
         assert _checks(text, _without(_pieces(GLOSSARY), "term", index)) == ["term_count"]
 
@@ -346,24 +505,36 @@ def test_a_dropped_term_fails_term_count():
     lambda p: dataclasses.replace(p, text=p.text + " added"),
     lambda p: dataclasses.replace(p, text=p.text + "x",
                                   text_sha256=hashlib.sha256((p.text + "x").encode()).hexdigest()),
-    lambda p: dataclasses.replace(p, last_line=p.last_line + 1),
-    lambda p: dataclasses.replace(p, first_line=p.first_line - 1),
+    lambda p: dataclasses.replace(p, first_line=p.first_line + 1, last_line=max(p.last_line, p.first_line + 1)),
+    lambda p: dataclasses.replace(p, last_line=p.first_line - 1),
     lambda p: dataclasses.replace(p, last_line=10_000),
 ])
-@pytest.mark.parametrize("kind", ["step", "warning", "section"])
-def test_text_that_is_not_the_cited_lines_fails_text_hash(change, kind):
-    pieces = _pieces(RICH)
+@pytest.mark.parametrize("kind", ["step", "warning", "section", "term"])
+def test_text_that_is_not_in_the_cited_lines_fails_text_hash(change, kind):
+    source = GLOSSARY if kind == "term" else RICH
+    pieces = _pieces(source)
     victim = [p for p in pieces if p.kind == kind][1]
     changed = [change(p) if p is victim else p for p in pieces]
-    assert "text_hash" in _checks(_read(RICH), changed)
+    assert "text_hash" in _checks(_read(source), changed)
+
+
+def test_text_out_of_order_fails_text_hash():
+    pieces = _pieces(SHAPES)
+    victim = next(p for p in pieces if p.kind == "step" and "\n" in p.text)
+    turned = "\n".join(reversed(victim.text.split("\n")))
+    changed = [dataclasses.replace(p, text=turned,
+                                   text_sha256=hashlib.sha256(turned.encode()).hexdigest())
+               if p is victim else p for p in pieces]
+    assert _checks(_read(SHAPES), changed) == ["text_hash"]
 
 
 def test_a_piece_whose_parent_is_missing_or_of_the_wrong_kind_fails_parent():
     pieces = _pieces(RICH)
     section = pieces[0]
+    warning = next(p for p in pieces if p.kind == "warning")
     for kind in ("step", "warning", "procedure"):
         victim = next(p for p in pieces if p.kind == kind)
-        for parent in ("playbooks.09_nowhere", victim.piece_id if kind == "step" else "nope"):
+        for parent in ("playbooks.09_nowhere", warning.piece_id):
             moved = [dataclasses.replace(p, parent_id=parent) if p is victim else p
                      for p in pieces]
             assert _checks(_read(RICH), moved) == ["parent"]
@@ -400,17 +571,26 @@ def test_a_walker_that_misses_a_warning_makes_the_extractor_refuse(monkeypatch):
         _pieces(RICH)
     assert ei.value.checks == ["warning_count"]
     message = str(ei.value)
-    assert "expected 7, got 5" in message
-    for word in ("relay", "Drain", "sessions", "dashboard"):
+    assert "expected 6, got 4" in message
+    for word in ("relay", "Drain", "sessions", "plan"):
         assert word not in message                 # the message quotes no document text
 
 
 def test_a_walker_that_misses_a_step_makes_the_extractor_refuse(monkeypatch):
     real = ms._walk
     monkeypatch.setattr(ms, "_walk", lambda *a, **k: [
-        f for f in real(*a, **k) if not (f.kind == "step" and f.attrs["marker"] == "3.")])
+        f for f in real(*a, **k) if not (f.kind == "step" and f.attrs["path"] == [3])])
     with pytest.raises(ConservationError) as ei:
         _pieces(RICH)
+    assert ei.value.checks == ["step_count"]
+
+
+def test_a_walker_that_misses_a_sub_step_makes_the_extractor_refuse(monkeypatch):
+    real = ms._walk
+    monkeypatch.setattr(ms, "_walk", lambda *a, **k: [
+        f for f in real(*a, **k) if not (f.kind == "step" and f.attrs["path"] == [3, 2])])
+    with pytest.raises(ConservationError) as ei:
+        _pieces(SHAPES)
     assert ei.value.checks == ["step_count"]
 
 
@@ -418,12 +598,12 @@ def test_a_walker_that_misses_a_step_makes_the_extractor_refuse(monkeypatch):
 # Source and scope on every piece.
 # --------------------------------------------------------------------------
 
-STAMP = dict(doc_id="playbooks.08_restore_cache", source="https://git.example/ops/example-playbooks.git",
+STAMP = dict(doc_id="playbooks.01_restore_cache", source="https://git.example/ops/example-playbooks.git",
              path="ops/restore-cache.md", revision="0" * 40, access_scope="ops-internal")
 
 
 def test_every_row_carries_its_source_its_scope_and_no_review_state():
-    rows = stamp(_pieces(STRUCTURE / "08_restore_cache.md"), **STAMP)
+    rows = stamp(_pieces(CONTRACT_FIXTURE), **STAMP)
     assert len(rows) == 10
     for row in rows:
         assert row["source"] == STAMP["source"] and row["path"] == STAMP["path"]
@@ -437,7 +617,7 @@ def test_every_row_carries_its_source_its_scope_and_no_review_state():
 @pytest.mark.parametrize("empty", ["", "   ", None])
 def test_a_piece_with_no_source_or_no_scope_is_refused(field, empty):
     with pytest.raises(StructureError) as ei:
-        stamp(_pieces(STRUCTURE / "08_restore_cache.md"), **{**STAMP, field: empty})
+        stamp(_pieces(CONTRACT_FIXTURE), **{**STAMP, field: empty})
     assert field in str(ei.value)
 
 

@@ -1,12 +1,12 @@
 {
   "schema": "playbook-structure-golden/1",
-  "md": "playbook_structure/09_marker_forms.md",
-  "md_sha256": "13475ba61ec608a52bb840481437d1b15bc2d78d3c3ca19a8cff908d21675b31",
+  "md": "playbook_structure_rules/09_marker_forms.md",
+  "md_sha256": "31904a6399f02190c528b5345adb1e04561db1da626be51a83313114972d4765",
   "doc_id": "playbooks.09_marker_forms",
   "outcome": "pieces",
   "counts": {
     "section": 4,
-    "warning": 7,
+    "warning": 6,
     "procedure": 1,
     "step": 3
   },
@@ -45,10 +45,10 @@
       ],
       "attrs": {
         "type": "note",
-        "marker": "NOTE:",
+        "marker": "**NOTE:**",
         "attached_to": "section"
       },
-      "text": "NOTE: The pool refills on its own after ten minutes."
+      "text": "The pool refills on its own after ten minutes."
     },
     {
       "kind": "section",
@@ -56,7 +56,7 @@
       "parent": "playbooks.09_marker_forms_drain-the-relay-pool",
       "lines": [
         7,
-        26
+        24
       ],
       "attrs": {
         "heading": "Drain"
@@ -68,7 +68,7 @@
       "parent": "playbooks.09_marker_forms_drain-the-relay-pool__drain",
       "lines": [
         7,
-        26
+        24
       ],
       "attrs": {
         "step_count": 3
@@ -80,13 +80,16 @@
       "parent": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure",
       "lines": [
         9,
-        12
+        9
       ],
       "attrs": {
         "ordinal": 1,
+        "path": [
+          1
+        ],
         "marker": "1."
       },
-      "text": "1. Mark the pool as draining.\n\n   **Warning:** Marking twice drops live sessions.\n   This line continues the warning."
+      "text": "Mark the pool as draining."
     },
     {
       "kind": "warning",
@@ -101,7 +104,7 @@
         "marker": "**Warning:**",
         "attached_to": "step"
       },
-      "text": "   **Warning:** Marking twice drops live sessions.\n   This line continues the warning."
+      "text": "Marking twice drops live sessions.\nThis line continues the warning."
     },
     {
       "kind": "step",
@@ -109,13 +112,16 @@
       "parent": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure",
       "lines": [
         13,
-        15
+        13
       ],
       "attrs": {
         "ordinal": 2,
+        "path": [
+          2
+        ],
         "marker": "2."
       },
-      "text": "2. Wait for the session count to reach zero.\n   > [!CAUTION]\n   > Do not restart a relay while it holds sessions."
+      "text": "Wait for the session count to reach zero."
     },
     {
       "kind": "warning",
@@ -127,10 +133,10 @@
       ],
       "attrs": {
         "type": "caution",
-        "marker": "> [!CAUTION]",
+        "marker": "> [!caution]",
         "attached_to": "step"
       },
-      "text": "   > [!CAUTION]\n   > Do not restart a relay while it holds sessions."
+      "text": "Do not restart a relay while it holds sessions."
     },
     {
       "kind": "step",
@@ -142,9 +148,12 @@
       ],
       "attrs": {
         "ordinal": 3,
+        "path": [
+          3
+        ],
         "marker": "3."
       },
-      "text": "3. Stop the relays."
+      "text": "Stop the relays."
     },
     {
       "kind": "warning",
@@ -152,67 +161,52 @@
       "parent": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure",
       "lines": [
         18,
-        18
+        19
       ],
       "attrs": {
-        "type": "note",
-        "marker": "__Note__:",
+        "type": "caution",
+        "marker": "**Caution:**",
         "attached_to": "procedure"
       },
-      "text": "__Note__: The dashboard lags by one minute."
+      "text": "The label stands alone on its line."
     },
     {
       "kind": "warning",
       "id": "playbooks.09_marker_forms_drain-the-relay-pool__drain__warning-004",
       "parent": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure",
       "lines": [
-        20,
-        21
+        21,
+        22
       ],
       "attrs": {
         "type": "untyped",
-        "marker": "> [!TIP]",
+        "marker": "> [!IMPORTANT]",
         "attached_to": "procedure"
       },
-      "text": "> [!TIP]\n> A dry run prints the same plan."
+      "text": "A dry run prints the same plan.\nIt changes nothing."
     },
     {
       "kind": "warning",
       "id": "playbooks.09_marker_forms_drain-the-relay-pool__drain__warning-005",
       "parent": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure",
       "lines": [
-        23,
-        23
+        24,
+        24
       ],
       "attrs": {
-        "type": "untyped",
-        "marker": "**Danger:**",
+        "type": "note",
+        "marker": "> [!NOTE]",
         "attached_to": "procedure"
       },
-      "text": "**Danger:** Never drain two pools at once."
-    },
-    {
-      "kind": "warning",
-      "id": "playbooks.09_marker_forms_drain-the-relay-pool__drain__warning-006",
-      "parent": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure",
-      "lines": [
-        25,
-        26
-      ],
-      "attrs": {
-        "type": "caution",
-        "marker": "> **Caution:**",
-        "attached_to": "procedure"
-      },
-      "text": "> **Caution:** Quoted with a label.\n> Still the same caution."
+      "text": ""
     },
     {
       "kind": "section",
       "id": "playbooks.09_marker_forms_drain-the-relay-pool__not-markers",
       "parent": "playbooks.09_marker_forms_drain-the-relay-pool",
       "lines": [
-        28,
-        37
+        26,
+        48
       ],
       "attrs": {
         "heading": "Not markers"

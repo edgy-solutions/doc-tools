@@ -1,19 +1,23 @@
-# Playbook structure fixtures and goldens
+# Playbook structure: this lane's fixtures and generated goldens
 
 Every file here is invented. None describes a real system.
 
-- `08_restore_cache.md` is the example in `docs/contracts/playbook-structure.md`
-  section 8, byte for byte. A test holds the two together.
-- `09_marker_forms.md` holds every warning marker form, and text that must not
-  be read as a marker.
-- `10_step_shapes.md` holds the ways a step continues and ends.
-- `11_glossary.md` holds the glossary entry forms.
+The goldens for the build are tr's hand-written fixtures in
+`../playbook_structure/`. This directory does not edit them. It holds what
+those five files do not exercise:
 
-`<stem>.structure.json` is the golden for one fixture: each rule-found piece
-with its kind, id, parent, 1-based inclusive line span and attributes. There
-is one for each of the four files here and for each of tr's seven in
-`../playbook_quality/`, which this directory does not edit.
+- `09_marker_forms.md` holds every warning marker form, and the forms that are
+  not on the marker list.
+- `10_step_shapes.md` holds the ways a step continues and ends: a fenced block
+  and bullets inside a step, sub-steps three deep, a warning in a sub-step, a
+  lazy line, a fence at the margin, and a numbered line indented as code.
+- `11_glossary.md` holds the term forms, and the forms that are not terms.
 
-The goldens were generated from the extractor and then read line by line, so
-they record what it does. Two checks were written by hand instead: the table
-in the contract's section 8, and tr's `*.expected.json`.
+`<stem>.structure.json` is the generated golden for one file: each rule-found
+piece with its kind, id, parent, 1-based inclusive line span and attributes,
+and the text of each step, warning and term. There is one for each of the
+three files here and for each of tr's seven chunk fixtures in
+`../playbook_quality/`.
+
+These goldens were generated from the extractor and then read line by line, so
+they record what it does. They are not the hand-written check; tr's files are.

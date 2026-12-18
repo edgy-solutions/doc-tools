@@ -68,9 +68,12 @@
       ],
       "attrs": {
         "ordinal": 1,
+        "path": [
+          1
+        ],
         "marker": "1."
       },
-      "text": "1. Confirm you hold the on-call role."
+      "text": "Confirm you hold the on-call role."
     },
     {
       "kind": "step",
@@ -82,9 +85,12 @@
       ],
       "attrs": {
         "ordinal": 2,
+        "path": [
+          2
+        ],
         "marker": "2."
       },
-      "text": "2. Announce the flush in the team channel."
+      "text": "Announce the flush in the team channel."
     },
     {
       "kind": "section",

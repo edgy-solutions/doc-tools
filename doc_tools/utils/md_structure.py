@@ -1,5 +1,5 @@
 """Playbook structure, found by rules: sections, procedures, steps, marked
-warnings and glossary terms.
+warnings and terms.
 
 The contract is ``docs/contracts/playbook-structure.md``. This module is its
 first build and covers only what a RULE can find. It calls no model, reads no
@@ -14,20 +14,24 @@ What a rule finds
   id the chunker gives their chunk, so a section joins its chunk by id.
 * **Procedure**: a section that owns at least one ordered-list item. One
   procedure per section, however many lists the section holds.
-* **Step**: one ordered-list item at the list's own indent, with the lines that
-  continue it. A nested list is part of its parent step's text and is not a
-  step. Steps laid out as a table are not found.
-* **Warning**: a line that starts with a declared marker (``MARKERS`` below),
-  with the lines that continue it. Its type is the marker's, never a guess: a
-  marker that is not ``warning``, ``caution`` or ``note`` is ``untyped``. It
-  attaches to the step it sits inside, else to its section's procedure, else
-  to its section.
-* **Term**: an entry in a section whose heading is a glossary heading
-  (``GLOSSARY_HEADINGS``), written ``**Term**: definition`` or as a definition
-  list (a term line, then a line starting ``: ``).
+* **Step**: one ordered-list item. A top-level item is numbered by its position
+  among the section's top-level items, across every list in the section and
+  whatever number is written. An ordered item indented under a step is a
+  sub-step: a step of its own, numbered within its parent (``path`` ``[3, 1]``).
+  A step's own lines run from its number to the line before its first sub-step
+  or marked warning, or to the end of the item. Its text is those lines with
+  the number and the item's indent removed.
+* **Warning**: a line that is a declared marker (``MARKERS`` below), with the
+  lines that continue it. Its type is the marker's, never a guess. Its lines
+  include the marker; its text does not. It attaches to the step it sits
+  inside, else to its section's procedure, else to its section.
+* **Term**: ``**Term**: definition`` as a paragraph or a bullet in a section
+  headed with a glossary heading (``GLOSSARY_HEADINGS``), or a definition list
+  anywhere (a term line, then a line starting ``: ``). Indented lines after
+  either continue the definition.
 
-Every piece's text is the source lines it cites, with HTML comments cut out as
-the chunker cuts them, and nothing else changed. Lines are 1-based, inclusive.
+Lines are 1-based, inclusive. HTML comments are cut out as the chunker cuts
+them before any rule reads a line.
 
 Conservation
 ------------
@@ -53,28 +57,20 @@ FOUND_BY_STRUCTURE = "structure"
 
 WARNING_TYPES = ("warning", "caution", "note")
 UNTYPED = "untyped"
-# A label that marks a warning but is none of the three types. Stored untyped
-# and counted; never guessed into a type (contract section 5).
-UNTYPED_LABELS = ("danger", "important", "attention", "notice", "hazard", "tip")
-# The declared marker forms. A label is one of the words above.
+# The declared marker list. Nothing else is a marker: a bold label that is not
+# one of the three words (``**Owner:**``, ``**Danger:**``) is plain prose.
 MARKERS = (
-    "> [!LABEL]            an alert block; ANY label is a marker",
-    "**Label:** / **Label**:   a bold label at the start of a line, any case",
-    "__Label:__ / __Label__:   the same with underscores",
-    "LABEL:                a bare label in capitals at the start of a line",
-    "any of the three label forms after a leading '>'",
+    "> [!WARNING] / > [!CAUTION] / > [!NOTE]   an alert block; any letter case",
+    "> [!ANYTHING ELSE]                       an alert block; stored untyped",
+    "**Warning:** / **Caution:** / **Note:**   at the start of a paragraph; any letter case",
 )
-GLOSSARY_HEADINGS = ("terms", "glossary", "definitions", "terminology",
-                     "terms and definitions")
+GLOSSARY_HEADINGS = ("terms", "glossary")
 
-_ALERT = re.compile(r"^>\s*\[!([A-Za-z]+)\]")
-_BOLD_LABEL = re.compile(
-    r"^(\*\*|__)([A-Za-z]+)(?::\1|\1\s*:)")
-_CAPS_LABEL = re.compile(r"^([A-Z]{3,}):(?=\s|$)")
-_ORDERED = re.compile(r"^( {0,3})(\d{1,9}[.)])([ \t]+)\S")
+_ALERT = re.compile(r"^>[ \t]?\[!([A-Za-z]+)\](?:[ \t]+(\S.*))?$")
+_BOLD = re.compile(r"^\*\*([A-Za-z]+):\*\*(?:[ \t]+(\S.*))?$")
+_ORDERED = re.compile(r"^([ \t]*)(\d{1,9}[.)])([ \t]+)(\S.*)$")
 _BULLET = re.compile(r"^[-*+][ \t]+")
-_TERM = re.compile(
-    r"^(?:[-*+][ \t]+)?(\*\*|__)(?:(.+?):\1|(.+?)\1\s*(?::|--?|–|—))\s+(\S.*)$")
+_TERM = re.compile(r"^(?:[-*+][ \t]+)?\*\*([^*]+)\*\*:[ \t]+(\S.*)$")
 _DEFINITION = re.compile(r"^:[ \t]+(\S.*)$")
 
 
@@ -142,46 +138,74 @@ def _indent(visible: str) -> int:
     return width
 
 
-def marker_of(line: _Line) -> Optional[tuple[str, str]]:
-    """``(type, marker)`` if this line starts a marked warning, else None.
-
-    Indentation is ignored on purpose, so a marker in an indented code block
-    is still read as a warning: showing a doubtful warning costs less than
-    hiding a real one. A fenced block is the way to quote a marker.
-    """
-    if line.dropped or line.fence:
-        return None
-    text = line.visible.strip()
-    quoted = False
-    alert = _ALERT.match(text)
-    if alert:
-        label = alert.group(1).lower()
-        return (label if label in WARNING_TYPES else UNTYPED, alert.group(0))
-    if text.startswith(">"):
-        text, quoted = text[1:].lstrip(), True
-    for pattern, group in ((_BOLD_LABEL, 2), (_CAPS_LABEL, 1)):
-        hit = pattern.match(text)
-        if hit is None:
-            continue
-        label = hit.group(group).lower()
-        if label in WARNING_TYPES:
-            return (label, ("> " if quoted else "") + hit.group(0))
-        if label in UNTYPED_LABELS:
-            return (UNTYPED, ("> " if quoted else "") + hit.group(0))
-    return None
-
-
 def _is_blank(line: _Line) -> bool:
     return not line.fence and not line.visible.strip()
 
 
-def _term_of(line: _Line) -> Optional[tuple[str, str]]:
-    if line.dropped or line.fence or marker_of(line) is not None:
+def _starts_block(scanned: list[_Line], i: int, headings: frozenset) -> bool:
+    """Line ``i`` begins a paragraph: nothing, a blank line, a heading or the
+    end of a code fence comes before it."""
+    j = i - 1
+    while j >= 0 and scanned[j].dropped:
+        j -= 1
+    if j < 0 or j in headings:
+        return True
+    return _is_blank(scanned[j]) or scanned[j].fence == "close"
+
+
+def marker_at(scanned: list[_Line], i: int,
+              headings: frozenset = frozenset()) -> Optional[tuple[str, str, str]]:
+    """``(type, marker, rest of the line)`` if line ``i`` is a declared marker.
+
+    Indentation is ignored, so a marker inside a list item is read. A marker in
+    a fenced code block, in a comment or on a heading line is not one.
+    """
+    line = scanned[i]
+    if line.dropped or line.fence or i in headings:
         return None
-    hit = _TERM.match(line.visible.strip())
-    if hit is None:
+    text = line.visible.strip()
+    alert = _ALERT.match(text)
+    if alert:
+        word = alert.group(1)
+        return (word.lower() if word.lower() in WARNING_TYPES else UNTYPED,
+                f"> [!{word}]", (alert.group(2) or "").rstrip())
+    bold = _BOLD.match(text)
+    if bold and bold.group(1).lower() in WARNING_TYPES and _starts_block(scanned, i, headings):
+        return (bold.group(1).lower(), f"**{bold.group(1)}:**", (bold.group(2) or "").rstrip())
+    return None
+
+
+def _is_plain(text: str, ordered, marker) -> bool:
+    """A line that can lazily continue the paragraph above it."""
+    return (marker is None and ordered is None and not text.startswith(">")
+            and not _BULLET.match(text) and not text.startswith("|"))
+
+
+def term_at(scanned: list[_Line], i: int, headings: frozenset,
+            glossary: bool) -> Optional[tuple[int, str, str, str]]:
+    """``(first line, term, definition's first line, form)`` if line ``i``
+    defines a term. Decided from the lines alone, so the extractor and the
+    recount cannot disagree about it. Indices are 0-based."""
+    line = scanned[i]
+    if line.dropped or line.fence or i in headings or _indent(line.visible) > 0:
         return None
-    return ((hit.group(2) or hit.group(3)).strip(), hit.group(4).strip())
+    text = line.visible.strip()
+    if glossary:
+        hit = _TERM.match(text)
+        if hit:
+            return (i, hit.group(1).strip(), hit.group(2).rstrip(), "bold-colon")
+    definition = _DEFINITION.match(text)
+    if definition is None or i == 0:
+        return None
+    above = scanned[i - 1]
+    name = above.visible.strip()
+    if (above.dropped or above.fence or (i - 1) in headings or not name
+            or _indent(above.visible) > 0 or _DEFINITION.match(name) or _TERM.match(name)
+            or not _is_plain(name, _ORDERED.match(above.visible),
+                             marker_at(scanned, i - 1, headings))
+            or not _starts_block(scanned, i - 1, headings)):
+        return None
+    return (i - 1, name, definition.group(1).rstrip(), "definition-list")
 
 
 @dataclass
@@ -191,9 +215,13 @@ class _Open:
     first: int                      # 0-based line index
     last: int
     attrs: dict
+    rest: str = ""                  # the first line after its number or marker
     column: int = 0                 # a step's content column
-    in_step: Optional["_Open"] = None
-    quoted: bool = False            # a warning written in a block quote
+    parent: Optional["_Open"] = None    # the step this sits inside
+    own_open: bool = True           # a step still taking lines as its own text
+    children: int = 0
+    quoted: bool = False            # a warning written as an alert block
+    tail: list = field(default_factory=list)
 
 
 def _sections(text: str, doc_id: str, title: Optional[str],
@@ -231,22 +259,16 @@ def _trim(scanned: list[_Line], first: int, end: int) -> Optional[tuple[int, int
     return (first, last) if last >= first else None
 
 
-def _walk(scanned: list[_Line], body_first: int, end: int, glossary: bool) -> list[_Open]:
+def _walk(scanned: list[_Line], body_first: int, end: int, glossary: bool,
+          headings: frozenset) -> list[_Open]:
     """The steps, warnings and terms in one section's own lines."""
     found: list[_Open] = []
-    step: Optional[_Open] = None
+    stack: list[_Open] = []         # the list items the current line sits inside
     warning: Optional[_Open] = None
     term: Optional[_Open] = None
-    fence_in_step = False
+    fence_owner: Optional[_Open] = None
+    top_level = 0
     blank_seen = False
-
-    def close_step() -> None:
-        nonlocal step
-        step = None
-
-    def close_inline() -> None:
-        nonlocal warning, term
-        warning = term = None
 
     for i in range(body_first, end):
         line = scanned[i]
@@ -254,90 +276,118 @@ def _walk(scanned: list[_Line], body_first: int, end: int, glossary: bool) -> li
             continue
         if line.fence:
             if line.fence == "open":
-                close_inline()
-                fence_in_step = step is not None and _indent(line.raw) >= step.column
-                if not fence_in_step:
-                    close_step()
-            if fence_in_step and step is not None:
-                step.last = i
+                warning = term = None
+                indent = _indent(line.raw)
+                while stack and indent < stack[-1].column:
+                    stack.pop()
+                fence_owner = stack[-1] if stack and stack[-1].own_open else None
+            if fence_owner is not None:
+                fence_owner.last = i
             blank_seen = False
             continue
         if _is_blank(line):
-            close_inline()
+            warning = term = None
             blank_seen = True
             continue
 
         indent = _indent(line.visible)
         text = line.visible.strip()
-        inside = step is not None and indent >= step.column
-        marker = marker_of(line)
+        marker = marker_at(scanned, i, headings)
         ordered = _ORDERED.match(line.visible)
-
-        if step is not None and not inside:
-            lazy = (not blank_seen and marker is None and ordered is None
-                    and not text.startswith(">") and not _BULLET.match(text)
-                    and not text.startswith("|"))
-            if lazy:
-                inside = True
-            else:
-                close_step()
-                close_inline()
+        lazy = not blank_seen and _is_plain(text, ordered, marker)
         blank_seen = False
+        if not lazy:
+            while stack and indent < stack[-1].column:
+                stack.pop()
+        top = stack[-1] if stack else None
 
-        if inside:
-            step.last = i
-        elif ordered is not None:
-            close_inline()
-            marker_text = ordered.group(2)
-            step = _Open("step", i, i, {"marker": marker_text},
-                         column=len(ordered.group(1)) + len(marker_text) + len(ordered.group(3)))
-            found.append(step)
+        entry = term_at(scanned, i, headings, glossary)
+        if entry is not None:
+            warning = None
+            term = _Open("term", entry[0], i, {"term": entry[1], "form": entry[3]},
+                         rest=entry[2])
+            found.append(term)
             continue
+        if marker is None and warning is not None and warning.parent is top \
+                and (text.startswith(">") if warning.quoted else ordered is None):
+            warning.last = i
+            continue
+        warning = None
+        if term is not None and marker is None and ordered is None \
+                and line.visible.startswith("  "):
+            term.last = i
+            term.tail.append(text)
+            continue
+        term = None
 
+        if ordered is not None and (top is not None or indent <= 3):
+            if top is not None:
+                top.own_open = False
+                top.children += 1
+                number, path = top.children, top.attrs["path"] + [top.children]
+            else:
+                top_level += 1
+                number, path = top_level, [top_level]
+            step = _Open("step", i, i,
+                         {"ordinal": number, "path": path, "marker": ordered.group(2)},
+                         rest=ordered.group(4).rstrip(), parent=top,
+                         column=indent + len(ordered.group(2)) + len(ordered.group(3)))
+            found.append(step)
+            stack.append(step)
+            continue
         if marker is not None:
-            term = None
+            if top is not None:
+                top.own_open = False
             warning = _Open("warning", i, i, {"type": marker[0], "marker": marker[1]},
-                            in_step=step if inside else None,
-                            quoted=text.startswith(">"))
+                            rest=marker[2], parent=top, quoted=marker[1].startswith(">"))
             found.append(warning)
             continue
-        if warning is not None:
-            if warning.quoted and not text.startswith(">"):
-                warning = None
-            elif (warning.in_step is None) == (not inside):
-                warning.last = i
-                continue
-            else:
-                warning = None
-        if glossary:
-            entry = _term_of(line)
-            if entry is not None:
-                term = _Open("term", i, i, {"term": entry[0], "definition": entry[1]})
-                found.append(term)
-                continue
-            definition = _DEFINITION.match(text)
-            if definition is not None and i > body_first:
-                before = scanned[i - 1]
-                named = (not before.dropped and not before.fence
-                         and before.visible.strip() and term is None)
-                if named:
-                    term = _Open("term", i - 1, i, {
-                        "term": before.visible.strip(),
-                        "definition": definition.group(1).strip()})
-                    found.append(term)
-                    continue
-            if term is not None:
-                term.last = i
+        if top is not None and top.own_open:
+            top.last = i
     return found
+
+
+def _cut_indent(text: str, width: int) -> str:
+    cut = 0
+    while cut < width and cut < len(text) and text[cut] == " ":
+        cut += 1
+    return text[cut:]
+
+
+def _text_of(scanned: list[_Line], item: _Open) -> str:
+    """A step's, warning's or term's text: its lines without the number, the
+    marker, the quote prefix or the item's indent."""
+    if item.kind == "term":
+        return "\n".join([item.attrs["term"], item.rest, *item.tail])
+    out = [item.rest] if (item.rest or item.kind == "step") else []
+    for k in range(item.first + 1, item.last + 1):
+        line = scanned[k]
+        if line.dropped:
+            continue
+        if item.kind == "step" and line.fence:
+            out.append(_cut_indent(line.visible.rstrip(), item.column))
+            continue
+        part = line.visible.strip()
+        if item.quoted:
+            part = part[1:] if part.startswith(">") else part
+            part = part[1:] if part.startswith(" ") else part
+        out.append(part.rstrip())
+    return "\n".join(out)
+
+
+def step_id(procedure_id: str, path: list) -> str:
+    return f"{procedure_id}__step-" + "-".join(f"{n:03d}" for n in path)
 
 
 def _extract(text: str, doc_id: str, title: Optional[str]) -> list[Piece]:
     scanned = _scan(text)
+    headings = frozenset(n.heading.line for n in layout(text, doc_id))
     pieces: list[Piece] = []
 
     def piece(kind: str, piece_id: str, parent: str, section: dict,
-              first: int, last: int, attrs: dict) -> Piece:
-        body = span_text(scanned, first + 1, last + 1)
+              first: int, last: int, attrs: dict, body: Optional[str] = None) -> Piece:
+        if body is None:
+            body = span_text(scanned, first + 1, last + 1)
         made = Piece(kind=kind, piece_id=piece_id, parent_id=parent,
                      section_id=section["id"], heading_path=section["path"],
                      first_line=first + 1, last_line=last + 1, text=body,
@@ -355,49 +405,108 @@ def _extract(text: str, doc_id: str, title: Optional[str]) -> list[Piece]:
               {"heading": section["heading"]})
         body_first = section["first"] + 1 if has_heading else section["first"]
         glossary = section["heading"].strip().casefold() in GLOSSARY_HEADINGS
-        found = _walk(scanned, body_first, section["end"], glossary)
+        found = _walk(scanned, body_first, section["end"], glossary, headings)
 
         steps = [f for f in found if f.kind == "step"]
         procedure_id = f"{sid}__procedure"
         if steps:
             piece("procedure", procedure_id, sid, section, span[0], span[1],
                   {"step_count": len(steps)})
-        step_ids: dict[int, str] = {}
+        ids: dict[int, str] = {}
         counters = {"warning": 0, "term": 0}
         for item in found:
+            body = _text_of(scanned, item)
             if item.kind == "step":
-                ordinal = len(step_ids) + 1
-                step_ids[id(item)] = f"{procedure_id}__step-{ordinal:03d}"
-                piece("step", step_ids[id(item)], procedure_id, section,
-                      item.first, item.last, {"ordinal": ordinal, **item.attrs})
+                ids[id(item)] = step_id(procedure_id, item.attrs["path"])
+                parent = ids[id(item.parent)] if item.parent is not None else procedure_id
+                piece("step", ids[id(item)], parent, section,
+                      item.first, item.last, dict(item.attrs), body)
                 continue
             counters[item.kind] += 1
             number = counters[item.kind]
             if item.kind == "warning":
-                if item.in_step is not None:
-                    parent, on = step_ids[id(item.in_step)], "step"
+                if item.parent is not None:
+                    parent, on = ids[id(item.parent)], "step"
                 elif steps:
                     parent, on = procedure_id, "procedure"
                 else:
                     parent, on = sid, "section"
                 piece("warning", f"{sid}__warning-{number:03d}", parent, section,
-                      item.first, item.last, {**item.attrs, "attached_to": on})
+                      item.first, item.last, {**item.attrs, "attached_to": on}, body)
             else:
                 piece("term", f"{sid}__term-{number:03d}", sid, section,
-                      item.first, item.last, dict(item.attrs))
+                      item.first, item.last,
+                      {**item.attrs, "definition": "\n".join([item.rest, *item.tail])}, body)
     return pieces
+
+
+def _count_items(scanned: list[_Line], first: int, end: int,
+                 headings: frozenset) -> int:
+    """Ordered-list items in lines ``first..end`` (0-based, end exclusive),
+    counted without building a step: an item at the margin, or one indented
+    under the item above it."""
+    columns: list[int] = []
+    count = 0
+    blank_seen = False
+    for i in range(first, end):
+        line = scanned[i]
+        if line.dropped:
+            continue
+        if line.fence:
+            if line.fence == "open":
+                while columns and _indent(line.raw) < columns[-1]:
+                    columns.pop()
+            blank_seen = False
+            continue
+        if _is_blank(line):
+            blank_seen = True
+            continue
+        indent = _indent(line.visible)
+        hit = _ORDERED.match(line.visible)
+        lazy = not blank_seen and _is_plain(line.visible.strip(), hit,
+                                             marker_at(scanned, i, headings))
+        blank_seen = False
+        if not lazy:
+            while columns and indent < columns[-1]:
+                columns.pop()
+        if hit is not None and (columns or indent <= 3):
+            count += 1
+            columns.append(indent + len(hit.group(2)) + len(hit.group(3)))
+    return count
+
+
+def _cited(scanned: list[_Line], piece: Piece) -> bool:
+    """Every line of the piece's text is in the lines it cites, in order."""
+    lines = [l.visible for l in scanned[piece.first_line - 1:piece.last_line]
+             if not l.dropped]
+    row = col = 0
+    for want in piece.text.split("\n"):
+        if not want:
+            continue
+        while row < len(lines):
+            at = lines[row].find(want, col)
+            if at >= 0:
+                col = at + len(want)
+                break
+            row, col = row + 1, 0
+        else:
+            return False
+    return True
 
 
 def check_conservation(text: str, pieces: list[Piece]) -> list[Violation]:
     """Recount from the source. An empty list means every check holds.
 
-    * ``warning_count``: marker lines in the file == warning pieces.
-    * ``step_count``: ordered-list items under each procedure == its steps,
-      and items in the whole file == steps in the whole file.
-    * ``term_count``: glossary entries == term pieces.
-    * ``text_hash``: each piece's text is the lines it cites.
-    * ``parent``: a step belongs to a procedure, a warning to a step, procedure
-      or section that exists, and no id is used twice.
+    * ``warning_count``: marker lines in the file == warning pieces, in total
+      and for each type.
+    * ``step_count``: ordered-list items in each section == its steps, sub-steps
+      included; a section has a procedure exactly when it has an item; and
+      items in the whole file == steps in the whole file.
+    * ``term_count``: term entries == term pieces.
+    * ``text_hash``: each piece's hash is of its text, and its text is in the
+      lines it cites. A section's and a procedure's text IS those lines.
+    * ``parent``: a step belongs to a procedure or a step, a warning to a step,
+      procedure or section that exists, and no id is used twice.
     """
     scanned = _scan(text)
     out: list[Violation] = []
@@ -408,66 +517,55 @@ def check_conservation(text: str, pieces: list[Piece]) -> list[Violation]:
     def of(kind: str) -> list[Piece]:
         return by_kind.get(kind, [])
 
-    markers = sum(1 for l in scanned if marker_of(l) is not None)
-    if markers != len(of("warning")):
-        out.append(Violation("warning_count", 0, markers, len(of("warning"))))
-
-    def items(first_line: int, last_line: int) -> int:
-        base: Optional[int] = None
-        count = 0
-        for l in scanned[first_line - 1:last_line]:
-            if l.dropped or l.fence:
-                continue
-            hit = _ORDERED.match(l.visible)
-            if hit is None:
-                continue
-            if base is None:
-                base = len(hit.group(1))
-            if len(hit.group(1)) == base:
-                count += 1
-        return count
-
     sections = of("section")
+    headings = frozenset(s.first_line - 1 for s in sections if s.attrs.get("heading"))
+
+    markers: dict[str, int] = {}
+    for i in range(len(scanned)):
+        hit = marker_at(scanned, i, headings)
+        if hit is not None:
+            markers[hit[0]] = markers.get(hit[0], 0) + 1
+    if sum(markers.values()) != len(of("warning")):
+        out.append(Violation("warning_count", 0, sum(markers.values()), len(of("warning"))))
+    for kind in (*WARNING_TYPES, UNTYPED):
+        got = sum(1 for w in of("warning") if w.attrs.get("type") == kind)
+        if markers.get(kind, 0) != got:
+            out.append(Violation("warning_count", 0, markers.get(kind, 0), got))
+
     total = 0
-    procedures = {p.section_id: p for p in of("procedure")}
+    entries = 0
+    procedures = {p.section_id for p in of("procedure")}
     for section in sections:
-        expected = items(section.first_line + (1 if section.attrs.get("heading") else 0),
-                         section.last_line)
+        heading = str(section.attrs.get("heading", ""))
+        body_first = section.first_line - 1 + (1 if heading else 0)
+        last = min(section.last_line, len(scanned))     # a bad span fails text_hash
+        expected = _count_items(scanned, body_first, last, headings)
         total += expected
         got = sum(1 for s in of("step") if s.section_id == section.piece_id)
         if expected != got or (expected > 0) != (section.piece_id in procedures):
             out.append(Violation("step_count", section.first_line, expected, got))
+        glossary = heading.strip().casefold() in GLOSSARY_HEADINGS
+        entries += sum(1 for i in range(max(body_first, 0), last)
+                       if term_at(scanned, i, headings, glossary) is not None)
     if total != len(of("step")):
         out.append(Violation("step_count", 0, total, len(of("step"))))
-
-    entries = 0
-    for section in sections:
-        if str(section.attrs.get("heading", "")).strip().casefold() not in GLOSSARY_HEADINGS:
-            continue
-        lines = scanned[section.first_line:section.last_line]
-        for n, l in enumerate(lines):
-            if _term_of(l) is not None:
-                entries += 1
-            elif (not l.dropped and not l.fence and marker_of(l) is None
-                  and _DEFINITION.match(l.visible.strip()) and n > 0
-                  and lines[n - 1].visible.strip() and not lines[n - 1].fence
-                  and _term_of(lines[n - 1]) is None
-                  and not _DEFINITION.match(lines[n - 1].visible.strip())):
-                entries += 1
     if entries != len(of("term")):
         out.append(Violation("term_count", 0, entries, len(of("term"))))
 
     for p in pieces:
-        cited = span_text(scanned, p.first_line, p.last_line)
-        if not (1 <= p.first_line <= p.last_line <= len(scanned)) \
-                or _sha(cited) != p.text_sha256 or _sha(p.text) != p.text_sha256:
+        ok = 1 <= p.first_line <= p.last_line <= len(scanned) and _sha(p.text) == p.text_sha256
+        if ok and p.kind in ("section", "procedure"):
+            ok = p.text == span_text(scanned, p.first_line, p.last_line)
+        elif ok:
+            ok = _cited(scanned, p)
+        if not ok:
             out.append(Violation("text_hash", p.first_line, 1, 0))
 
     ids = [p.piece_id for p in pieces]
     if len(set(ids)) != len(ids):
         out.append(Violation("parent", 0, len(ids), len(set(ids))))
     kind_of = {p.piece_id: p.kind for p in pieces}
-    allowed = {"step": ("procedure",), "warning": ("step", "procedure", "section"),
+    allowed = {"step": ("procedure", "step"), "warning": ("step", "procedure", "section"),
                "term": ("section",), "procedure": ("section",)}
     for p in pieces:
         if p.kind in allowed and kind_of.get(p.parent_id) not in allowed[p.kind]:

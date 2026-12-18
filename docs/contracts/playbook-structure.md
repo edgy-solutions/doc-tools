@@ -234,7 +234,8 @@ by rule, and the conservation checks. Nothing else in this file is built.
 | --- | --- |
 | The rules and the conservation checks | `doc_tools/utils/md_structure.py` |
 | The flag, the declared scope, and the per-file refusal | `doc_tools/assets/playbook_ingestion.py` |
-| The fixtures and one golden per fixture | `tests/fixtures/playbook_structure/`, over `tests/fixtures/playbook_quality/` |
+| The goldens: tr's five hand-written structure fixtures (#261) | `tests/fixtures/playbook_structure/` |
+| This lane's fixtures, and one generated golden per file | `tests/fixtures/playbook_structure_rules/`, over `tests/fixtures/playbook_quality/` |
 | The tests, including the planted faults | `tests/test_md_structure.py` |
 
 **The flag is `PLAYBOOK_STRUCTURE_ENABLED` and it defaults to off.** With it
@@ -251,44 +252,63 @@ pieces yet. The flag does three things only:
 
 ### The rules
 
+tr's five expected files were written by hand before the extractor read them,
+and the extractor gives each of them exactly. Where the contract was silent, tr
+proposed a rule and marked it unruled. The extractor follows all 15 points tr marked unruled.
+They are proposals until the architect rules, and they are listed below under
+"Open points".
+
 - **Section.** Every heading the chunker places, with the lines it owns up to
   the next heading. Text before the first heading, and a file with no heading,
   are sections too. A section's id is the chunker's section id.
 - **Procedure.** A section that owns at least one ordered-list item. There is
-  one procedure per section, however many lists the section holds.
-- **Step.** One ordered-list item at the list's own indent, with the lines that
-  continue it. A nested list, a fenced block or a paragraph indented under an
-  item is part of that step's text. The step's number is its position; the
-  number the author printed is kept beside it.
-- **Warning.** A line that starts with a declared marker, up to the next blank
-  line or the next marker. The marker forms are:
-  - `> [!LABEL]`, an alert block. Any label is a marker.
-  - `**Label:**` or `**Label**:` at the start of a line, in any case, and the
-    same with underscores.
-  - `LABEL:` in capitals at the start of a line.
-  - Any of those label forms after a leading `>`.
-- **Warning type.** `warning`, `caution` or `note` when the label is that word.
-  The labels `danger`, `important`, `attention`, `notice`, `hazard` and `tip`,
-  and any other alert label, are `untyped`. No other bold or capital label is
-  a marker.
-- **Where a warning attaches.** To the step it is indented under; otherwise to
-  its section's procedure; otherwise to its section.
-- **Term.** Only in a section headed `Terms`, `Glossary`, `Definitions`,
-  `Terminology` or `Terms and definitions`. An entry is `**Term**: definition`
-  (also with a dash, or as a bullet), or a term line followed by a line that
-  starts `: `.
-- **Text.** Every piece's text is the lines it cites, with HTML comments cut
-  out as the chunker cuts them. Lines are counted from 1.
+  one procedure per section, however many lists the section holds. A
+  sub-section with a list of its own is a procedure of its own.
+- **Step.** One ordered-list item. A top-level item is numbered by its position
+  among the section's top-level items, across every list in the section and
+  whatever number is written. The number the author printed is kept beside it.
+- **Sub-step.** An ordered item indented under a step is a step of its own,
+  numbered within its parent: `[3, 1]` is the first sub-step of step 3. Its
+  parent is the step, and its id ends `step-003-001`.
+- **A step's lines and text.** Its lines run from its number to the line before
+  its first sub-step or marked warning, or to the end of the item. Its text is
+  those lines with the number and the item's indent removed. A fenced block, a
+  bullet list or a second paragraph inside the item, before any sub-step or
+  warning, is part of the step. Anything in the item after its first sub-step
+  or warning is in no step; it stays in the section's chunk.
+- **Warning.** A declared marker, and the lines that continue it. The list is:
+  - `> [!WARNING]`, `> [!CAUTION]`, `> [!NOTE]`: an alert block. It runs while
+    the lines start with `>`.
+  - `> [!ANY OTHER WORD]`: an alert block stored `untyped`.
+  - `**Warning:**`, `**Caution:**` or `**Note:**` at the start of a paragraph.
+    It runs to the next blank line.
+
+  Nothing else is a marker. `**Danger:**` and `**Owner:**` are plain prose.
+- **A warning's lines and text.** Its lines include the marker line. Its text
+  leaves out the marker and the `>` prefixes. A warning inside a step is a
+  piece of its own and is not part of the step's text.
+- **Warning type.** `warning`, `caution` or `note`, from the marker's word and
+  never a guess.
+- **Where a warning attaches.** To the step it is indented under, a sub-step
+  included; otherwise to its section's procedure; otherwise to its section.
+- **Term.** `**Term**: definition`, as a paragraph or a bullet, in a section
+  headed `Terms` or `Glossary`. Also a definition list under any heading: a
+  term line that starts a paragraph, then a line that starts `: `. Lines
+  indented by two spaces or more continue the definition. In a glossary,
+  `**Note**:` with the colon outside the bold is a term named Note.
+- **Fences and comments.** A numbered line, a marker or a term inside a fenced
+  code block or an HTML comment is none of those.
+- **Lines.** Counted from 1, inclusive.
 
 ### The conservation checks
 
 | Check | What must hold |
 | --- | --- |
-| `warning_count` | marker lines in the file equal warning pieces |
-| `step_count` | ordered-list items in each section equal that section's steps; a section has a procedure exactly when it has items |
-| `term_count` | glossary entries equal term pieces |
-| `text_hash` | each piece's text is the lines it cites |
-| `parent` | a step belongs to a procedure; a warning to a step, procedure or section that exists; no id is used twice |
+| `warning_count` | marker lines in the file equal warning pieces, in total and for each type |
+| `step_count` | ordered-list items in each section equal that section's steps, sub-steps included; a section has a procedure exactly when it has items |
+| `term_count` | term entries equal term pieces |
+| `text_hash` | each piece's hash is of its text, and its text is in the lines it cites, in order; a section's text is exactly its lines |
+| `parent` | a step belongs to a procedure or a step; a warning to a step, procedure or section that exists; no id is used twice |
 
 Source and scope are checked when a piece is stamped: an empty repository,
 path, commit or scope is refused.
@@ -296,21 +316,50 @@ path, commit or scope is refused.
 A failure message names checks, counts and line numbers. It never quotes the
 document, and the ingest log carries the check names only.
 
+### Open points
+
+**Not ruled: the 15 points tr marked unruled.** The extractor follows each. tr's
+packet to the architect of 2026-12-18 groups them as: the marker list; a bold
+label that is not on it; a warning inside a list item; what makes a glossary
+and the definition-list syntax; how sub-steps are numbered; two lists in one
+section.
+
+**Not ruled, and beyond tr's fixtures.** Each is this build's choice, held by
+a test, and none of tr's five files exercises it:
+
+- A marker's word is read in any letter case: `> [!caution]`, `**NOTE:**`.
+- An alert may carry text on the marker line: `> [!NOTE] text`.
+- `**Warning:**` may stand alone on its line, with the text below it.
+- A fenced block, a bullet list or a second paragraph inside a step is part of
+  that step's text. tr's self-check stops a step's text at the first blank
+  line.
+
+**Left out of the marker list on purpose, pending a ruling.** Each of these is
+a way a real warning could be written, and each is read as plain prose today.
+The text is still in the section's chunk; it is not a warning piece:
+
+- `WARNING:` in bare capitals, and `Warning:` with no bold.
+- `**Warning**:` with the colon outside the bold.
+- `__Warning:__` with underscores.
+- `> **Warning:**`, a bold label inside a plain block quote.
+- `- **Warning:**` or `2. **Warning:**`, a marker that opens a list item.
+- `**Warning:**` on a line that does not start a paragraph.
+- `**Danger:**`, `**Important:**` and every other bold label.
+
 ### Known gaps in the rules
 
-- **Steps laid out as a table are not found.** tr's fixture 01 has one.
+- **Steps laid out as a table are not found.** tr's chunk fixture 01 has one.
 - **A marker in an indented code block is read as a warning.** A fenced block
   is the way to quote one. Showing a doubtful warning costs less than hiding a
   real one.
-- **A warning written as a list item**, such as `2. **Warning:** ...`, is a
-  step and not a warning.
-- **A plain `Note:` that is neither bold nor in capitals is not a marker.**
+- **Text in a step after its first sub-step or warning is in no step.**
 - **A file cannot yet narrow its scope in its front matter.** Every piece
   takes the repository's scope.
 - **Piece ids for steps, warnings and terms are positional.** Inserting a step
   renumbers the ones after it. That is safe only while section 7 holds: a
   document's pieces are replaced in one write.
-- **The goldens were generated from the extractor and then read line by
-  line.** The contract's example (section 8) and tr's expected files are the
-  two checks written by hand.
-
+- **The conflict cases in tr's fixtures are not built.** They need stored
+  pieces, a review ledger and a reader, and none exists yet.
+- **This lane's own goldens were generated from the extractor and then read
+  line by line.** The contract's example (section 8) and tr's expected files
+  are the checks written by hand.

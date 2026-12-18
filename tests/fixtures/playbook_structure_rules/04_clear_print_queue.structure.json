@@ -44,9 +44,12 @@
       ],
       "attrs": {
         "ordinal": 1,
+        "path": [
+          1
+        ],
         "marker": "1."
       },
-      "text": "1. Pause the queue."
+      "text": "Pause the queue."
     },
     {
       "kind": "step",
@@ -58,9 +61,12 @@
       ],
       "attrs": {
         "ordinal": 2,
+        "path": [
+          2
+        ],
         "marker": "2."
       },
-      "text": "2. Delete jobs older than one hour."
+      "text": "Delete jobs older than one hour."
     },
     {
       "kind": "step",
@@ -72,9 +78,12 @@
       ],
       "attrs": {
         "ordinal": 3,
+        "path": [
+          3
+        ],
         "marker": "3."
       },
-      "text": "3. Resume the queue."
+      "text": "Resume the queue."
     }
   ]
 }
