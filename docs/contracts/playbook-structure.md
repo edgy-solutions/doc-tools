@@ -213,7 +213,7 @@ Ruled with them:
 ## 10. Owed elsewhere, and not covered
 
 - **Enforcing access scope on reads** is invincible-agent's. So is using the precedence order when answering.
-- **The review ledger and the reviewer tool are not built.** The ledger's storage and schema are not designed here. The reviewer's screen is decided later.
+- **The review ledger and a command-line reviewer tool are built** (section 13). The reviewer's screen is still decided later.
 - **The ontology class for a playbook** is still missing on Lane 1's side, as the playbook contract already records.
 - **Vector store properties.** Each new property must be added in two places in the code, or it does nothing on a cluster that already has the collection. The playbook contract records this trap.
 - **Not covered here:** how canonical tools and terms are created and merged, images in playbooks, and formats other than markdown.
@@ -363,3 +363,74 @@ The text is still in the section's chunk; it is not a warning piece:
 - **This lane's own goldens were generated from the extractor and then read
   line by line.** The contract's example (section 8) and tr's expected files
   are the checks written by hand.
+
+## 13. What is built: the review ledger
+
+Built: a ledger of review decisions, a command-line reviewer tool, and a
+read-only hook in the ingest. Nothing else about review is built.
+
+**Where it lives.** In an object store or in a directory. Each decision is one
+object. An object is never overwritten and never deleted. For one piece and one
+text hash, the entry with the highest sequence number wins.
+
+**The entry.** One JSON object, schema `review-ledger-entry/1`.
+
+| Field | Meaning |
+| --- | --- |
+| `doc_id` | The document the piece belongs to. |
+| `piece_id` | The piece. It must start with `doc_id`. |
+| `text_sha256` | The hash of the piece's text when it was reviewed. |
+| `status` | `unreviewed`, `approved` or `rejected`. `unreviewed` withdraws an earlier decision. |
+| `reviewer_role` | The reviewer's role. Never blank. |
+| `reviewed_at` | UTC time, to the second. Set by the tool, not typed. |
+| `seq` | 1 for the first entry on this piece and hash, then 2, 3 and on. |
+| `note` | Optional. At most 500 characters, one line. |
+
+**The key.** `<hash of doc_id>/<hash of piece_id>/<text_sha256>/<seq>.json`. The
+first two parts are the first 32 hex characters of a SHA-256. A key carries
+hashes and a number only, so no document or piece identifier appears in a key.
+Under a prefix the ledger can be read for one document.
+
+**How the ingest uses it.**
+
+- It reads the ledger only when `PLAYBOOK_STRUCTURE_ENABLED` is on and
+  `PLAYBOOK_REVIEW_LEDGER` is set. With the flag off, the ledger is never
+  opened. With no ledger, every piece that needs review is `unreviewed`.
+- The ingest code has no write path. The store class it uses has no write
+  method, and a test forbids any module but the reviewer tool from importing
+  the writer.
+- A piece that needs review gets `review_status`, `reviewer_role` and
+  `reviewed_at` on its row.
+- A changed text has a new hash, so no entry matches and the piece is
+  `unreviewed`. If the text is changed back, the old status comes back.
+- A structural piece is not reviewed. An entry against one changes nothing. It
+  is counted as `entries_ignored_structural`. An entry that matches no row is
+  counted as `entries_unmatched`.
+- A malformed entry, an entry for another document, or a gap in a piece's
+  sequence fails that document. It is not skipped. A skipped entry could be the
+  one that rejected a piece, and skipping it would show the piece again. The
+  log carries the error type only.
+
+**The reviewer tool.** `.venv/bin/python tools/review_ledger.py`, from the repo
+root.
+
+- `set --ledger L --doc-id D --piece-id P --text-sha256 H --status S --role R [--note N]`
+  records one decision. It refuses to repeat the latest status, and refuses to
+  withdraw a piece with no entry.
+- `show --ledger L --doc-id D` lists each piece and hash with its latest
+  status, as hashes. It prints no document id, piece id or note.
+
+### Not built, and open
+
+1. No piece needs review yet, because no model extraction exists. Today the
+   ledger changes no row.
+2. The status is applied at ingest. A decision recorded later does not reach a
+   stored row until that document is ingested again or the reader consults the
+   ledger. Not decided.
+3. The entry records the reviewer's role, not who they are. The contract says
+   role.
+4. Nothing stops a person with write access to the bucket from writing or
+   deleting objects by hand. A read-only credential for the ingest is a
+   deployment change and is not made here.
+5. Storage in the object store is this build's choice. It is not ruled.
+6. No chart or values change is made. `PLAYBOOK_REVIEW_LEDGER` is set nowhere.

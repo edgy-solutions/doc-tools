@@ -1,6 +1,6 @@
 # `tools/` — operator scripts for a roll
 
-Five scripts that are run **by hand, from the repo root**, around a pin bump or
+Scripts that are run **by hand, from the repo root**, around a pin bump or
 a release roll. They lived in `scratchpad/` until 2026-11-08, which was wrong in
 two ways: the scratchpad is untracked, so the only copy of a procedure the lane
 depends on was one `rm` from gone; and a `.py` file at the scratchpad root
@@ -16,6 +16,7 @@ grep, and worth keeping true. These are operator tools, not library code.
 | `patch_expect_ca3e7d83.py` | Roll 2 of the `ca3e7d83` pin: writes `corpusGate.expectImage` **from a reading of the running pods**. Applied 2026-11-08 (release rev 59). |
 | `patch_expect_2bf85719.py` | The same write for the earlier `2bf85719` roll. Kept as the second worked example: two of these together show what is procedure and what was per-roll. |
 | `read_index.py` | Reads the pin index. Was `scratchpad/pinread/read_index.py`. |
+| `review_ledger.py` | The reviewer tool for the playbook review ledger: `set` records one decision, `show` lists latest statuses as hashes. The only caller of the ledger's write side (contract `playbook-structure.md` section 13). |
 
 ## The two rules these encode
 
