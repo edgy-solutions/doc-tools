@@ -23,7 +23,10 @@ RULED 2026-12-17, two more places a ``#`` line is never a heading:
     so it is not searchable, and a comment that never closes REFUSES the file
     with an error naming the line it opened on. A chunk's text is therefore
     its line span with comments cut out, not the span verbatim; a line the
-    cut leaves empty is dropped. A heading is still verbatim.
+    cut leaves empty is dropped.
+    RULED 2026-12-18: a comment on a heading line is cut from the HEADING
+    too. The heading is the line's text with comments cut out; the line it
+    is read from is still verbatim in the source.
   - Inside YAML front matter. Front matter is a first line of exactly ``---``
     and everything up to the next line of exactly ``---`` or ``...``. It holds
     no heading and is in NO chunk: the text before the first heading starts
@@ -55,8 +58,10 @@ collision.
 
 Two invariants, enforced in code
 --------------------------------
-1. A chunk's heading is a verbatim substring of the source text, or this module
-   raises ``MarkdownChunkError``. A heading that is not in the file it cites is
+1. A chunk's heading is read from a line that is a verbatim substring of the
+   source text, and is that line's heading text with HTML comments cut out, or
+   this module raises ``MarkdownChunkError``. Where the line holds no comment
+   the heading itself is a verbatim substring. A heading that is not in the file it cites is
    the failure this design exists to prevent (compare
    ``passes/document.py::_verify``).
 2. A file with NO heading gets exactly one chunk, marked ``synthetic: True`` with
@@ -283,10 +288,14 @@ def read_headings(text: str) -> list[MdHeading]:
         if not line.structural:
             continue
         raw = line.raw
-        hit = _ATX.match(raw)
+        if _ATX.match(raw) is None:
+            continue            # the RAW line decides whether this is a heading
+        hit = _ATX.match(line.visible)
         if hit is None:
             continue
         body = _CLOSING_HASHES.sub("", hit.group(2) or "").strip()
+        if line.visible != raw:
+            body = " ".join(body.split())   # close the gap a cut comment leaves
         if not body:
             continue            # a bare hash names nothing and cannot be cited
         found.append(MdHeading(level=len(hit.group(1)), heading=body,
@@ -295,7 +304,19 @@ def read_headings(text: str) -> list[MdHeading]:
 
 
 def _verify(heading: MdHeading, text: str) -> None:
-    if heading.heading_source not in text or heading.heading not in heading.heading_source:
+    source = heading.heading_source
+    if _COMMENT_OPEN in source:
+        # A comment was cut from the line, so the heading is its words in order.
+        at = 0
+        for word in heading.heading.split():
+            at = source.find(word, at)
+            if at < 0:
+                break
+            at += len(word)
+        found = at >= 0
+    else:
+        found = heading.heading in source
+    if source not in text or not found:
         raise MarkdownChunkError(
             f"heading {heading.heading!r} (line {heading.line + 1}) is not a "
             f"verbatim substring of the source; a heading that cannot be found "

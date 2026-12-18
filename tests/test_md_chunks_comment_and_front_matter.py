@@ -149,10 +149,29 @@ def test_comment_markers_in_a_fence_or_inline_code_stay_in_the_text():
     assert "<!-- kept -->" in body and "Use `<!--` and `-->`." in body
 
 
-def test_a_comment_cut_from_a_heading_line_leaves_the_heading_verbatim():
+def test_a_comment_on_a_heading_line_is_cut_from_the_heading_too():
     chunk = split_markdown("# A <!-- note -->\n\nbody\n", "d")[0]
-    assert chunk["heading"] == "A <!-- note -->"
+    assert chunk["heading"] == "A"
+    assert chunk["heading_path"] == ["A"]
+    assert "note" not in chunk["section_id"] and "note" not in chunk["chunk_id"]
     assert chunk["text"] == "# A \n\nbody"
+
+
+def test_a_comment_in_the_middle_of_a_heading_leaves_one_space():
+    chunk = split_markdown("## Restart <!-- draft --> the queue ##\n\nbody\n", "d")[0]
+    assert chunk["heading"] == "Restart the queue"
+
+
+def test_a_heading_without_a_comment_keeps_its_own_spacing():
+    assert _headings("# A  B\n\nx\n") == ["A  B"]
+
+
+def test_a_heading_line_holding_only_a_comment_is_not_a_heading():
+    assert _headings("# <!-- gone -->\n\nx\n# A\n\ny\n") == ["A"]
+
+
+def test_a_comment_before_the_hashes_does_not_make_a_heading():
+    assert _headings("<!-- c --> # no\n# A\n\nx\n") == ["A"]
 
 
 def test_a_heading_after_the_comment_closes_is_a_heading():
@@ -161,7 +180,7 @@ def test_a_heading_after_the_comment_closes_is_a_heading():
 
 
 def test_a_heading_line_that_opens_a_comment_is_still_a_heading():
-    assert _headings("# A <!-- note\n# no\n-->\n## B\n\nx\n") == ["A <!-- note", "B"]
+    assert _headings("# A <!-- note\n# no\n-->\n## B\n\nx\n") == ["A", "B"]
 
 
 def test_a_second_comment_on_the_closing_line_stays_open():

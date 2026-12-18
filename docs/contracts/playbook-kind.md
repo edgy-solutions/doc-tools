@@ -193,9 +193,12 @@ The only chunker in the tree is `doc_tools/utils/xml_chunks.py` (graph → chunk
   re-ingest merges a second outline instead of replacing the first.
 * `_index_chunk` derives the Weaviate uuid as `generate_uuid5(chunk_id)`, so the
   `chunk_id` above is what makes a re-ingest **overwrite** rather than duplicate.
-* **The invariant, taken from `document_outline`:** a chunk's heading must be a
-  verbatim substring of the source file, or raise. A heading that is not in the
-  file it cites is the failure this design exists to prevent.
+* **The invariant, taken from `document_outline`:** the line a chunk's heading
+  is read from must be a verbatim substring of the source file, and the heading
+  must be that line's heading text with HTML comments cut out, or raise. Where
+  the line holds no comment, the heading itself is a verbatim substring. A
+  heading that is not in the file it cites is the failure this design exists
+  to prevent.
 * **A heading-less file gets one chunk, marked synthetic** — never silently.
 * **A `#` line inside an HTML comment is never a heading. RULED 2026-12-17.**
   A comment opens at `<!--` outside a fenced block and closes at the next
@@ -206,10 +209,14 @@ The only chunker in the tree is `doc_tools/utils/xml_chunks.py` (graph → chunk
     A chunk's text is its line span **with comments cut out**; a line the cut
     leaves empty is dropped, and nothing else in the span changes. A heading
     whose only prose is a comment has no prose and gets no chunk.
-  * The heading itself is still verbatim. A comment written on a heading line
-    is cut from the chunk's text but stays in the `heading` property, because
-    a heading that is not a substring of its file cannot be cited.
-  * A heading line that itself opens a comment is still a heading.
+  * **A comment on a heading line is cut from the heading too. RULED
+    2026-12-18.** The `heading` property, the heading path and the ids built
+    from it hold the line's text with the comment cut out, and the space the
+    cut leaves is closed: `# Restart <!-- draft --> the queue` is the heading
+    `Restart the queue`. A heading line that holds nothing but a comment names
+    nothing and is not a heading, as a bare `#` is not.
+  * A heading line that itself opens a comment is still a heading; its text is
+    what comes before the `<!--`.
   * `<!--` quoted in an inline code span, or inside a fenced block, opens
     nothing; a fence marker inside a comment opens nothing.
   * **A comment that never closes refuses the file. RULED 2026-12-17.** The
