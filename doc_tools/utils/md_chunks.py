@@ -98,6 +98,20 @@ class MarkdownChunkError(RuntimeError):
     """An invariant broke, or there was nothing to chunk. Never swallowed."""
 
 
+class UnclosedCommentError(MarkdownChunkError):
+    """An HTML comment opens and never closes. ``line`` is 1-based.
+
+    Its own type so a caller that logs no message text -- a message can quote
+    the document -- can still report the line, which quotes nothing.
+    """
+
+    def __init__(self, line: int):
+        self.line = line
+        super().__init__(
+            f"line {line}: an HTML comment opens with '<!--' and never "
+            f"closes; refusing the file rather than hiding everything after it")
+
+
 @dataclass(frozen=True)
 class MdHeading:
     """One ATX heading as read, with enough to verify it against the source."""
@@ -249,9 +263,7 @@ def _scan(text: str) -> list[_Line]:
                 fence = None
         out.append(_Line(raw, raw, False, False))
     if in_comment:
-        raise MarkdownChunkError(
-            f"line {opened_on + 1}: an HTML comment opens with '<!--' and never "
-            f"closes; refusing the file rather than hiding everything after it")
+        raise UnclosedCommentError(opened_on + 1)
     return out
 
 

@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 
 from doc_tools.utils.md_chunks import (
-    MarkdownChunkError, front_matter_lines, layout, read_headings, split_markdown,
+    MarkdownChunkError, UnclosedCommentError, front_matter_lines, layout, read_headings,
+    split_markdown,
 )
 
 HERE = Path(__file__).parent / "fixtures" / "playbook_quality"
@@ -180,9 +181,10 @@ def test_a_comment_opener_on_a_fence_line_opens_nothing():
 ])
 def test_an_unclosed_comment_refuses_the_file_and_names_the_line(text, line):
     for call in (read_headings, lambda t: layout(t, "d"), lambda t: split_markdown(t, "d")):
-        with pytest.raises(MarkdownChunkError, match=rf"^line {line}: an HTML comment") as caught:
+        with pytest.raises(UnclosedCommentError, match=rf"^line {line}: an HTML comment") as caught:
             call(text)
-        assert "never closes" in str(caught.value)
+        assert "never closes" in str(caught.value) and caught.value.line == line
+        assert isinstance(caught.value, MarkdownChunkError)
 
 
 def test_an_opener_that_is_not_a_comment_does_not_refuse_the_file():

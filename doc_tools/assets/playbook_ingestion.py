@@ -32,7 +32,9 @@ from doc_tools.assets.semantic_assets import (
 from doc_tools.plugins.playbook import PlaybookPlugin
 from doc_tools.utils import content_kind
 from doc_tools.utils.dagster_resources import Neo4jResource, WeaviateResource
-from doc_tools.utils.md_chunks import MarkdownChunkError, chunk_markdown, playbook_doc_id
+from doc_tools.utils.md_chunks import (
+    MarkdownChunkError, UnclosedCommentError, chunk_markdown, playbook_doc_id,
+)
 
 logger = get_dagster_logger()
 
@@ -200,7 +202,10 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                     plan = plan_playbook(text, repo_name, config.git_repo_url, repo_path, revision)
                 except (PlaybookIngestError, MarkdownChunkError, UnicodeDecodeError) as e:
                     counts["failed"] += 1
-                    logger.error(f"playbook file failed: {repo_path}: {type(e).__name__}")
+                    # Only the type is logged, because a message can quote the
+                    # document. A line number quotes nothing, so it is added.
+                    where = f" at line {e.line}" if isinstance(e, UnclosedCommentError) else ""
+                    logger.error(f"playbook file failed: {repo_path}: {type(e).__name__}{where}")
                     continue
                 exists, stored = _stored_content_sha(neo4j_client, plan["doc_id"])
                 if exists and stored != plan["content_sha256"]:

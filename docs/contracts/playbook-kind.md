@@ -214,7 +214,9 @@ The only chunker in the tree is `doc_tools/utils/xml_chunks.py` (graph → chunk
     nothing; a fence marker inside a comment opens nothing.
   * **A comment that never closes refuses the file. RULED 2026-12-17.** The
     error names the line the `<!--` is on. Reading it as CommonMark does would
-    cut everything after it out of every chunk and report nothing.
+    cut everything after it out of every chunk and report nothing. The ingest
+    fails that file only, and its log line carries the line number; it still
+    logs no message text, because a message can quote the document.
   * A file that holds nothing but comments (and front matter) **raises**.
 * **A `#` line inside YAML front matter is never a heading, and front matter is
   in no chunk. RULED 2026-12-17.** Front matter is a first line of exactly
