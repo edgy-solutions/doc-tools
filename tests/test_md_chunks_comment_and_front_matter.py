@@ -52,10 +52,33 @@ def test_the_chunks_cut_are_the_chunks_expected(stem):
     lines = text.splitlines()
     got = [(c["heading"], c["heading_path"], c["text"])
            for c in split_markdown(text, exp["doc_id"], title=exp["title"])]
-    want = [(c["heading"], c["heading_path"],
-             "\n".join(lines[c["lines"][0] - 1:c["lines"][1]]).strip())
+    want = [(c["heading"], c["heading_path"], _expected_text(lines, c))
             for c in exp["chunks"]]
     assert got == want
+
+
+def _expected_text(lines, chunk):
+    """The chunk's line span, less the lines the fixture says are cut from it.
+
+    ``excluded_lines`` is hand-written in the expected file: whole lines that
+    lie inside the span and are in no chunk (an HTML comment).
+    """
+    first, last = chunk["lines"]
+    cut = set(chunk.get("excluded_lines", []))
+    assert all(first < n <= last for n in cut)
+    return "\n".join(lines[n - 1] for n in range(first, last + 1) if n not in cut).strip()
+
+
+def test_only_the_comment_fixture_excludes_lines_and_they_are_the_comment():
+    excluded = {}
+    for stem in STEMS:
+        text, exp = _load(stem)
+        for c in exp["chunks"]:
+            if "excluded_lines" in c:
+                excluded[stem] = [text.splitlines()[n - 1] for n in c["excluded_lines"]]
+    assert list(excluded) == ["02_rebuild_index"]
+    block = excluded["02_rebuild_index"]
+    assert block[0] == "<!--" and block[-1] == "-->" and len(block) == 4
 
 
 def test_the_two_ruled_fixtures_hold_the_cases_they_are_named_for():
@@ -81,10 +104,54 @@ def test_a_hash_line_inside_a_comment_is_not_a_heading():
     assert list(nodes[1].path) == ["A", "B"]
 
 
-def test_the_comment_text_stays_in_the_enclosing_chunk():
+def test_the_comment_text_is_in_no_chunk():
     text = "# A\n\nbody\n\n<!--\n# Hidden\nold text\n-->\n\n## B\n\nmore\n"
-    first = split_markdown(text, "d")[0]
-    assert first["heading"] == "A" and "# Hidden\nold text" in first["text"]
+    chunks = split_markdown(text, "d")
+    assert [c["text"] for c in chunks] == ["# A\n\nbody", "## B\n\nmore"]
+    assert not any("Hidden" in c["text"] or "old text" in c["text"] or "<!--" in c["text"]
+                   or "-->" in c["text"] for c in chunks)
+
+
+def test_a_comment_is_cut_out_of_the_middle_of_a_line():
+    text = "# A\n\nkeep <!-- drop --> this <!-- and\nthis\n--> too\n"
+    assert split_markdown(text, "d")[0]["text"] == "# A\n\nkeep  this \n too"
+
+
+def test_a_line_the_cut_empties_is_dropped_and_blank_lines_are_kept():
+    text = "# A\n\none\n<!-- gone -->\ntwo\n\nthree\n"
+    assert split_markdown(text, "d")[0]["text"] == "# A\n\none\ntwo\n\nthree"
+
+
+def test_a_heading_whose_only_prose_is_a_comment_gets_no_chunk():
+    text = "# A\n\n<!-- nothing live -->\n\n## B\n\nmore\n"
+    assert [c["heading"] for c in split_markdown(text, "d")] == ["B"]
+
+
+def test_a_comment_before_the_first_heading_makes_no_preamble_chunk():
+    text = "<!-- licence note -->\n\n# A\n\nbody\n"
+    assert [c["heading"] for c in split_markdown(text, "d", title="file")] == ["A"]
+
+
+def test_a_comment_in_a_heading_less_file_is_cut():
+    chunks = split_markdown("Only prose.\n<!-- hidden -->\n", "d")
+    assert chunks[0]["synthetic"] is True and chunks[0]["text"] == "Only prose."
+
+
+def test_a_file_of_comments_alone_is_refused():
+    with pytest.raises(MarkdownChunkError, match="nothing but front matter and HTML comments"):
+        split_markdown("<!--\n# old\ntext\n-->\n", "d")
+
+
+def test_comment_markers_in_a_fence_or_inline_code_stay_in_the_text():
+    text = "# A\n\n```\n<!-- kept -->\n```\n\nUse `<!--` and `-->`.\n"
+    body = split_markdown(text, "d")[0]["text"]
+    assert "<!-- kept -->" in body and "Use `<!--` and `-->`." in body
+
+
+def test_a_comment_cut_from_a_heading_line_leaves_the_heading_verbatim():
+    chunk = split_markdown("# A <!-- note -->\n\nbody\n", "d")[0]
+    assert chunk["heading"] == "A <!-- note -->"
+    assert chunk["text"] == "# A \n\nbody"
 
 
 def test_a_heading_after_the_comment_closes_is_a_heading():
@@ -100,10 +167,27 @@ def test_a_second_comment_on_the_closing_line_stays_open():
     assert _headings("<!-- a --> <!-- b\n# no\n-->\n# A\n\nx\n") == ["A"]
 
 
-def test_an_unclosed_comment_runs_to_the_end_of_the_file():
-    text = "# A\n\nbody\n\n<!--\n# no\n## neither\n"
-    assert _headings(text) == ["A"]
-    assert "## neither" in split_markdown(text, "d")[0]["text"]
+def test_a_comment_opener_on_a_fence_line_opens_nothing():
+    assert _headings("# A\n\n```html <!--\ncode\n```\n\n## B\n\nx\n") == ["A", "B"]
+
+
+@pytest.mark.parametrize("text,line", [
+    ("# A\n\nbody\n\n<!--\n# no\n## neither\n", 5),
+    ("# A\n\nbody <!-- starts here\nmore\n", 3),
+    ("<!-- one --> fine\n\n# A\n\n<!-- two --> <!-- three\n", 5),
+    ("no heading at all\n<!--\n", 2),
+    ("---\nt: 1\n---\n<!--\n", 4),
+])
+def test_an_unclosed_comment_refuses_the_file_and_names_the_line(text, line):
+    for call in (read_headings, lambda t: layout(t, "d"), lambda t: split_markdown(t, "d")):
+        with pytest.raises(MarkdownChunkError, match=rf"^line {line}: an HTML comment") as caught:
+            call(text)
+        assert "never closes" in str(caught.value)
+
+
+def test_an_opener_that_is_not_a_comment_does_not_refuse_the_file():
+    for text in ("# A\n\n```\n<!--\n```\n", "# A\n\nAn opener `<!--` alone.\n"):
+        assert split_markdown(text, "d")
 
 
 def test_a_comment_opener_inside_a_fence_opens_nothing():
@@ -145,7 +229,7 @@ def test_front_matter_is_left_out_of_a_heading_less_file():
 
 
 def test_a_file_of_front_matter_alone_is_refused():
-    with pytest.raises(MarkdownChunkError, match="front matter and no text"):
+    with pytest.raises(MarkdownChunkError, match="nothing but front matter and HTML comments"):
         split_markdown("---\ntitle: t\n# c\n---\n", "d")
 
 

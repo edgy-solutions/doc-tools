@@ -18,9 +18,12 @@ RULED 2026-12-17, two more places a ``#`` line is never a heading:
 
   - Inside an HTML comment. A comment opens at ``<!--`` outside a fence and
     closes at the next ``-->``; a line that BEGINS inside an open comment is
-    not a heading. The comment's text stays in the chunk that encloses it,
-    because a chunk is a verbatim line span. A comment that never closes runs
-    to the end of the file, as it does in CommonMark.
+    not a heading.
+    RULED 2026-12-17, later the same day: the comment's text is in NO chunk,
+    so it is not searchable, and a comment that never closes REFUSES the file
+    with an error naming the line it opened on. A chunk's text is therefore
+    its line span with comments cut out, not the span verbatim; a line the
+    cut leaves empty is dropped. A heading is still verbatim.
   - Inside YAML front matter. Front matter is a first line of exactly ``---``
     and everything up to the next line of exactly ``---`` or ``...``. It holds
     no heading and is in NO chunk: the text before the first heading starts
@@ -172,24 +175,88 @@ def front_matter_lines(lines: list[str]) -> int:
     return 0
 
 
-def _comment_open_after(raw: str, inside: bool) -> bool:
-    """Whether an HTML comment is open at the END of ``raw``."""
+@dataclass(frozen=True)
+class _Line:
+    """One source line as the chunker sees it."""
+    raw: str
+    visible: str            # ``raw`` with HTML comment text cut out
+    structural: bool        # may be a heading: not front matter, fence or comment
+    dropped: bool           # front matter, or emptied by cutting a comment
+
+
+def _cut_comments(raw: str, inside: bool) -> tuple[str, bool]:
+    """``raw`` without its comment text, and whether a comment is open after it."""
+    kept: list[str] = []
     at = 0
-    if not inside:
-        # `<!--` quoted in an inline code span opens nothing. Only done on a
-        # line that starts outside a comment: inside one, a backtick is text.
-        raw = _CODE_SPAN.sub(lambda m: " " * len(m.group(0)), raw)
     while True:
         if inside:
             close = raw.find(_COMMENT_CLOSE, at)
             if close < 0:
-                return True
+                return "".join(kept), True
             inside, at = False, close + len(_COMMENT_CLOSE)
         else:
-            opened = raw.find(_COMMENT_OPEN, at)
+            # `<!--` quoted in an inline code span opens nothing.
+            rest = _CODE_SPAN.sub(lambda m: " " * len(m.group(0)), raw[at:])
+            opened = rest.find(_COMMENT_OPEN)
             if opened < 0:
-                return False
-            inside, at = True, opened + len(_COMMENT_OPEN)
+                kept.append(raw[at:])
+                return "".join(kept), False
+            kept.append(raw[at:at + opened])
+            inside, at = True, at + opened + len(_COMMENT_OPEN)
+
+
+def _scan(text: str) -> list[_Line]:
+    """Classify every line once, for the heading reader and the chunker alike.
+
+    Raises on an HTML comment that never closes. Reading it as CommonMark does
+    (open to the end of the file) would cut every later line out of every
+    chunk and report nothing.
+    """
+    lines = text.splitlines()
+    front = front_matter_lines(lines)
+    out: list[_Line] = []
+    fence: Optional[str] = None
+    in_comment = False
+    opened_on = 0
+    for index, raw in enumerate(lines):
+        if index < front:
+            out.append(_Line(raw, "", False, True))
+            continue
+        if fence is None:
+            began_in_comment = in_comment
+            visible, in_comment = _cut_comments(raw, in_comment)
+            if in_comment and not began_in_comment:
+                opened_on = index
+            if began_in_comment:
+                # A fence marker in a comment opens nothing.
+                out.append(_Line(raw, visible, False, not visible.strip()))
+                continue
+            marker = _FENCE.match(raw)
+            if marker is None:
+                emptied = bool(raw.strip()) and not visible.strip()
+                out.append(_Line(raw, visible, True, emptied))
+                continue
+            # A fence opens here. Nothing on its line is a comment.
+            run = marker.group(1)
+            fence = run[0] * len(run)
+            in_comment = False
+            out.append(_Line(raw, raw, False, False))
+            continue
+        marker = _FENCE.match(raw)
+        if marker:
+            run = marker.group(1)
+            if run[0] == fence[0] and len(run) >= len(fence):
+                fence = None
+        out.append(_Line(raw, raw, False, False))
+    if in_comment:
+        raise MarkdownChunkError(
+            f"line {opened_on + 1}: an HTML comment opens with '<!--' and never "
+            f"closes; refusing the file rather than hiding everything after it")
+    return out
+
+
+def _joined(scanned: list[_Line], start: int, end: int) -> str:
+    return "\n".join(l.visible for l in scanned[start:end] if not l.dropped).strip()
 
 
 def read_headings(text: str) -> list[MdHeading]:
@@ -197,30 +264,13 @@ def read_headings(text: str) -> list[MdHeading]:
 
     Not a heading: a ``#`` line inside a fenced code block, inside an HTML
     comment, or inside YAML front matter (the last two RULED 2026-12-17).
+    Raises on an HTML comment that never closes.
     """
     found: list[MdHeading] = []
-    fence: Optional[str] = None
-    in_comment = False
-    lines = text.splitlines()
-    skip = front_matter_lines(lines)
-    for index, raw in enumerate(lines):
-        if index < skip:
+    for index, line in enumerate(_scan(text)):
+        if not line.structural:
             continue
-        if fence is None:
-            began_in_comment = in_comment
-            in_comment = _comment_open_after(raw, in_comment)
-            if began_in_comment:
-                continue        # a fence marker in a comment opens nothing
-        marker = _FENCE.match(raw)
-        if marker:
-            run = marker.group(1)
-            if fence is None:
-                fence = run[0] * len(run)
-            elif run[0] == fence[0] and len(run) >= len(fence):
-                fence = None
-            continue
-        if fence is not None:
-            continue
+        raw = line.raw
         hit = _ATX.match(raw)
         if hit is None:
             continue
@@ -300,14 +350,13 @@ def split_markdown(text: str, doc_id: str, title: str = "") -> list[dict]:
         raise MarkdownChunkError(f"{doc_id}: no text to chunk")
 
     nodes = layout(text, doc_id)
-    lines = text.splitlines()
-    front = front_matter_lines(lines)
+    scanned = _scan(text)
     if not nodes:
-        body = "\n".join(lines[front:]).strip()
+        body = _joined(scanned, 0, len(scanned))
         if not body:
             raise MarkdownChunkError(
-                f"{doc_id}: front matter and no text after it, so there is "
-                f"nothing to chunk")
+                f"{doc_id}: nothing but front matter and HTML comments, so "
+                f"there is nothing to chunk")
         return [{
             "text": body, "doc_id": doc_id,
             "chunk_id": _chunk_id(doc_id, "", body),
@@ -322,7 +371,7 @@ def split_markdown(text: str, doc_id: str, title: str = "") -> list[dict]:
     # Text before the first heading. Its section id is minted here and not in
     # `layout`, because `layout` reads headings that are IN the source and this
     # one is not -- keeping the verbatim invariant exactly as strict as it was.
-    lead = "\n".join(lines[front:nodes[0].heading.line]).strip()
+    lead = _joined(scanned, 0, nodes[0].heading.line)
     if lead:
         name = title or document_title(doc_id)
         path_slug = slug(name)
@@ -341,11 +390,11 @@ def split_markdown(text: str, doc_id: str, title: str = "") -> list[dict]:
 
     for i, node in enumerate(nodes):
         h = node.heading
-        end = nodes[i + 1].heading.line if i + 1 < len(nodes) else len(lines)
-        own = "\n".join(lines[h.line + 1:end]).strip()
+        end = nodes[i + 1].heading.line if i + 1 < len(nodes) else len(scanned)
+        own = _joined(scanned, h.line + 1, end)
         if not own:
             continue            # no prose of its own, so nothing to retrieve
-        body = "\n".join(lines[h.line:end]).strip()
+        body = _joined(scanned, h.line, end)
         path_slug = PATH_SEP.join(slug(p) for p in node.path)
         chunk_id = _chunk_id(doc_id, path_slug, body)
         if chunk_id in seen_ids:
