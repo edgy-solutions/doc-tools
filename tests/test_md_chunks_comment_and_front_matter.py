@@ -281,6 +281,26 @@ def test_only_the_two_short_forms_close_on_the_opener(opener):
         assert [h.heading for h in read_headings(text)] == ["Top", "After"]
 
 
+def test_a_close_in_backticks_closes_a_comment_opened_on_the_same_line():
+    # A comment ends at its first `-->`, whatever surrounds it. The line after
+    # is therefore outside the comment, and its heading is read.
+    text = "# Top\n\nx <!-- `-->`\n\n# After\n\nbody\n"
+    assert [h.heading for h in read_headings(text)] == ["Top", "After"]
+    chunks = split_markdown(text, "d")
+    assert [c["heading"] for c in chunks] == ["Top", "After"]
+    assert chunks[0]["text"] == "# Top\n\nx `"
+
+
+def test_a_hash_line_that_closes_a_comment_is_text_and_stays_in_the_chunk():
+    # `# Y` after the close is not a heading, but it is live text: it stays in
+    # the enclosing chunk, where it reads like a heading to a renderer.
+    text = "# Top\n\nlead\n<!-- c\n--> # Y\ntail\n"
+    assert [h.heading for h in read_headings(text)] == ["Top"]
+    chunks = split_markdown(text, "d")
+    assert len(chunks) == 1
+    assert chunks[0]["text"] == "# Top\n\nlead\n # Y\ntail"
+
+
 def test_a_comment_opener_inside_a_fence_opens_nothing():
     assert _headings("# A\n\n```\n<!--\n```\n\n## B\n\nx\n") == ["A", "B"]
 
