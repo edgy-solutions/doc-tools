@@ -1,0 +1,23 @@
+{
+  "schema": "playbook-conflict-fixture/1",
+  "case": "c7_same_file_new_commit",
+  "type": "same_file_new_commit",
+  "probes": "two commits of one file, with a different value; not a disagreement",
+  "sources": [
+    {"id": "v1", "file": "v1.md", "md_sha256": "330c3fc5cc5d9262e1ed57a41ca6d9cdff7c9fdb8635d681805db21f3acb1470", "kind": "playbook", "repo": "example-playbooks", "path": "runbooks/restart-relay.md", "rank": 2, "scope": "ops-internal", "commit": "0000071", "commit_date": "2026-11-01T09:00:00Z"},
+    {"id": "v2", "file": "v2.md", "md_sha256": "947f31139d281e348fb69d0eb0cc6cafbec444324a81340b6e2f795b2b2ed6b6", "kind": "playbook", "repo": "example-playbooks", "path": "runbooks/restart-relay.md", "rank": 2, "scope": "ops-internal", "commit": "0000072", "commit_date": "2026-12-01T09:00:00Z"}
+  ],
+  "pieces": [
+    {"id": "v1-term", "source": "v1", "kind": "term", "found_by": "structure", "lines": [5, 5], "text": "5 seconds.", "aligns_to": "term:relay-grace", "value": "5 seconds", "names_system": false},
+    {"id": "v2-term", "source": "v2", "kind": "term", "found_by": "structure", "lines": [5, 5], "text": "10 seconds.", "aligns_to": "term:relay-grace", "value": "10 seconds", "names_system": false}
+  ],
+  "ledger": [],
+  "expected": {
+    "edges": [],
+    "stored": ["v2-term"],
+    "read": {"order": ["v2-term"], "shown": ["v2-term"], "hidden": [], "disagreeing": [], "decided_by": null, "reported": false, "warnings_with_first": []}
+  },
+  "rulings": [
+    {"case": "a new commit of the same file", "expected": "replaces the old pieces; no conflict edge", "basis": "structure contract §4"}
+  ]
+}
