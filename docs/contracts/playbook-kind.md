@@ -211,9 +211,11 @@ The only chunker in the tree is `doc_tools/utils/xml_chunks.py` (graph → chunk
     whose only prose is a comment has no prose and gets no chunk.
   * **A comment on a heading line is cut from the heading too. RULED
     2026-12-18.** The `heading` property, the heading path and the ids built
-    from it hold the line's text with the comment cut out, and the space the
-    cut leaves is closed: `# Restart <!-- draft --> the queue` is the heading
-    `Restart the queue`. A heading line that holds nothing but a comment names
+    from it hold the line's text with the comment cut out. Where the comment
+    had whitespace on both sides, that whitespace becomes one space:
+    `# Restart <!-- draft --> the queue` is the heading `Restart the queue`.
+    Nothing else in the heading moves: spacing no comment touched stays as
+    written, and `# A<!-- c -->B` is `AB`. A heading line that holds nothing but a comment names
     nothing and is not a heading, as a bare `#` is not.
   * A heading line that itself opens a comment is still a heading; its text is
     what comes before the `<!--`.

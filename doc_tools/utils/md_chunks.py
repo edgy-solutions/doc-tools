@@ -206,15 +206,16 @@ class _Line:
     fence: str = ""         # "open", "in" or "close" for a fenced code block line
 
 
-def _cut_comments(raw: str, inside: bool) -> tuple[str, bool]:
-    """``raw`` without its comment text, and whether a comment is open after it."""
+def _cut_pieces(raw: str, inside: bool) -> tuple[list[str], bool]:
+    """The runs of ``raw`` outside any comment, in order, and whether a
+    comment is open after it. Two neighbouring runs had a comment between."""
     kept: list[str] = []
     at = 0
     while True:
         if inside:
             close = raw.find(_COMMENT_CLOSE, at)
             if close < 0:
-                return "".join(kept), True
+                return kept, True
             inside, at = False, close + len(_COMMENT_CLOSE)
         else:
             # `<!--` quoted in an inline code span opens nothing.
@@ -222,11 +223,33 @@ def _cut_comments(raw: str, inside: bool) -> tuple[str, bool]:
             opened = rest.find(_COMMENT_OPEN)
             if opened < 0:
                 kept.append(raw[at:])
-                return "".join(kept), False
+                return kept, False
             kept.append(raw[at:at + opened])
             # The close may share the opener's dashes: `<!-->` and `<!--->`
             # are whole comments in CommonMark, so look from the first dash.
             inside, at = True, at + opened + len(_COMMENT_OPEN) - 2
+
+
+def _cut_comments(raw: str, inside: bool) -> tuple[str, bool]:
+    """``raw`` without its comment text, and whether a comment is open after it."""
+    kept, inside = _cut_pieces(raw, inside)
+    return "".join(kept), inside
+
+
+def _close_gaps(pieces: list[str]) -> str:
+    """Join the runs around cut comments, for a HEADING only.
+
+    Where a comment had whitespace on both sides, the two runs of whitespace
+    become one space. Nothing else moves: spacing that no comment touched,
+    and a cut with text hard against either side, stay as written.
+    """
+    out = pieces[0] if pieces else ""
+    for piece in pieces[1:]:
+        if out[-1:].isspace() and piece[:1].isspace():
+            out = out.rstrip() + " " + piece.lstrip()
+        else:
+            out += piece
+    return out
 
 
 def _scan(text: str) -> list[_Line]:
@@ -295,32 +318,37 @@ def read_headings(text: str) -> list[MdHeading]:
         if not line.structural:
             continue
         raw = line.raw
-        if _ATX.match(raw) is None:
-            continue            # the RAW line decides whether this is a heading
-        hit = _ATX.match(line.visible)
-        if hit is None:
+        read = _heading_of(raw)
+        if read is None:
             continue
-        body = _CLOSING_HASHES.sub("", hit.group(2) or "").strip()
-        if line.visible != raw:
-            body = " ".join(body.split())   # close the gap a cut comment leaves
-        if not body:
-            continue            # a bare hash names nothing and cannot be cited
-        found.append(MdHeading(level=len(hit.group(1)), heading=body,
+        found.append(MdHeading(level=read[0], heading=read[1],
                                heading_source=raw.rstrip(), line=index))
     return found
+
+
+def _heading_of(raw: str) -> Optional[tuple[int, str]]:
+    """The level and text of the heading on ``raw``, a line that does not
+    begin inside a comment; None when it holds no heading."""
+    if _ATX.match(raw) is None:
+        return None             # the RAW line decides whether this is a heading
+    pieces, _ = _cut_pieces(raw, False)
+    hit = _ATX.match(_close_gaps(pieces) if len(pieces) > 1 else pieces[0])
+    if hit is None:
+        return None
+    body = _CLOSING_HASHES.sub("", hit.group(2) or "").strip()
+    if not body:
+        return None             # a bare hash names nothing and cannot be cited
+    return len(hit.group(1)), body
 
 
 def _verify(heading: MdHeading, text: str) -> None:
     source = heading.heading_source
     if _COMMENT_OPEN in source:
-        # A comment was cut from the line, so the heading is its words in order.
-        at = 0
-        for word in heading.heading.split():
-            at = source.find(word, at)
-            if at < 0:
-                break
-            at += len(word)
-        found = at >= 0
+        # A comment may have been cut from the line, so the heading is not a
+        # substring of it. It must be exactly what the line reads as: a
+        # heading that still held the comment's text fails here.
+        read = _heading_of(source)
+        found = read is not None and read[1] == heading.heading
     else:
         found = heading.heading in source
     if source not in text or not found:

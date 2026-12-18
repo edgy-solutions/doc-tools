@@ -162,6 +162,52 @@ def test_a_comment_in_the_middle_of_a_heading_leaves_one_space():
     assert chunk["heading"] == "Restart the queue"
 
 
+@pytest.mark.parametrize("line,heading", [
+    # Only the space the cut leaves is closed; other spacing stays as written.
+    ("# A  B <!-- c --> D", "A  B D"),
+    ("# A <!-- c --> B  D", "A B  D"),
+    ("# A   <!-- c -->   B", "A B"),
+    ("# A\t<!-- c -->\tB", "A B"),
+    # Text hard against the comment: there is no gap to close.
+    ("# A<!-- c -->B", "AB"),
+    ("# A <!-- c -->B", "A B"),
+    ("# A<!-- c --> B", "A B"),
+    ("# A   <!-- c -->B", "A   B"),
+    ("# A<!-- c -->   B", "A   B"),
+    # More than one comment, an empty one, and one that stays open.
+    ("# A <!-- c --> B <!-- d --> D", "A B D"),
+    ("# A <!--> B", "A B"),
+    ("# <!-- c --> A", "A"),
+    ("# A <!-- c --> ##", "A"),
+    ("# Use `<!--` to open  one <!-- c --> here", "Use `<!--` to open  one here"),
+])
+def test_a_heading_holds_no_comment_and_only_the_cut_gap_is_closed(line, heading):
+    got = read_headings(f"{line}\n\nbody\n")
+    assert [h.heading for h in got] == [heading]
+    assert got[0].heading_source == line        # the line cited is still verbatim
+    chunk = split_markdown(f"{line}\n\nbody\n", "d")[0]
+    assert chunk["heading"] == heading and chunk["heading_path"] == [heading]
+
+
+def test_a_heading_that_opens_a_comment_holds_only_what_comes_before_it():
+    got = read_headings("# A  B <!-- note\nstill -->\n\nbody\n")
+    assert [h.heading for h in got] == ["A  B"]
+
+
+@pytest.mark.parametrize("wrong", [
+    "A <!-- note --> B",    # still holds the comment
+    "A note B",             # holds the comment's words
+    "A  B",                 # the gap left open
+    "B",                    # words in order, one missing
+])
+def test_the_citation_check_refuses_a_heading_the_line_does_not_read_as(wrong):
+    from doc_tools.utils.md_chunks import MdHeading, _verify
+    text = "# A <!-- note --> B\n\nbody\n"
+    _verify(MdHeading(level=1, heading="A B", heading_source="# A <!-- note --> B", line=0), text)
+    with pytest.raises(MarkdownChunkError):
+        _verify(MdHeading(level=1, heading=wrong, heading_source="# A <!-- note --> B", line=0), text)
+
+
 def test_a_heading_without_a_comment_keeps_its_own_spacing():
     assert _headings("# A  B\n\nx\n") == ["A  B"]
 
