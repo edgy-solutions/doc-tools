@@ -1,0 +1,23 @@
+{
+  "schema": "playbook-conflict-fixture/1",
+  "case": "c5_unresolved",
+  "type": "unresolved",
+  "probes": "two files changed in one commit define the same term differently; equal on every level",
+  "sources": [
+    {"id": "scale", "file": "scale.md", "md_sha256": "0e4b3a27a16b5e7512b35a11145e4e73f843e31c7e66105ac8a003f06280338c", "kind": "playbook", "repo": "example-playbooks", "path": "runbooks/scale-workers.md", "rank": 2, "scope": "ops-internal", "commit": "0000051", "commit_date": "2026-11-15T09:00:00Z"},
+    {"id": "tune", "file": "tune.md", "md_sha256": "7b8ec78e6a4e7ad6300609a60327a177dce7ff7abfd0986edb64cea56cd5f6dd", "kind": "playbook", "repo": "example-playbooks", "path": "runbooks/tune-workers.md", "rank": 2, "scope": "ops-internal", "commit": "0000051", "commit_date": "2026-11-15T09:00:00Z"}
+  ],
+  "pieces": [
+    {"id": "scale-term", "source": "scale", "kind": "term", "found_by": "structure", "lines": [5, 5], "text": "40 workers per node.", "aligns_to": "term:worker-ceiling", "value": "40 workers per node", "names_system": false},
+    {"id": "tune-term", "source": "tune", "kind": "term", "found_by": "structure", "lines": [5, 5], "text": "64 workers per node.", "aligns_to": "term:worker-ceiling", "value": "64 workers per node", "names_system": false}
+  ],
+  "ledger": [],
+  "expected": {
+    "edges": [["scale-term", "tune-term"]],
+    "stored": ["scale-term", "tune-term"],
+    "read": {"order": null, "shown": ["scale-term", "tune-term"], "hidden": [], "disagreeing": ["scale-term", "tune-term"], "decided_by": null, "reported": true, "warnings_with_first": []}
+  },
+  "rulings": [
+    {"case": "equal on all four levels", "expected": "both shown, both marked as disagreeing, reported for a person to rule; no order", "basis": "structure contract §4"}
+  ]
+}

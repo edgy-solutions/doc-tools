@@ -1,0 +1,23 @@
+{
+  "schema": "playbook-conflict-fixture/1",
+  "case": "c8_unaligned",
+  "type": "unaligned",
+  "probes": "two procedures that a person would call the same task, in different words and aligned to no shared node; the known limit",
+  "sources": [
+    {"id": "badge", "file": "badge.md", "md_sha256": "d0643607b64cc62bd645e2ca0f2f187537d96f3dc2f86cb5d2dbed1e0473e9c7", "kind": "playbook", "repo": "example-playbooks", "path": "runbooks/reset-badge-reader.md", "rank": 2, "scope": "ops-internal", "commit": "0000081", "commit_date": "2026-11-01T09:00:00Z"},
+    {"id": "door", "file": "door.md", "md_sha256": "36bc944d0d61dfe9c97db29d499907698d20a3a66f0a15389bc36995f454612e", "kind": "playbook", "repo": "example-playbooks", "path": "runbooks/reboot-door-controller.md", "rank": 2, "scope": "ops-internal", "commit": "0000082", "commit_date": "2026-12-01T09:00:00Z"}
+  ],
+  "pieces": [
+    {"id": "badge-proc", "source": "badge", "kind": "procedure", "found_by": "structure", "lines": [3, 6], "text": "Hold the reset button for ten seconds.", "aligns_to": null, "value": "hold reset for ten seconds", "names_system": false},
+    {"id": "door-proc", "source": "door", "kind": "procedure", "found_by": "structure", "lines": [3, 6], "text": "Cut power to the controller for one minute.", "aligns_to": null, "value": "cut power for one minute", "names_system": false}
+  ],
+  "ledger": [],
+  "expected": {
+    "edges": [],
+    "stored": ["badge-proc", "door-proc"],
+    "read": {"order": null, "shown": ["badge-proc", "door-proc"], "hidden": [], "disagreeing": [], "decided_by": null, "reported": false, "warnings_with_first": []}
+  },
+  "rulings": [
+    {"case": "two pieces aligned to no shared node", "expected": "never compared: no edge, no report", "basis": "structure contract §4"}
+  ]
+}

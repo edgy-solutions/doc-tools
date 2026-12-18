@@ -1,0 +1,56 @@
+{
+  "schema": "playbook-structure-fixture/1",
+  "fixture": "04_rebalance_message_bus",
+  "md_sha256": "59c734491301c67ccb25460a14c6882d8a7532979a7138fa3a51e9c829e3b30a",
+  "repo": "example-playbooks",
+  "path": "runbooks/rebalance-message-bus.md",
+  "scope": "ops-internal",
+  "probes": "a glossary of bullet items; a term named Note; a definition list with a two-line definition; a bold label; a bold word inside a step; a term-shaped line outside any glossary",
+  "procedures": [
+    {
+      "heading_line": 18,
+      "heading": "Rebalance",
+      "heading_path": ["Rebalance the message bus", "Rebalance"],
+      "steps": [
+        {"path": [1], "lines": [22, 22], "text": "Check **Lag** on every consumer group."},
+        {"path": [2], "lines": [23, 23], "text": "Move each hot partition with `busctl move`."}
+      ]
+    }
+  ],
+  "not_procedures": [
+    {"heading_line": 1, "why": "a heading with no body of its own"},
+    {"heading_line": 3, "why": "a bulleted glossary"},
+    {"heading_line": 9, "why": "a definition list"}
+  ],
+  "not_steps": [],
+  "warnings": [],
+  "not_warnings": [
+    {"line": 7, "shape": "marker-shaped", "why": "**Note**: with the colon outside the bold is a glossary term, not the **Note:** marker"},
+    {"line": 20, "shape": "marker-shaped", "why": "a bold label that is not on the marker list"}
+  ],
+  "terms": [
+    {"term": "Partition", "definition": "one ordered slice of a topic.", "lines": [5, 5], "form": "bold-colon", "heading_line": 3},
+    {"term": "Lag", "definition": "how many messages a consumer has not yet read.", "lines": [6, 6], "form": "bold-colon", "heading_line": 3},
+    {"term": "Note", "definition": "a short record a broker writes when a partition moves.", "lines": [7, 7], "form": "bold-colon", "heading_line": 3},
+    {"term": "Hot partition", "definition": "a partition that receives more than half of a topic's writes.", "lines": [11, 12], "form": "definition-list", "heading_line": 9},
+    {"term": "Cold standby", "definition": "a broker that holds replicas but serves no reads.\nIt is promoted only by hand.", "lines": [14, 16], "form": "definition-list", "heading_line": 9}
+  ],
+  "not_terms": [
+    {"line": 25, "why": "term-shaped, but outside a section headed Terms or Glossary: left for a model"}
+  ],
+  "conservation": {
+    "markers": {"warning": 0, "caution": 0, "note": 0, "untyped": 0},
+    "warning_pieces": 0,
+    "procedure_list_items": 2,
+    "steps": 2,
+    "terms": 5
+  },
+  "rulings": [
+    {"case": "a file with a glossary or a definition list", "expected": "its terms are found by structure", "basis": "structure contract §2"},
+    {"case": "what makes a glossary", "expected": "a section headed Terms or Glossary; each **Term**: definition paragraph or bullet in it is a term", "basis": "UNRULED: proposed by tr"},
+    {"case": "the syntax of a definition list", "expected": "a term line, then a line starting ': '; indented lines after it continue the definition", "basis": "UNRULED: proposed by tr"},
+    {"case": "**Note**: (colon outside the bold) in a glossary", "expected": "a term named Note, not a note warning", "basis": "UNRULED: proposed by tr"},
+    {"case": "a **Term**: line outside a glossary", "expected": "not a structural term; a model may find it", "basis": "UNRULED: proposed by tr"},
+    {"case": "bold inside a step", "expected": "kept in the step text word for word, markup included", "basis": "structure contract §2"}
+  ]
+}
