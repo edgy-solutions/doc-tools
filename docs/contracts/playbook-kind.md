@@ -219,6 +219,10 @@ The only chunker in the tree is `doc_tools/utils/xml_chunks.py` (graph → chunk
     what comes before the `<!--`.
   * `<!--` quoted in an inline code span, or inside a fenced block, opens
     nothing; a fence marker inside a comment opens nothing.
+  * The close may share the opener's dashes: `<!-->` and `<!--->` are whole,
+    empty comments, as in CommonMark, and the line after them is read normally.
+  * On a line that begins inside a comment a backtick is text, so `` `-->` ``
+    there closes the comment.
   * **A comment that never closes refuses the file. RULED 2026-12-17.** The
     error names the line the `<!--` is on. Reading it as CommonMark does would
     cut everything after it out of every chunk and report nothing. The ingest
