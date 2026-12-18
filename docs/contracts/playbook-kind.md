@@ -193,25 +193,48 @@ The only chunker in the tree is `doc_tools/utils/xml_chunks.py` (graph → chunk
   re-ingest merges a second outline instead of replacing the first.
 * `_index_chunk` derives the Weaviate uuid as `generate_uuid5(chunk_id)`, so the
   `chunk_id` above is what makes a re-ingest **overwrite** rather than duplicate.
-* **The invariant, taken from `document_outline`:** a chunk's heading must be a
-  verbatim substring of the source file, or raise. A heading that is not in the
-  file it cites is the failure this design exists to prevent.
+* **The invariant, taken from `document_outline`:** the line a chunk's heading
+  is read from must be a verbatim substring of the source file, and the heading
+  must be that line's heading text with HTML comments cut out, or raise. Where
+  the line holds no comment, the heading itself is a verbatim substring. A
+  heading that is not in the file it cites is the failure this design exists
+  to prevent.
 * **A heading-less file gets one chunk, marked synthetic** — never silently.
 * **A `#` line inside an HTML comment is never a heading. RULED 2026-12-17.**
   A comment opens at `<!--` outside a fenced block and closes at the next
   `-->`. A line that *begins* inside an open comment is not a heading, so a
   commented-out section cannot become an ancestor of the live heading after it.
-  * The comment's text **stays in the chunk that encloses it**: a chunk is a
-    verbatim line span, and cutting lines out of it would break that.
-  * A heading line that itself opens a comment is still a heading.
+  * **The comment's text is in no chunk, so it is not searchable. RULED
+    2026-12-17**, replacing the first form of this rule, under which it stayed.
+    A chunk's text is its line span **with comments cut out**; a line the cut
+    leaves empty is dropped, and nothing else in the span changes. A heading
+    whose only prose is a comment has no prose and gets no chunk.
+  * **A comment on a heading line is cut from the heading too. RULED
+    2026-12-18.** The `heading` property, the heading path and the ids built
+    from it hold the line's text with the comment cut out. Where the comment
+    had whitespace on both sides, that whitespace becomes one space:
+    `# Restart <!-- draft --> the queue` is the heading `Restart the queue`.
+    Nothing else in the heading moves: spacing no comment touched stays as
+    written, and `# A<!-- c -->B` is `AB`. A heading line that holds nothing but a comment names
+    nothing and is not a heading, as a bare `#` is not.
+  * A heading line that itself opens a comment is still a heading; its text is
+    what comes before the `<!--`.
   * `<!--` quoted in an inline code span, or inside a fenced block, opens
     nothing; a fence marker inside a comment opens nothing.
   * The close may share the opener's dashes: `<!-->` and `<!--->` are whole,
     empty comments, as in CommonMark, and the line after them is read normally.
-  * On a line that begins inside a comment a backtick is text, so `` `-->` ``
-    there closes the comment.
-  * A comment that never closes runs to the end of the file, as in CommonMark,
-    so every `#` line after it is text.
+  * A backticked `-->` closes a comment wherever the comment opened: on an
+    earlier line, or earlier on the same line. A comment ends at its first
+    `-->`, whatever surrounds it. Only the *opener* is ignored in a code span.
+  * A line that closes a comment and then holds `# Y` is not a heading, but
+    ` # Y` is live text and stays in the enclosing chunk. Anything that
+    renders a chunk's text as markdown may show it as a heading.
+  * **A comment that never closes refuses the file. RULED 2026-12-17.** The
+    error names the line the `<!--` is on. Reading it as CommonMark does would
+    cut everything after it out of every chunk and report nothing. The ingest
+    fails that file only, and its log line carries the line number; it still
+    logs no message text, because a message can quote the document.
+  * A file that holds nothing but comments (and front matter) **raises**.
 * **A `#` line inside YAML front matter is never a heading, and front matter is
   in no chunk. RULED 2026-12-17.** Front matter is a first line of exactly
   `---` and everything up to and including the next line of exactly `---` or
@@ -335,15 +358,11 @@ Nothing about cloning, auth or globbing changes.
   the write is the remedy and is safe here *because* every `chunk_id` is prefixed
   with its `doc_id` — unlike component IRIs, which are shared, where delete-by-
   subject is destructive.
-* **OPEN — should commented-out text be retrievable at all.** The 2026-12-17
-  ruling says a `#` line in a comment is not a heading; it does not say the
-  comment's text leaves the chunk. Today it stays, so a search can return a
-  procedure its author commented out. Removing it would make a chunk something
-  other than a verbatim line span, which is a §11 change.
-* **An unclosed `<!--` hides every later heading.** The text is still chunked,
-  under the last heading before the comment, but the file's structure after
-  that point is lost and nothing reports it. It follows CommonMark; a refusal
-  would be the stricter choice and is not taken without a ruling.
+* **CLOSED 2026-12-17 — commented-out text and an unclosed comment.** Both were
+  listed here as open for one day. Ruled: comment text is in no chunk, and an
+  unclosed `<!--` refuses the file (§3). This moves a chunk's text and its
+  `chunk_id` for any file that holds a comment; no production corpus exists,
+  and the golden fixture holds no comment, so no stored citation moves.
 * **`.md` only.** No `.markdown`, no `.rst`, no `.adoc`. Widening is a measured
   change, not a tuple edit.
 * **No live fire.** Nothing exercises this until the build; the golden will be the

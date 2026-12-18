@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 
 from doc_tools.utils.md_chunks import (
-    MarkdownChunkError, front_matter_lines, layout, read_headings, split_markdown,
+    MarkdownChunkError, UnclosedCommentError, front_matter_lines, layout, read_headings,
+    split_markdown,
 )
 
 HERE = Path(__file__).parent / "fixtures" / "playbook_quality"
@@ -52,10 +53,33 @@ def test_the_chunks_cut_are_the_chunks_expected(stem):
     lines = text.splitlines()
     got = [(c["heading"], c["heading_path"], c["text"])
            for c in split_markdown(text, exp["doc_id"], title=exp["title"])]
-    want = [(c["heading"], c["heading_path"],
-             "\n".join(lines[c["lines"][0] - 1:c["lines"][1]]).strip())
+    want = [(c["heading"], c["heading_path"], _expected_text(lines, c))
             for c in exp["chunks"]]
     assert got == want
+
+
+def _expected_text(lines, chunk):
+    """The chunk's line span, less the lines the fixture says are cut from it.
+
+    ``excluded_lines`` is hand-written in the expected file: whole lines that
+    lie inside the span and are in no chunk (an HTML comment).
+    """
+    first, last = chunk["lines"]
+    cut = set(chunk.get("excluded_lines", []))
+    assert all(first < n <= last for n in cut)
+    return "\n".join(lines[n - 1] for n in range(first, last + 1) if n not in cut).strip()
+
+
+def test_only_the_comment_fixture_excludes_lines_and_they_are_the_comment():
+    excluded = {}
+    for stem in STEMS:
+        text, exp = _load(stem)
+        for c in exp["chunks"]:
+            if "excluded_lines" in c:
+                excluded[stem] = [text.splitlines()[n - 1] for n in c["excluded_lines"]]
+    assert list(excluded) == ["02_rebuild_index"]
+    block = excluded["02_rebuild_index"]
+    assert block[0] == "<!--" and block[-1] == "-->" and len(block) == 4
 
 
 def test_the_two_ruled_fixtures_hold_the_cases_they_are_named_for():
@@ -81,10 +105,119 @@ def test_a_hash_line_inside_a_comment_is_not_a_heading():
     assert list(nodes[1].path) == ["A", "B"]
 
 
-def test_the_comment_text_stays_in_the_enclosing_chunk():
+def test_the_comment_text_is_in_no_chunk():
     text = "# A\n\nbody\n\n<!--\n# Hidden\nold text\n-->\n\n## B\n\nmore\n"
-    first = split_markdown(text, "d")[0]
-    assert first["heading"] == "A" and "# Hidden\nold text" in first["text"]
+    chunks = split_markdown(text, "d")
+    assert [c["text"] for c in chunks] == ["# A\n\nbody", "## B\n\nmore"]
+    assert not any("Hidden" in c["text"] or "old text" in c["text"] or "<!--" in c["text"]
+                   or "-->" in c["text"] for c in chunks)
+
+
+def test_a_comment_is_cut_out_of_the_middle_of_a_line():
+    text = "# A\n\nkeep <!-- drop --> this <!-- and\nthis\n--> too\n"
+    assert split_markdown(text, "d")[0]["text"] == "# A\n\nkeep  this \n too"
+
+
+def test_a_line_the_cut_empties_is_dropped_and_blank_lines_are_kept():
+    text = "# A\n\none\n<!-- gone -->\ntwo\n\nthree\n"
+    assert split_markdown(text, "d")[0]["text"] == "# A\n\none\ntwo\n\nthree"
+
+
+def test_a_heading_whose_only_prose_is_a_comment_gets_no_chunk():
+    text = "# A\n\n<!-- nothing live -->\n\n## B\n\nmore\n"
+    assert [c["heading"] for c in split_markdown(text, "d")] == ["B"]
+
+
+def test_a_comment_before_the_first_heading_makes_no_preamble_chunk():
+    text = "<!-- licence note -->\n\n# A\n\nbody\n"
+    assert [c["heading"] for c in split_markdown(text, "d", title="file")] == ["A"]
+
+
+def test_a_comment_in_a_heading_less_file_is_cut():
+    chunks = split_markdown("Only prose.\n<!-- hidden -->\n", "d")
+    assert chunks[0]["synthetic"] is True and chunks[0]["text"] == "Only prose."
+
+
+def test_a_file_of_comments_alone_is_refused():
+    with pytest.raises(MarkdownChunkError, match="nothing but front matter and HTML comments"):
+        split_markdown("<!--\n# old\ntext\n-->\n", "d")
+
+
+def test_comment_markers_in_a_fence_or_inline_code_stay_in_the_text():
+    text = "# A\n\n```\n<!-- kept -->\n```\n\nUse `<!--` and `-->`.\n"
+    body = split_markdown(text, "d")[0]["text"]
+    assert "<!-- kept -->" in body and "Use `<!--` and `-->`." in body
+
+
+def test_a_comment_on_a_heading_line_is_cut_from_the_heading_too():
+    chunk = split_markdown("# A <!-- note -->\n\nbody\n", "d")[0]
+    assert chunk["heading"] == "A"
+    assert chunk["heading_path"] == ["A"]
+    assert "note" not in chunk["section_id"] and "note" not in chunk["chunk_id"]
+    assert chunk["text"] == "# A \n\nbody"
+
+
+def test_a_comment_in_the_middle_of_a_heading_leaves_one_space():
+    chunk = split_markdown("## Restart <!-- draft --> the queue ##\n\nbody\n", "d")[0]
+    assert chunk["heading"] == "Restart the queue"
+
+
+@pytest.mark.parametrize("line,heading", [
+    # Only the space the cut leaves is closed; other spacing stays as written.
+    ("# A  B <!-- c --> D", "A  B D"),
+    ("# A <!-- c --> B  D", "A B  D"),
+    ("# A   <!-- c -->   B", "A B"),
+    ("# A\t<!-- c -->\tB", "A B"),
+    # Text hard against the comment: there is no gap to close.
+    ("# A<!-- c -->B", "AB"),
+    ("# A <!-- c -->B", "A B"),
+    ("# A<!-- c --> B", "A B"),
+    ("# A   <!-- c -->B", "A   B"),
+    ("# A<!-- c -->   B", "A   B"),
+    # More than one comment, an empty one, and one that stays open.
+    ("# A <!-- c --> B <!-- d --> D", "A B D"),
+    ("# A <!--> B", "A B"),
+    ("# <!-- c --> A", "A"),
+    ("# A <!-- c --> ##", "A"),
+    ("# Use `<!--` to open  one <!-- c --> here", "Use `<!--` to open  one here"),
+])
+def test_a_heading_holds_no_comment_and_only_the_cut_gap_is_closed(line, heading):
+    got = read_headings(f"{line}\n\nbody\n")
+    assert [h.heading for h in got] == [heading]
+    assert got[0].heading_source == line        # the line cited is still verbatim
+    chunk = split_markdown(f"{line}\n\nbody\n", "d")[0]
+    assert chunk["heading"] == heading and chunk["heading_path"] == [heading]
+
+
+def test_a_heading_that_opens_a_comment_holds_only_what_comes_before_it():
+    got = read_headings("# A  B <!-- note\nstill -->\n\nbody\n")
+    assert [h.heading for h in got] == ["A  B"]
+
+
+@pytest.mark.parametrize("wrong", [
+    "A <!-- note --> B",    # still holds the comment
+    "A note B",             # holds the comment's words
+    "A  B",                 # the gap left open
+    "B",                    # words in order, one missing
+])
+def test_the_citation_check_refuses_a_heading_the_line_does_not_read_as(wrong):
+    from doc_tools.utils.md_chunks import MdHeading, _verify
+    text = "# A <!-- note --> B\n\nbody\n"
+    _verify(MdHeading(level=1, heading="A B", heading_source="# A <!-- note --> B", line=0), text)
+    with pytest.raises(MarkdownChunkError):
+        _verify(MdHeading(level=1, heading=wrong, heading_source="# A <!-- note --> B", line=0), text)
+
+
+def test_a_heading_without_a_comment_keeps_its_own_spacing():
+    assert _headings("# A  B\n\nx\n") == ["A  B"]
+
+
+def test_a_heading_line_holding_only_a_comment_is_not_a_heading():
+    assert _headings("# <!-- gone -->\n\nx\n# A\n\ny\n") == ["A"]
+
+
+def test_a_comment_before_the_hashes_does_not_make_a_heading():
+    assert _headings("<!-- c --> # no\n# A\n\nx\n") == ["A"]
 
 
 def test_a_heading_after_the_comment_closes_is_a_heading():
@@ -93,17 +226,35 @@ def test_a_heading_after_the_comment_closes_is_a_heading():
 
 
 def test_a_heading_line_that_opens_a_comment_is_still_a_heading():
-    assert _headings("# A <!-- note\n# no\n-->\n## B\n\nx\n") == ["A <!-- note", "B"]
+    assert _headings("# A <!-- note\n# no\n-->\n## B\n\nx\n") == ["A", "B"]
 
 
 def test_a_second_comment_on_the_closing_line_stays_open():
     assert _headings("<!-- a --> <!-- b\n# no\n-->\n# A\n\nx\n") == ["A"]
 
 
-def test_an_unclosed_comment_runs_to_the_end_of_the_file():
-    text = "# A\n\nbody\n\n<!--\n# no\n## neither\n"
-    assert _headings(text) == ["A"]
-    assert "## neither" in split_markdown(text, "d")[0]["text"]
+def test_a_comment_opener_on_a_fence_line_opens_nothing():
+    assert _headings("# A\n\n```html <!--\ncode\n```\n\n## B\n\nx\n") == ["A", "B"]
+
+
+@pytest.mark.parametrize("text,line", [
+    ("# A\n\nbody\n\n<!--\n# no\n## neither\n", 5),
+    ("# A\n\nbody <!-- starts here\nmore\n", 3),
+    ("<!-- one --> fine\n\n# A\n\n<!-- two --> <!-- three\n", 5),
+    ("no heading at all\n<!--\n", 2),
+    ("---\nt: 1\n---\n<!--\n", 4),
+])
+def test_an_unclosed_comment_refuses_the_file_and_names_the_line(text, line):
+    for call in (read_headings, lambda t: layout(t, "d"), lambda t: split_markdown(t, "d")):
+        with pytest.raises(UnclosedCommentError, match=rf"^line {line}: an HTML comment") as caught:
+            call(text)
+        assert "never closes" in str(caught.value) and caught.value.line == line
+        assert isinstance(caught.value, MarkdownChunkError)
+
+
+def test_an_opener_that_is_not_a_comment_does_not_refuse_the_file():
+    for text in ("# A\n\n```\n<!--\n```\n", "# A\n\nAn opener `<!--` alone.\n"):
+        assert split_markdown(text, "d")
 
 
 def test_a_close_in_backticks_on_a_line_inside_a_comment_still_closes_it():
@@ -122,8 +273,32 @@ def test_a_close_that_shares_the_openers_dashes_closes_the_comment(comment):
 @pytest.mark.parametrize("opener", ["<!-", "<!- ->", "<!--  >", "<!-- ->"])
 def test_only_the_two_short_forms_close_on_the_opener(opener):
     text = f"# Top\n\n{opener}\n\n# After\n"
-    want = ["Top", "After"] if not opener.startswith("<!--") else ["Top"]
-    assert [h.heading for h in read_headings(text)] == want
+    if opener.startswith("<!--"):
+        # Opened and never closed: the file is refused, naming the line.
+        with pytest.raises(UnclosedCommentError, match=r"^line 3: an HTML comment"):
+            read_headings(text)
+    else:
+        assert [h.heading for h in read_headings(text)] == ["Top", "After"]
+
+
+def test_a_close_in_backticks_closes_a_comment_opened_on_the_same_line():
+    # A comment ends at its first `-->`, whatever surrounds it. The line after
+    # is therefore outside the comment, and its heading is read.
+    text = "# Top\n\nx <!-- `-->`\n\n# After\n\nbody\n"
+    assert [h.heading for h in read_headings(text)] == ["Top", "After"]
+    chunks = split_markdown(text, "d")
+    assert [c["heading"] for c in chunks] == ["Top", "After"]
+    assert chunks[0]["text"] == "# Top\n\nx `"
+
+
+def test_a_hash_line_that_closes_a_comment_is_text_and_stays_in_the_chunk():
+    # `# Y` after the close is not a heading, but it is live text: it stays in
+    # the enclosing chunk, where it reads like a heading to a renderer.
+    text = "# Top\n\nlead\n<!-- c\n--> # Y\ntail\n"
+    assert [h.heading for h in read_headings(text)] == ["Top"]
+    chunks = split_markdown(text, "d")
+    assert len(chunks) == 1
+    assert chunks[0]["text"] == "# Top\n\nlead\n # Y\ntail"
 
 
 def test_a_comment_opener_inside_a_fence_opens_nothing():
@@ -165,7 +340,7 @@ def test_front_matter_is_left_out_of_a_heading_less_file():
 
 
 def test_a_file_of_front_matter_alone_is_refused():
-    with pytest.raises(MarkdownChunkError, match="front matter and no text"):
+    with pytest.raises(MarkdownChunkError, match="nothing but front matter and HTML comments"):
         split_markdown("---\ntitle: t\n# c\n---\n", "d")
 
 
