@@ -1,0 +1,83 @@
+{
+  "schema": "playbook-structure-fixture/1",
+  "fixture": "03_replace_storage_node",
+  "md_sha256": "892cfe935a487f3e46ecdf1ed57eb617a7946fe6cc0fce735af307a412c3a4b6",
+  "repo": "example-playbooks",
+  "path": "runbooks/replace-storage-node.md",
+  "scope": "ops-internal",
+  "probes": "all six listed markers; a warning on a section, on a procedure and inside a step; an alert with an unlisted word; a bold label not on the list; a marker in the middle of a paragraph; an alert inside a code fence; a dangerous sentence with no marker",
+  "procedures": [
+    {
+      "heading_line": 5,
+      "heading": "Drain the node",
+      "heading_path": ["Replace a storage node", "Drain the node"],
+      "steps": [
+        {"path": [1], "lines": [10, 10], "text": "Mark the node unschedulable with `nodectl cordon`."},
+        {"path": [2], "lines": [11, 11], "text": "Move its shards with `shardctl evacuate`."},
+        {"path": [3], "lines": [16, 16], "text": "Wait until `shardctl status` reports zero shards."}
+      ]
+    },
+    {
+      "heading_line": 18,
+      "heading": "Swap the hardware",
+      "heading_path": ["Replace a storage node", "Swap the hardware"],
+      "steps": [
+        {"path": [1], "lines": [24, 24], "text": "Power off the node."},
+        {"path": [2], "lines": [25, 25], "text": "Replace the failed disk."}
+      ]
+    }
+  ],
+  "not_procedures": [
+    {"heading_line": 1, "why": "a note only, no ordered list"},
+    {"heading_line": 32, "why": "prose only, no ordered list"}
+  ],
+  "not_steps": [],
+  "warnings": [
+    {"type": "note", "marker": "**Note:**", "lines": [3, 3],
+     "text": "This page covers the lab cluster only.",
+     "attached_to": {"kind": "section", "heading_line": 1}},
+    {"type": "note", "marker": "> [!NOTE]", "lines": [7, 8],
+     "text": "Draining takes longer when the node holds a leader shard.",
+     "attached_to": {"kind": "procedure", "heading_line": 5}},
+    {"type": "caution", "marker": "> [!CAUTION]", "lines": [13, 14],
+     "text": "Evacuation saturates the rack switch for several minutes.",
+     "attached_to": {"kind": "step", "heading_line": 5, "path": [2]}},
+    {"type": "warning", "marker": "> [!WARNING]", "lines": [20, 22],
+     "text": "The chassis holds a charge after power-off.\nWait five minutes before you open it.",
+     "attached_to": {"kind": "procedure", "heading_line": 18}},
+    {"type": "warning", "marker": "**Warning:**", "lines": [27, 27],
+     "text": "Never hot-swap the boot disk.",
+     "attached_to": {"kind": "procedure", "heading_line": 18}},
+    {"type": "untyped", "marker": "> [!TIP]", "lines": [29, 30],
+     "text": "A torque driver makes the tray screws easier to reach.",
+     "attached_to": {"kind": "procedure", "heading_line": 18}}
+  ],
+  "not_warnings": [
+    {"line": 34, "shape": "marker-shaped", "why": "a bold label that is not on the marker list"},
+    {"line": 36, "shape": "unmarked", "why": "a dangerous sentence with no marker: a model may propose it, structure does not find it"},
+    {"line": 38, "shape": "marker-shaped", "why": "the marker is not at the start of the paragraph"},
+    {"line": 41, "shape": "marker-shaped", "why": "inside a code fence"}
+  ],
+  "terms": [],
+  "not_terms": [],
+  "conservation": {
+    "markers": {"warning": 2, "caution": 1, "note": 2, "untyped": 1},
+    "warning_pieces": 6,
+    "procedure_list_items": 5,
+    "steps": 5,
+    "terms": 0
+  },
+  "rulings": [
+    {"case": "the type of a warning", "expected": "taken from its marker, never from its wording", "basis": "structure contract §5"},
+    {"case": "an alert block whose word is not on the list (> [!TIP])", "expected": "a warning piece of type untyped, counted", "basis": "structure contract §5"},
+    {"case": "the declared marker list", "expected": "> [!WARNING], > [!CAUTION], > [!NOTE], and a paragraph starting **Warning:**, **Caution:** or **Note:**", "basis": "structure contract §9 F1"},
+    {"case": "a bold label at the start of a paragraph that is not on the list (**Danger:**)", "expected": "plain prose, not an untyped warning: bold labels such as **Owner:** are too common to count", "basis": "structure contract §9 F2"},
+    {"case": "a dangerous sentence with no marker", "expected": "no structural warning; a model may propose one", "basis": "structure contract §5"},
+    {"case": "**Caution:** in the middle of a paragraph", "expected": "not a marker", "basis": "structure contract §5"},
+    {"case": "an alert inside a code fence", "expected": "not a marker", "basis": "structure contract §9 F1"},
+    {"case": "a warning indented inside a list item", "expected": "attaches to that step", "basis": "structure contract §2"},
+    {"case": "a warning in a procedure section outside every list item", "expected": "attaches to the procedure", "basis": "structure contract §2"},
+    {"case": "a warning in a section that is not a procedure", "expected": "attaches to the section", "basis": "structure contract §2"},
+    {"case": "the text of a warning inside a step", "expected": "a piece of its own, not part of the step's text", "basis": "structure contract §9 F3"}
+  ]
+}

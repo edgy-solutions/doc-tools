@@ -1,0 +1,24 @@
+{
+  "schema": "playbook-conflict-fixture/1",
+  "case": "c4_recency",
+  "type": "recency",
+  "probes": "two files in one repository define the same term; equal on authority, review and specificity; different commit dates",
+  "sources": [
+    {"id": "older", "file": "older.md", "md_sha256": "02cba935abcc101dce089023172ab69857bb0e2261db325f787c60c34522ce0c", "kind": "playbook", "repo": "example-playbooks", "path": "runbooks/renew-certificates.md", "rank": 2, "scope": "ops-internal", "commit": "0000041", "commit_date": "2026-08-01T09:00:00Z"},
+    {"id": "newer", "file": "newer.md", "md_sha256": "b17ca665c7538541298caeca454f898a94df19cbd296780fc9729bb382e6c59a", "kind": "playbook", "repo": "example-playbooks", "path": "runbooks/issue-certificates.md", "rank": 2, "scope": "ops-internal", "commit": "0000042", "commit_date": "2026-12-01T09:00:00Z"}
+  ],
+  "pieces": [
+    {"id": "older-term", "source": "older", "kind": "term", "found_by": "structure", "lines": [5, 5], "text": "30 days before expiry.", "aligns_to": "term:renewal-window", "value": "30 days", "names_system": false},
+    {"id": "newer-term", "source": "newer", "kind": "term", "found_by": "structure", "lines": [5, 5], "text": "14 days before expiry.", "aligns_to": "term:renewal-window", "value": "14 days", "names_system": false}
+  ],
+  "ledger": [],
+  "expected": {
+    "edges": [["newer-term", "older-term"]],
+    "stored": ["newer-term", "older-term"],
+    "read": {"order": ["newer-term", "older-term"], "shown": ["newer-term", "older-term"], "hidden": [], "disagreeing": ["older-term"], "decided_by": "recency", "reported": false, "warnings_with_first": []}
+  },
+  "rulings": [
+    {"case": "equal on the first three, different commit dates", "expected": "the later commit first", "basis": "structure contract §4"},
+    {"case": "two different files, not two commits of one file", "expected": "a conflict, not a replacement", "basis": "structure contract §4"}
+  ]
+}
