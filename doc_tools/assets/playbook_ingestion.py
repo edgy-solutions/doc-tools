@@ -31,6 +31,9 @@ from doc_tools.assets.semantic_assets import (
     MissingVectorError, _ensure_weaviate_collection, _index_chunk,
 )
 from doc_tools.plugins.playbook import PlaybookPlugin
+from doc_tools.review_ledger import (
+    LedgerError, ReviewLedger, apply_review, open_read_store,
+)
 from doc_tools.utils import content_kind
 from doc_tools.utils.dagster_resources import Neo4jResource, WeaviateResource
 from doc_tools.utils.md_chunks import (
@@ -44,6 +47,8 @@ logger = get_dagster_logger()
 
 URL_ENV = "PLAYBOOK_GIT_REPO_URL"
 TOKEN_ENV = "PLAYBOOK_GIT_TOKEN"
+REVIEW_KEYS = ("review_required", "approved", "rejected", "unreviewed", "entries_read",
+               "entries_ignored_structural", "entries_unmatched")
 
 
 class PlaybookIngestError(RuntimeError):
@@ -68,11 +73,16 @@ class PlaybookIngestionConfig(Config):
     # The declared access scope of this repository. Never inferred. Required
     # when structure is on: a source with no declared scope is refused.
     access_scope: str = os.getenv("PLAYBOOK_ACCESS_SCOPE", "")
+    # A location the ingest READS (s3://bucket/prefix or a directory). Empty
+    # means no ledger, and then every piece that needs review is unreviewed.
+    review_ledger: str = os.getenv("PLAYBOOK_REVIEW_LEDGER", "")
     vector_collection_name: str = "DocumentChunk"
 
 
 def repo_name_from_url(url: str) -> str:
-    return url.split("/")[-1].replace(".git", "")
+    # A local path on Windows is written with backslashes. A git URL never
+    # holds one, so this changes no name a URL gives.
+    return url.replace("\\", "/").split("/")[-1].replace(".git", "")
 
 
 def _row():
@@ -132,13 +142,15 @@ def scan_playbooks(root, path_in_repo: str, suffixes) -> list:
 
 
 def plan_playbook(text: str, repo_name: str, repo_url: str, repo_path: str,
-                  revision: str, structure_scope: Optional[str] = None) -> dict:
+                  revision: str, structure_scope: Optional[str] = None,
+                  review_ledger: Optional[ReviewLedger] = None) -> dict:
     """Chunk and outline one RAW markdown file; seal chunk ids; build the cypher.
 
     ``structure_scope`` is None when the structure flag is off, and then the
     plan is exactly what it was before the flag existed. Given a scope, the
     plan also carries ``structure``: the rule-found pieces, conservation-checked
-    and stamped. They are planned, not written.
+    and stamped. They are planned, not written. ``review_ledger`` is read for
+    the document, only when a scope is given; ``plan["review"]`` carries counts.
     """
     row = _row()
     doc_id = playbook_doc_id(repo_name, repo_path)
@@ -187,6 +199,9 @@ def plan_playbook(text: str, repo_name: str, repo_url: str, repo_path: str,
         plan["structure"] = stamp(pieces, doc_id=doc_id, source=repo_url,
                                   path=repo_path, revision=revision,
                                   access_scope=structure_scope)
+        rows, review_counts = apply_review(
+            plan["structure"], review_ledger.for_document(doc_id) if review_ledger else None)
+        plan["structure"], plan["review"] = rows, review_counts
     return plan
 
 
@@ -213,12 +228,16 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
     counts = dict(documents_written=0, chunks_indexed=0, skipped_changed=0, failed=0)
     structure_scope = None
     structure_counts: dict = {}
+    review_counts: dict = {}
+    ledger = None
     if config.structure_enabled:
         structure_scope = config.access_scope.strip()
         if not structure_scope:
             raise PlaybookIngestError(
                 "structure is enabled and no access scope is declared; a source "
                 "with no declared scope is refused, not ingested as open")
+        if config.review_ledger.strip():
+            ledger = ReviewLedger(open_read_store(config.review_ledger))
 
     neo4j_client = neo4j.get_client()
     weaviate_client = weaviate.get_client()
@@ -233,8 +252,10 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                 try:
                     text = (Path(tmpdir) / repo_path).read_text(encoding="utf-8")
                     plan = plan_playbook(text, repo_name, config.git_repo_url, repo_path,
-                                         revision, structure_scope=structure_scope)
-                except (PlaybookIngestError, MarkdownChunkError, UnicodeDecodeError) as e:
+                                         revision, structure_scope=structure_scope,
+                                         review_ledger=ledger)
+                except (PlaybookIngestError, MarkdownChunkError, UnicodeDecodeError,
+                        LedgerError) as e:
                     counts["failed"] += 1
                     # Only the type is logged, because a message can quote the
                     # document. A line number quotes nothing, so it is added.
@@ -272,6 +293,8 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                 counts["documents_written"] += 1
                 for kind, n in counts_by_kind(plan.get("structure", [])).items():
                     structure_counts[kind] = structure_counts.get(kind, 0) + n
+                for name, n in plan.get("review", {}).items():
+                    review_counts[name] = review_counts.get(name, 0) + n
     finally:
         for c in (neo4j_client, weaviate_client):
             close = getattr(c, "close", None)
@@ -289,6 +312,8 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
         structure_meta = {"structure_pieces_planned": sum(structure_counts.values()),
                           "structure_pieces_written": 0}
         structure_meta.update({f"structure_{k}s": v for k, v in sorted(structure_counts.items())})
+        # Review counts for the written files; the ledger is only read.
+        structure_meta.update({f"review_{k}": review_counts.get(k, 0) for k in REVIEW_KEYS})
     return MaterializeResult(metadata={
         **structure_meta,
         "revision": revision, "repo": config.git_repo_url,

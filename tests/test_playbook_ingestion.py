@@ -346,3 +346,16 @@ def test_registered_in_definitions():
     keys = {k.to_user_string() for k in defs.resolve_asset_graph().get_all_asset_keys()}
     assert "ingest_playbook_repo" in keys
     assert defs.resolve_job_def("playbook_ingest_job") is not None
+
+
+@pytest.mark.parametrize("url,name", [
+    ("https://git.example/team/playbooks.git", "playbooks"),
+    ("https://git.example/team/playbooks", "playbooks"),
+    ("/tmp/x/playbooks", "playbooks"),
+    # A Windows path, as a test's temporary clone is: the document id, and so
+    # the review ledger's prefix, must not depend on the path separator.
+    ("C:\\Users\\x\\AppData\\Local\\Temp\\playbooks", "playbooks"),
+    ("C:\\tmp\\playbooks.git", "playbooks"),
+])
+def test_the_repo_name_does_not_depend_on_the_path_separator(url, name):
+    assert pi.repo_name_from_url(url) == name
