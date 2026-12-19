@@ -68,7 +68,7 @@
     {
       "case": "YAML front matter (lines 1-5)",
       "expected": "metadata: no heading and in no chunk, so the preamble starts after it",
-      "basis": "UNRULED: proposed by tr"
+      "basis": "contract §3"
     },
     {
       "case": "a document whose only real title is a setext heading",

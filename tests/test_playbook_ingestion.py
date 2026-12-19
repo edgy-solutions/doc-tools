@@ -255,6 +255,22 @@ def test_empty_file_fails_that_file_only(tmp_path, harness):
     assert paths == {"runbooks/nested.md", "runbooks/headless.md"}
 
 
+def test_an_unclosed_comment_fails_that_file_only_and_the_log_names_the_line(
+        tmp_path, harness, monkeypatch):
+    repo = _make_repo(tmp_path, extra={
+        "runbooks/unclosed.md": "# Title\n\nbody\n\n<!--\n## Never closed\n\ntext\n"})
+    logged = []
+    monkeypatch.setattr(pi.logger, "error", lambda m, *a, **k: logged.append(str(m)))
+    n = FakeNeo4jClient()
+    with pytest.raises(pi.PlaybookIngestError) as ei:
+        _run(_cfg(repo), n)
+    assert "1 failed" in str(ei.value) and "2 written" in str(ei.value)
+    assert logged == ["playbook file failed: runbooks/unclosed.md: UnclosedCommentError at line 5"]
+    paths = {p["path"] for q, p in n.writes() if "MERGE (d:Playbook" in q}
+    assert "runbooks/unclosed.md" not in paths and len(paths) == 2
+    assert not any(p.get("path") == "runbooks/unclosed.md" for p in harness[0])
+
+
 def test_empty_scan_and_empty_url_raise(tmp_path, harness):
     repo = _make_repo(tmp_path)
     (repo / "empty").mkdir()

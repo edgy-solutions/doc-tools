@@ -73,6 +73,12 @@
         7,
         30
       ],
+      "excluded_lines": [
+        27,
+        28,
+        29,
+        30
+      ],
       "heading": "Commands",
       "heading_path": [
         "Rebuild the search index",
@@ -127,13 +133,13 @@
     },
     {
       "case": "a # line inside an HTML comment",
-      "expected": "not a heading; the comment stays inside the enclosing section's text",
-      "basis": "UNRULED: proposed by tr"
+      "expected": "not a heading; the comment's text is in no chunk",
+      "basis": "contract §3"
     },
     {
       "case": "whether commented-out text should be retrievable at all",
-      "expected": "OPEN: it is kept here only because a chunk is a verbatim line span",
-      "basis": "UNRULED: proposed by tr"
+      "expected": "no: text inside an HTML comment is cut from every chunk",
+      "basis": "contract §3"
     }
   ]
 }
