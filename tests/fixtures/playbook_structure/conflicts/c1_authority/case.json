@@ -20,6 +20,6 @@
   "rulings": [
     {"case": "a manual and a playbook disagree on a technical value", "expected": "the manual's piece first; the playbook's shown, marked as disagreeing", "basis": "structure contract §4"},
     {"case": "both pieces are stored", "expected": "yes, each with its source; the ingest picks no winner", "basis": "structure contract §4"},
-    {"case": "the direction of rank", "expected": "rank 1 is the highest authority", "basis": "UNRULED: proposed by tr"}
+    {"case": "the direction of rank", "expected": "rank 1 is the highest authority", "basis": "structure contract §9 F7"}
   ]
 }

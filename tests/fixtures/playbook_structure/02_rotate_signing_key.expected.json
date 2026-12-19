@@ -53,10 +53,10 @@
     {"case": "a section whose body holds an ordered list", "expected": "a procedure", "basis": "structure contract §2"},
     {"case": "a bulleted list", "expected": "not a procedure", "basis": "structure contract §2"},
     {"case": "ordered sub-items under a step", "expected": "each is a step, so the count of steps equals the count of ordered-list items", "basis": "structure contract §6"},
-    {"case": "how a sub-step is numbered and what its parent's text holds", "expected": "path [parent, n]; the parent's text stops before its first sub-step", "basis": "UNRULED: proposed by tr"},
-    {"case": "a list written 1. 1. 1. 1.", "expected": "steps are numbered by position, not by the number written", "basis": "UNRULED: proposed by tr"},
-    {"case": "a continuation line inside a list item", "expected": "part of that step; joined to it with a newline, its indent removed", "basis": "UNRULED: proposed by tr"},
-    {"case": "prose before or after the list in a procedure section", "expected": "kept in the section chunk; not a step", "basis": "UNRULED: proposed by tr"},
-    {"case": "a numbered line inside a code fence", "expected": "not a step, and does not make its section a procedure", "basis": "UNRULED: proposed by tr"}
+    {"case": "how a sub-step is numbered and what its parent's text holds", "expected": "path [parent, n]; the parent's text stops before its first sub-step", "basis": "structure contract §9 F5"},
+    {"case": "a list written 1. 1. 1. 1.", "expected": "steps are numbered by position, not by the number written", "basis": "structure contract §9 F5"},
+    {"case": "a continuation line inside a list item", "expected": "part of that step; joined to it with a newline, its indent removed", "basis": "structure contract §9 F5"},
+    {"case": "prose before or after the list in a procedure section", "expected": "kept in the section chunk; not a step", "basis": "structure contract §9 F5"},
+    {"case": "a numbered line inside a code fence", "expected": "not a step, and does not make its section a procedure", "basis": "structure contract §9 F5"}
   ]
 }

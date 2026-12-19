@@ -5,10 +5,11 @@ beyond sections and chunks: procedures, steps, marked warnings, terms, the
 conservation counts, and what happens when two sources disagree. All content is
 invented. None of it is a real runbook, and none of it describes a real system.
 
-The rules come from `docs/contracts/playbook-structure.md` (doc-tools #259),
-read at `06139e79`. These fixtures are for the build that contract describes,
-which does not exist yet. Every expected file was written by hand, so a later
-check compares the extractor against an expectation it did not produce.
+The rules come from `docs/contracts/playbook-structure.md` (doc-tools #259,
+merged at `b4f002a0`) and from the fixture rulings F1 to F9 of 2026-12-19,
+which its §9 records once doc-tools #262 lands. Every expected file was written
+by hand, so a check of the extractor compares it against an expectation it did
+not produce.
 
 Sections and chunks are not restated here; `tests/fixtures/playbook_quality/`
 pins them. Nothing here runs a model, an ingest or a store.
@@ -54,6 +55,10 @@ their own path.
 | `c6_warning_kept` | `warning_kept` | authority decides, and the loser's marked caution is shown with the winner. A rejected proposed warning is dropped; a ledger entry rejecting the marked caution has no effect |
 | `c7_same_file_new_commit` | `same_file_new_commit` | not a conflict: the new commit replaces the old |
 | `c8_unaligned` | `unaligned` | not detected: the known limit when no shared node is aligned |
+| `c9_aligned_agreeing` | `agreeing` | nothing to decide: two sources align and give the same value, so no edge is written and both are shown |
+| `c10_one_source_two_values` | `same_source` | nothing: one file gives the same aligned term two values; both shown, both marked, reported |
+| `c11_structural_vs_unreviewed` | `review` | the structural piece ranks with approved, so it beats an unreviewed model-found piece that is newer and names a system |
+| `c12_structural_ties_approved` | `review_tie` | the structural piece ties an approved model-found piece at the review step, so recency decides |
 
 ### `case.json` (schema `playbook-conflict-fixture/1`)
 
@@ -66,12 +71,17 @@ their own path.
 
 ## Bases
 
-`basis` is a contract section (`structure contract §N`) or
-`UNRULED: proposed by tr`. The unruled ones are proposals, listed so that a
-later check reports them as open questions, not as defects. They include the
-declared marker list beyond the contract's two examples, what makes a
-glossary, the definition-list syntax, how sub-steps are numbered, two lists in
-one section, the direction of rank, and edges to a rejected piece.
+`basis` is a contract section (`structure contract §N`), one of its fixture
+rulings (`structure contract §9 F<n>`), or `UNRULED: proposed by tr`. The
+rulings settled the points first written as proposals: the marker list (F1),
+unlisted bold labels (F2), a warning inside a step (F3), glossaries and
+definition lists (F4), step numbering (F5), two lists in one section (F6), the
+direction of rank (F7), edges to a rejected piece and between warnings (F8),
+and structural pieces at the review step (F9). Three remain proposals, listed
+so that a check reports them as open questions, not as defects: how
+specificity is judged (c3), the read order of two agreeing pieces (c9), and
+that one source giving an aligned item two values is compared like any other
+pair (c10).
 
 ## The self-check
 
