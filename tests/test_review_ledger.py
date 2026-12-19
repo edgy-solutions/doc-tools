@@ -120,12 +120,18 @@ def test_withdrawing_with_no_entry_is_refused(writer, ledger):
 @pytest.mark.parametrize("kw", [
     dict(note="x" * 501), dict(note="a\nb"), dict(status="maybe"),
     dict(sha="ABC"), dict(piece="other.doc__sec-001"),
+    dict(note="a\rb"), dict(sha="A" * 64),
 ])
 def test_record_refuses_invalid_input(writer, kw):
     with pytest.raises(LedgerError) as ei:
         _rec(writer, **kw)
     for value in (DOC, PIECE, "other.doc__sec-001", ROLE):
         assert value not in str(ei.value)       # the rule is named, never the value
+
+
+def test_a_note_of_exactly_500_characters_is_accepted(writer, ledger):
+    _rec(writer, note="x" * 500)
+    assert len(_review(ledger).entries[0].note) == 500
 
 
 def test_a_blank_role_is_refused(writer):
@@ -181,6 +187,35 @@ def test_s3_read_store_lists_across_pages_and_strips_its_prefix():
     s = S3ReadStore(c, "bkt", "led/v1")
     assert s.list("aa/") == ["aa/1.json", "aa/2.json", "aa/3.json"]
     assert s.get("aa/2.json") == b"2"
+
+
+def test_a_stray_file_in_the_directory_ledger_is_ignored(writer, ledger):
+    _rec(writer)
+    before = _review(ledger).entries
+    (ledger / "README.txt").write_text("not an entry")
+    (ledger / ".DS_Store").write_bytes(b"\x00\x01")
+    stray_dir = ledger / document_prefix(DOC)
+    (stray_dir / "notes.txt").write_text("not an entry")
+    (next(ledger.rglob("000001.json")).parent / "scratch.tmp").write_text("x")
+    assert _review(ledger).entries == before
+
+
+def test_a_stray_object_in_the_s3_ledger_is_ignored():
+    c = FakeS3()
+    _rec(LedgerWriter(S3Store(c, "bkt"), clock=_clock()))
+    before = ReviewLedger(S3ReadStore(c, "bkt")).for_document(DOC).entries
+    c.objects[f"{rl.DEFAULT_PREFIX}/{document_prefix(DOC)}README.txt"] = b"not an entry"
+    c.objects[f"{rl.DEFAULT_PREFIX}/{document_prefix(DOC)}aa/.DS_Store"] = b"\x00"
+    assert ReviewLedger(S3ReadStore(c, "bkt")).for_document(DOC).entries == before
+
+
+@pytest.mark.parametrize("code,status", [("PreconditionFailed", 200), ("PreconditionFailed", None),
+                                         ("SomethingElse", 412)])
+def test_a_412_is_mapped_by_its_code_alone_or_its_status_alone(code, status):
+    meta = {} if status is None else {"ResponseMetadata": {"HTTPStatusCode": status}}
+    err = ClientError({"Error": {"Code": code}, **meta}, "PutObject")
+    with pytest.raises(LedgerError, match="already exists"):
+        S3Store(FakeS3(put_error=err), "bkt", "p").put_new("k/1.json", b"d")
 
 
 def test_s3_store_puts_with_if_none_match_and_maps_412():
@@ -260,6 +295,14 @@ def test_a_good_entry_parses_and_round_trips():
     assert e.to_json().endswith(b"\n") and "é".encode() in e.to_json()
 
 
+def test_an_entry_with_no_note_key_parses_with_an_empty_note():
+    e = _entry()
+    raw = json.loads(e.to_json())
+    del raw["note"]
+    got = parse_entry(json.dumps(raw).encode("utf-8"), entry_key(e))
+    assert got == e and got.note == ""
+
+
 def test_an_entry_at_the_wrong_key_is_refused():
     with pytest.raises(LedgerError):
         parse_entry(_entry().to_json(), piece_prefix(DOC, PIECE, H_A) + "000002.json")
@@ -308,7 +351,7 @@ def test_a_bad_location_or_key_is_refused(tmp_path):
         with pytest.raises(LedgerError):
             open_store(bad)
     s = DirectoryReadStore(tmp_path)
-    for k in ("../x", "/etc/x", "a/../b"):
+    for k in ("../x", "/etc/x", "a/../b", "..\\x", "a\\b"):
         with pytest.raises(LedgerError):
             s.get(k)
         with pytest.raises(LedgerError):
@@ -362,6 +405,7 @@ def test_nothing_but_the_tool_imports_the_writer():
     files = [p for p in (ROOT / "doc_tools").rglob("*.py")
              if p != ROOT / "doc_tools/review_ledger/writer.py"]
     files += list((ROOT / "scripts").rglob("*.py"))
+    files += [p for p in (ROOT / "tools").rglob("*.py") if p != ROOT / "tools/review_ledger.py"]
     for p in files:
         rel = p.relative_to(ROOT).with_suffix("")
         parts = list(rel.parts)
@@ -404,6 +448,17 @@ def test_apply_review_adds_status_only_to_rows_that_need_review():
     assert out[2] == rows[2] and "review_status" not in out[2]
     assert c == {"review_required": 2, "approved": 1, "rejected": 0, "unreviewed": 1,
                  "entries_read": 3, "entries_ignored_structural": 1, "entries_unmatched": 1}
+
+
+def test_a_withdrawn_entry_on_a_structural_piece_is_neither_ignored_nor_unmatched():
+    rows = [_row("p3", H_A, False)]
+    review = rl.DocumentReview([
+        _entry(doc_id="p", piece_id="p3", text_sha256=H_A, status=REJECTED, seq=1),
+        _entry(doc_id="p", piece_id="p3", text_sha256=H_A, status=UNREVIEWED, seq=2)])
+    out, c = apply_review(rows, review)
+    assert out == rows
+    assert c["entries_read"] == 2 and c["entries_ignored_structural"] == 0
+    assert c["entries_unmatched"] == 0
 
 
 def test_apply_review_with_no_ledger_marks_everything_unreviewed():

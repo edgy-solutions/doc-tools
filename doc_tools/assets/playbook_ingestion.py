@@ -80,7 +80,9 @@ class PlaybookIngestionConfig(Config):
 
 
 def repo_name_from_url(url: str) -> str:
-    return url.split("/")[-1].replace(".git", "")
+    # A local path on Windows is written with backslashes. A git URL never
+    # holds one, so this changes no name a URL gives.
+    return url.replace("\\", "/").split("/")[-1].replace(".git", "")
 
 
 def _row():

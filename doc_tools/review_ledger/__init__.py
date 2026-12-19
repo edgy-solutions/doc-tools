@@ -261,6 +261,8 @@ class ReviewLedger:
         entries = self.entries_for_prefix(document_prefix(doc_id))
         seqs: dict = {}
         for e in entries:
+            # A backstop: parse_entry's key check already refuses an entry whose
+            # key does not match its own doc_id, so this cannot fire today.
             if e.doc_id != doc_id:
                 raise LedgerError(f"{document_prefix(doc_id)}: an entry names another document")
             seqs.setdefault((e.piece_id, e.text_sha256), []).append(e.seq)
