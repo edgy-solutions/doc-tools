@@ -43,8 +43,27 @@ CASES = {
     "c6_warning_kept": "warning_kept",
     "c7_same_file_new_commit": "same_file_new_commit",
     "c8_unaligned": "unaligned",
+    "c9_aligned_agreeing": "agreeing",
+    "c10_one_source_two_values": "same_source",
+    "c11_structural_vs_unreviewed": "review",
+    "c12_structural_ties_approved": "review_tie",
 }
-BASES = {f"structure contract §{n}" for n in (2, 3, 4, 5, 6, 8)} | {"UNRULED: proposed by tr"}
+# The level that orders each case's first two pieces; None where nothing orders them.
+DECIDED = {
+    "c1_authority": "authority",
+    "c2_review_status": "review",
+    "c3_specificity": "specificity",
+    "c4_recency": "recency",
+    "c5_unresolved": None,
+    "c10_one_source_two_values": None,
+    "c11_structural_vs_unreviewed": "review",
+    "c12_structural_ties_approved": "recency",
+}
+BASES = (
+    {f"structure contract §{n}" for n in (2, 3, 4, 5, 6, 8)}
+    | {f"structure contract §9 F{n}" for n in range(1, 10)}
+    | {"UNRULED: proposed by tr"}
+)
 
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 ATX = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*$")
@@ -350,8 +369,10 @@ def test_every_marker_shaped_line_is_a_warning_or_a_stated_exception(name):
     assert not set(starts) & set(excepted + unmarked)
     shaped = [i for i in range(1, doc.n + 1) if LOOSE_MARKER.search(doc.line(i))]
     assert sorted(starts + excepted) == shaped
+    spans = [range(w["lines"][0], w["lines"][1] + 1) for w in exp["warnings"]]
     for i in unmarked:
         assert not doc.blank(i) and i not in doc.in_fence and not LOOSE_MARKER.search(doc.line(i))
+        assert not any(i in s for s in spans), f"line {i} is inside a recorded warning, so it is not unmarked"
     for n in exp["not_warnings"]:
         assert n["why"].strip()
 
@@ -384,7 +405,8 @@ def test_conservation_counts(name):
 # --- conflict cases -------------------------------------------------------------
 
 LEVELS = ("authority", "review", "specificity", "recency")
-REVIEW_RANK = {"approved": 2, "unreviewed": 1}
+# A structural piece is never reviewed and ranks with approved (contract §9 F9).
+REVIEW_RANK = {None: 2, "approved": 2, "unreviewed": 1}
 
 
 def _case(name: str) -> dict:
@@ -405,11 +427,7 @@ def _level(level: str, a: dict, b: dict, src: dict, case: dict) -> int:
     if level == "authority":
         return sb["rank"] - sa["rank"]
     if level == "review":
-        ra, rb = _status(case, a), _status(case, b)
-        if ra is None and rb is None:
-            return 0
-        assert ra is not None and rb is not None, "a structural piece against a model-found one at the review step is unruled"
-        return REVIEW_RANK[ra] - REVIEW_RANK[rb]
+        return REVIEW_RANK[_status(case, a)] - REVIEW_RANK[_status(case, b)]
     if level == "specificity":
         return int(a["names_system"]) - int(b["names_system"])
     return (sa["commit_date"] > sb["commit_date"]) - (sa["commit_date"] < sb["commit_date"])
@@ -431,7 +449,7 @@ def derive_case(case: dict) -> dict:
         sorted([a["id"], b["id"]])
         for x, a in enumerate(stored)
         for b in stored[x + 1:]
-        if a["aligns_to"] and a["aligns_to"] == b["aligns_to"] and a["source"] != b["source"] and a["value"] != b["value"]
+        if a["aligns_to"] and a["aligns_to"] == b["aligns_to"] and a["value"] != b["value"]
     )
     hidden = [p for p in stored if _status(case, p) == "rejected"]
     shown = [p for p in stored if p not in hidden]
@@ -520,24 +538,29 @@ def test_case_edges_storage_and_read_follow_the_precedence_order(name):
     assert case["expected"] == derive_case(case)
 
 
-@pytest.mark.parametrize("name", ["c1_authority", "c2_review_status", "c3_specificity", "c4_recency", "c5_unresolved"])
-def test_each_precedence_case_is_decided_by_its_own_level_alone(name):
-    """The deciding level is the case's type, and every level after it ties or favours the loser.
+@pytest.mark.parametrize("name", sorted(DECIDED))
+def test_each_ordered_case_is_decided_by_its_own_level_alone(name):
+    """The deciding level is the one the case is for, and every level after it ties or favours the loser.
 
     So a reader that skipped the deciding level would get the order wrong: the
-    case cannot pass by luck on a later level.
+    case cannot pass by luck on a later level. c12 is the exception by design:
+    it is about the review step tying, so recency decides and no level follows.
     """
     case = _case(name)
     read = case["expected"]["read"]
-    if CASES[name] == "unresolved":
+    if DECIDED[name] is None:
         assert read["decided_by"] is None and read["reported"] and read["order"] is None
         return
-    assert read["decided_by"] == CASES[name]
+    assert read["decided_by"] == DECIDED[name]
     src = {s["id"]: s for s in case["sources"]}
     pieces = {p["id"]: p for p in case["pieces"]}
     winner, loser = pieces[read["order"][0]], pieces[read["order"][1]]
-    after = LEVELS[LEVELS.index(CASES[name]) + 1:]
+    before = LEVELS[: LEVELS.index(DECIDED[name])]
+    assert all(_level(lv, winner, loser, src, case) == 0 for lv in before)
+    after = LEVELS[LEVELS.index(DECIDED[name]) + 1:]
     votes = [_level(lv, winner, loser, src, case) for lv in after]
     assert all(v <= 0 for v in votes)
     if after:
         assert any(v < 0 for v in votes), "no later level favours the loser, so this case cannot tell the levels apart"
+    if name == "c12_structural_ties_approved":
+        assert {winner["found_by"], loser["found_by"]} == {"structure", "model"}
