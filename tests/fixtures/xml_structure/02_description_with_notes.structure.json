@@ -1,0 +1,71 @@
+{
+ "schema": "xml-structure-golden/1",
+ "xml": "xml_structure/02_description_with_notes.xml",
+ "xml_sha256": "f800f2fbc3ffa1d21f873f8c6e2c54df92907a376239d809f3be147b682969c6",
+ "doc_id": "manuals.02_description_with_notes",
+ "source_counts": {
+  "step": 0,
+  "not_read_step": 0,
+  "unknown_step": 0,
+  "warning": 0,
+  "caution": 1,
+  "note": 1
+ },
+ "outcome": "pieces",
+ "counts": {
+  "section": 1,
+  "warning": 2
+ },
+ "pieces": [
+  {
+   "kind": "section",
+   "id": "manuals.02_description_with_notes__module",
+   "parent": "manuals.02_description_with_notes",
+   "lines": [
+    2,
+    64
+   ],
+   "text": "Array Module - Description Fixture",
+   "text_sha256": "1c25e1d3e9aa44d22cd632c2378c886559a386e48f28e62dc9d4292647e77f9a",
+   "attrs": {
+    "element": "dmodule",
+    "path": "/dmodule",
+    "heading": "Array Module - Description Fixture"
+   }
+  },
+  {
+   "kind": "warning",
+   "id": "manuals.02_description_with_notes__module__warning-001",
+   "parent": "manuals.02_description_with_notes__module",
+   "lines": [
+    51,
+    53
+   ],
+   "text": "Two pumps are fitted; one runs at a time.",
+   "text_sha256": "bca000dd52d20a27d713d79723dd4fcc3c8f0106bc67b9232e9661549490f4d7",
+   "attrs": {
+    "element": "note",
+    "path": "/dmodule/content/description/levelledPara/note",
+    "type": "note",
+    "attached_to": "section"
+   }
+  },
+  {
+   "kind": "warning",
+   "id": "manuals.02_description_with_notes__module__warning-002",
+   "parent": "manuals.02_description_with_notes__module",
+   "lines": [
+    56,
+    58
+   ],
+   "text": "The seal is damaged by solvent.",
+   "text_sha256": "2b8903b60f927c266c4b78f6c6ca3eb11812b777b228af7e75b79ff678fdfa1f",
+   "attrs": {
+    "element": "caution",
+    "path": "/dmodule/content/description/levelledPara/levelledPara/caution",
+    "type": "caution",
+    "attached_to": "section"
+   }
+  }
+ ]
+}
