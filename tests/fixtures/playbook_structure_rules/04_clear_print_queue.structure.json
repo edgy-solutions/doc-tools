@@ -1,0 +1,89 @@
+{
+  "schema": "playbook-structure-golden/1",
+  "md": "playbook_quality/04_clear_print_queue.md",
+  "md_sha256": "9dcd198a4cbebdaf685ab1c659ad0ee6293f49618d5c1d80ff0b7d4efb20a0d0",
+  "doc_id": "playbooks.04_clear_print_queue",
+  "outcome": "pieces",
+  "counts": {
+    "section": 1,
+    "procedure": 1,
+    "step": 3
+  },
+  "pieces": [
+    {
+      "kind": "section",
+      "id": "playbooks.04_clear_print_queue_synthetic",
+      "parent": "playbooks.04_clear_print_queue",
+      "lines": [
+        1,
+        7
+      ],
+      "attrs": {
+        "heading": ""
+      }
+    },
+    {
+      "kind": "procedure",
+      "id": "playbooks.04_clear_print_queue_synthetic__procedure",
+      "parent": "playbooks.04_clear_print_queue_synthetic",
+      "lines": [
+        1,
+        7
+      ],
+      "attrs": {
+        "step_count": 3
+      }
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.04_clear_print_queue_synthetic__procedure__step-001",
+      "parent": "playbooks.04_clear_print_queue_synthetic__procedure",
+      "lines": [
+        5,
+        5
+      ],
+      "attrs": {
+        "ordinal": 1,
+        "path": [
+          1
+        ],
+        "marker": "1."
+      },
+      "text": "Pause the queue."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.04_clear_print_queue_synthetic__procedure__step-002",
+      "parent": "playbooks.04_clear_print_queue_synthetic__procedure",
+      "lines": [
+        6,
+        6
+      ],
+      "attrs": {
+        "ordinal": 2,
+        "path": [
+          2
+        ],
+        "marker": "2."
+      },
+      "text": "Delete jobs older than one hour."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.04_clear_print_queue_synthetic__procedure__step-003",
+      "parent": "playbooks.04_clear_print_queue_synthetic__procedure",
+      "lines": [
+        7,
+        7
+      ],
+      "attrs": {
+        "ordinal": 3,
+        "path": [
+          3
+        ],
+        "marker": "3."
+      },
+      "text": "Resume the queue."
+    }
+  ]
+}

@@ -1,0 +1,132 @@
+{
+  "schema": "playbook-structure-golden/1",
+  "md": "playbook_quality/01_flush_cache.md",
+  "md_sha256": "551c5b9a5f3a03f7a1ae2b9a49f14cea501c680c0f50a1e571ef3ad16a883922",
+  "doc_id": "playbooks.01_flush_cache",
+  "outcome": "pieces",
+  "counts": {
+    "section": 6,
+    "procedure": 1,
+    "step": 2
+  },
+  "pieces": [
+    {
+      "kind": "section",
+      "id": "playbooks.01_flush_cache_01-flush-cache",
+      "parent": "playbooks.01_flush_cache",
+      "lines": [
+        1,
+        2
+      ],
+      "attrs": {
+        "heading": ""
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.01_flush_cache_flush-the-widget-cache",
+      "parent": "playbooks.01_flush_cache",
+      "lines": [
+        4,
+        6
+      ],
+      "attrs": {
+        "heading": "Flush the widget cache"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.01_flush_cache_flush-the-widget-cache__before-you-start",
+      "parent": "playbooks.01_flush_cache_flush-the-widget-cache",
+      "lines": [
+        8,
+        11
+      ],
+      "attrs": {
+        "heading": "Before you start"
+      }
+    },
+    {
+      "kind": "procedure",
+      "id": "playbooks.01_flush_cache_flush-the-widget-cache__before-you-start__procedure",
+      "parent": "playbooks.01_flush_cache_flush-the-widget-cache__before-you-start",
+      "lines": [
+        8,
+        11
+      ],
+      "attrs": {
+        "step_count": 2
+      }
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.01_flush_cache_flush-the-widget-cache__before-you-start__procedure__step-001",
+      "parent": "playbooks.01_flush_cache_flush-the-widget-cache__before-you-start__procedure",
+      "lines": [
+        10,
+        10
+      ],
+      "attrs": {
+        "ordinal": 1,
+        "path": [
+          1
+        ],
+        "marker": "1."
+      },
+      "text": "Confirm you hold the on-call role."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.01_flush_cache_flush-the-widget-cache__before-you-start__procedure__step-002",
+      "parent": "playbooks.01_flush_cache_flush-the-widget-cache__before-you-start__procedure",
+      "lines": [
+        11,
+        11
+      ],
+      "attrs": {
+        "ordinal": 2,
+        "path": [
+          2
+        ],
+        "marker": "2."
+      },
+      "text": "Announce the flush in the team channel."
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.01_flush_cache_flush-the-widget-cache__flush",
+      "parent": "playbooks.01_flush_cache_flush-the-widget-cache",
+      "lines": [
+        13,
+        18
+      ],
+      "attrs": {
+        "heading": "Flush"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.01_flush_cache_flush-the-widget-cache__verify",
+      "parent": "playbooks.01_flush_cache_flush-the-widget-cache",
+      "lines": [
+        20,
+        23
+      ],
+      "attrs": {
+        "heading": "Verify"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.01_flush_cache_escalate",
+      "parent": "playbooks.01_flush_cache",
+      "lines": [
+        25,
+        27
+      ],
+      "attrs": {
+        "heading": "Escalate"
+      }
+    }
+  ]
+}

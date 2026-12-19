@@ -20,6 +20,7 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path, PurePosixPath
+from typing import Optional
 
 from dagster import (
     AssetSelection, Config, MaterializeResult, asset,
@@ -34,6 +35,9 @@ from doc_tools.utils import content_kind
 from doc_tools.utils.dagster_resources import Neo4jResource, WeaviateResource
 from doc_tools.utils.md_chunks import (
     MarkdownChunkError, UnclosedCommentError, chunk_markdown, playbook_doc_id,
+)
+from doc_tools.utils.md_structure import (
+    ConservationError, counts_by_kind, extract_structure, stamp,
 )
 
 logger = get_dagster_logger()
@@ -55,6 +59,15 @@ class PlaybookIngestionConfig(Config):
     git_token_username: str = os.getenv("PLAYBOOK_GIT_TOKEN_USERNAME", "x-access-token")
     git_ssl_verify: bool = os.getenv("PLAYBOOK_GIT_SSL_VERIFY", "true").lower() == "true"
     playbook_path_in_repo: str = os.getenv("PLAYBOOK_PATH_IN_REPO", "")
+    # Rules-based structure (docs/contracts/playbook-structure.md). OFF by
+    # default. When on, each file's procedures, steps, marked warnings and
+    # glossary terms are extracted and conservation-checked, and a file that
+    # fails a check fails. NOTHING is written for the pieces yet: no store has
+    # a writer for them. The flag changes which files pass, and the counts.
+    structure_enabled: bool = os.getenv("PLAYBOOK_STRUCTURE_ENABLED", "false").lower() == "true"
+    # The declared access scope of this repository. Never inferred. Required
+    # when structure is on: a source with no declared scope is refused.
+    access_scope: str = os.getenv("PLAYBOOK_ACCESS_SCOPE", "")
     vector_collection_name: str = "DocumentChunk"
 
 
@@ -119,8 +132,14 @@ def scan_playbooks(root, path_in_repo: str, suffixes) -> list:
 
 
 def plan_playbook(text: str, repo_name: str, repo_url: str, repo_path: str,
-                  revision: str) -> dict:
-    """Chunk and outline one RAW markdown file; seal chunk ids; build the cypher."""
+                  revision: str, structure_scope: Optional[str] = None) -> dict:
+    """Chunk and outline one RAW markdown file; seal chunk ids; build the cypher.
+
+    ``structure_scope`` is None when the structure flag is off, and then the
+    plan is exactly what it was before the flag existed. Given a scope, the
+    plan also carries ``structure``: the rule-found pieces, conservation-checked
+    and stamped. They are planned, not written.
+    """
     row = _row()
     doc_id = playbook_doc_id(repo_name, repo_path)
     content_sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -160,9 +179,15 @@ def plan_playbook(text: str, repo_name: str, repo_url: str, repo_path: str,
         })
     graph, _ = plugin.to_graph_queries([], None, doc_id=doc_id)
     cypher.extend(graph)
-    return {"doc_id": doc_id, "path": repo_path, "source": repo_url,
+    plan = {"doc_id": doc_id, "path": repo_path, "source": repo_url,
             "revision": revision, "content_sha256": content_sha,
             "chunks": chunks, "cypher": cypher}
+    if structure_scope is not None:
+        pieces = extract_structure(text, doc_id, title=stem)
+        plan["structure"] = stamp(pieces, doc_id=doc_id, source=repo_url,
+                                  path=repo_path, revision=revision,
+                                  access_scope=structure_scope)
+    return plan
 
 
 def _stored_content_sha(neo4j_client, doc_id: str):
@@ -186,6 +211,14 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
     row = _row()
     repo_name = repo_name_from_url(config.git_repo_url)
     counts = dict(documents_written=0, chunks_indexed=0, skipped_changed=0, failed=0)
+    structure_scope = None
+    structure_counts: dict = {}
+    if config.structure_enabled:
+        structure_scope = config.access_scope.strip()
+        if not structure_scope:
+            raise PlaybookIngestError(
+                "structure is enabled and no access scope is declared; a source "
+                "with no declared scope is refused, not ingested as open")
 
     neo4j_client = neo4j.get_client()
     weaviate_client = weaviate.get_client()
@@ -199,12 +232,16 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
             for repo_path in files:
                 try:
                     text = (Path(tmpdir) / repo_path).read_text(encoding="utf-8")
-                    plan = plan_playbook(text, repo_name, config.git_repo_url, repo_path, revision)
+                    plan = plan_playbook(text, repo_name, config.git_repo_url, repo_path,
+                                         revision, structure_scope=structure_scope)
                 except (PlaybookIngestError, MarkdownChunkError, UnicodeDecodeError) as e:
                     counts["failed"] += 1
                     # Only the type is logged, because a message can quote the
                     # document. A line number quotes nothing, so it is added.
                     where = f" at line {e.line}" if isinstance(e, UnclosedCommentError) else ""
+                    if isinstance(e, ConservationError):
+                        # Check names only: no count, no line, no text.
+                        where = f" ({', '.join(e.checks)})"
                     logger.error(f"playbook file failed: {repo_path}: {type(e).__name__}{where}")
                     continue
                 exists, stored = _stored_content_sha(neo4j_client, plan["doc_id"])
@@ -233,6 +270,8 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                 for item in plan["cypher"]:
                     neo4j_client.execute_query(item["query"], item.get("params", {}))
                 counts["documents_written"] += 1
+                for kind, n in counts_by_kind(plan.get("structure", [])).items():
+                    structure_counts[kind] = structure_counts.get(kind, 0) + n
     finally:
         for c in (neo4j_client, weaviate_client):
             close = getattr(c, "close", None)
@@ -243,7 +282,15 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                f"{counts['skipped_changed']} skipped_changed, {counts['failed']} failed")
     if counts["failed"]:
         raise PlaybookIngestError(f"playbook ingest had failures: {summary}")
+    structure_meta = {}
+    if config.structure_enabled:
+        # Counted for the files that were written. The pieces themselves are
+        # not stored anywhere yet.
+        structure_meta = {"structure_pieces_planned": sum(structure_counts.values()),
+                          "structure_pieces_written": 0}
+        structure_meta.update({f"structure_{k}s": v for k, v in sorted(structure_counts.items())})
     return MaterializeResult(metadata={
+        **structure_meta,
         "revision": revision, "repo": config.git_repo_url,
         "files_scanned": len(files),
         "documents_written": counts["documents_written"],

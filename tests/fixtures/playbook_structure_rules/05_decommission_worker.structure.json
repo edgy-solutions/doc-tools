@@ -1,0 +1,7 @@
+{
+  "schema": "playbook-structure-golden/1",
+  "md": "playbook_quality/05_decommission_worker.md",
+  "md_sha256": "796ee4d1342ef4bd9ef8d0bb6c4819f690f5197173f2d032674c80f38c97a2c8",
+  "doc_id": "playbooks.05_decommission_worker",
+  "outcome": "refused"
+}
