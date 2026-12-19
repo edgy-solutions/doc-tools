@@ -210,6 +210,36 @@ Ruled with them:
 - Warnings are shown even when unreviewed.
 - The ingest never synthesizes across sources.
 
+### The fixture questions, ruled 2026-12-19
+
+Lane tr wrote the structure fixtures by hand and marked each point the
+contract did not decide. tr's packet of 2026-12-18 grouped them as nine
+questions. The architect delegated them to lane 7f on 2026-12-19: 7f rules,
+and only a point on which 7f and tr disagree goes back to the architect.
+
+| # | Question | Ruling |
+| --- | --- | --- |
+| F1 | The marker list | `> [!WARNING]`, `> [!CAUTION]`, `> [!NOTE]`, and a paragraph that starts `**Warning:**`, `**Caution:**` or `**Note:**`. An alert block with any other word is a warning stored `untyped`. A marker inside a fenced block is not a marker. |
+| F2 | A bold label that is not on the list, such as `**Danger:**` | Plain prose, not an `untyped` warning. Labels such as `**Owner:**` are common, and a warning is always shown. |
+| F3 | A warning inside a list item | A piece of its own, attached to that step. Its text is not part of the step's text. |
+| F4 | What makes a glossary | A section headed `Terms` or `Glossary`: each `**Term**: definition` paragraph or bullet in it is a term, and `**Note**:` there is a term named Note. Under any heading, a definition list: a term line, then a line that starts `: `, with indented lines continuing it. A `**Term**:` line anywhere else is not a structural term. |
+| F5 | Sub-steps, and how a step is numbered | Each sub-step is a step, numbered `[parent, n]`. A step's number is its position, not the number written. The parent's text stops before its first sub-step. A continuation line is part of its step, joined with a newline, its indent removed. Prose before or after the list is not a step. A numbered line in a fenced block is not a step and does not make a procedure. |
+| F6 | Two ordered lists in one section | One procedure, its steps numbered across both lists. A sub-section with a list of its own is a procedure of its own. |
+| F7 | The direction of rank | Rank 1 is the highest authority. |
+| F8 | A conflict edge to a rejected piece | Written. The ingest writes an edge wherever aligned values differ, whatever the review status, because a status can change. Warnings are never aligned, so no edge is written between warnings. |
+| F9 | A structural piece against a model-found one at the review step | A structural piece is never reviewed and ranks with `approved` there. Against an approved model-found piece the two tie and the next level decides. Against an unreviewed one the structural piece comes first. A rejected piece is never shown. |
+
+F1 to F6 are what the extractor does (section 12). F7 to F9 bind the reader,
+which is not built. tr proposed F1 to F8 as written here; F9 is 7f's, because
+tr's fixtures left it undecided.
+
+Still open, and not part of these nine:
+
+- How alignment, the value compared and specificity are derived. tr's cases
+  give them as labels. That is for the build that stores and reads pieces.
+- Whether any of the forms listed in section 12 under "Left out of the marker
+  list" becomes a marker. F1 and F2 stand until that is ruled.
+
 ## 10. Owed elsewhere, and not covered
 
 - **Enforcing access scope on reads** is invincible-agent's. So is using the precedence order when answering.
@@ -254,9 +284,9 @@ pieces yet. The flag does three things only:
 
 tr's five expected files were written by hand before the extractor read them,
 and the extractor gives each of them exactly. Where the contract was silent, tr
-proposed a rule and marked it unruled. The extractor follows all 15 points tr marked unruled.
-They are proposals until the architect rules, and they are listed below under
-"Open points".
+proposed a rule and marked it unruled. The extractor follows all 15 points tr
+marked in those five files, and all 15 are now ruled as tr proposed them:
+section 9, F1 to F6.
 
 - **Section.** Every heading the chunker places, with the lines it owns up to
   the next heading. Text before the first heading, and a file with no heading,
@@ -318,11 +348,8 @@ document, and the ingest log carries the check names only.
 
 ### Open points
 
-**Not ruled: the 15 points tr marked unruled.** The extractor follows each. tr's
-packet to the architect of 2026-12-18 groups them as: the marker list; a bold
-label that is not on it; a warning inside a list item; what makes a glossary
-and the definition-list syntax; how sub-steps are numbered; two lists in one
-section.
+**Ruled 2026-12-19: the 15 points tr marked unruled.** See section 9, F1 to
+F6.
 
 **Not ruled, and beyond tr's fixtures.** Each is this build's choice, held by
 a test, and none of tr's five files exercises it:
