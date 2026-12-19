@@ -130,14 +130,23 @@ def test_the_extractor_gives_what_tr_wrote_by_hand(expected):
     assert {r["access_scope"] for r in rows} == {want["scope"]} and len(rows) == len(pieces)
 
 
-def test_the_extractor_follows_every_rule_tr_marked_unruled():
-    """tr's proposals are followed, not ruled. If the list moves, the contract's
-    section 12 list of open points must move with it."""
+RULED_FIXTURE_POINTS = 15
+
+
+def test_no_point_in_trs_files_is_unruled_beyond_the_ones_the_contract_ruled():
+    """tr marked 15 points unruled in the hand-written files; the contract
+    rules all of them (section 9, F1 to F6). tr may relabel their bases, so
+    the count may fall. If it rises, a new point needs a ruling first."""
     unruled = sorted({r["case"] for e in HAND_WRITTEN
                       for r in json.loads(e.read_text(encoding="utf-8"))["rulings"]
                       if r["basis"].startswith("UNRULED")})
-    contract = (Path(__file__).parents[1] / "docs/contracts/playbook-structure.md").read_text()
-    assert f"all {len(unruled)} points tr marked unruled" in contract
+    assert len(unruled) <= RULED_FIXTURE_POINTS
+    contract = " ".join((Path(__file__).parents[1]
+                         / "docs/contracts/playbook-structure.md").read_text().split())
+    assert f"follows all {RULED_FIXTURE_POINTS} points tr marked in those five files" in contract
+    assert "### The fixture questions, ruled 2026-12-19" in contract
+    for n in range(1, 10):
+        assert f"| F{n} |" in contract
 
 
 # --------------------------------------------------------------------------
@@ -730,3 +739,88 @@ def test_the_module_calls_no_model_and_no_store():
     source = Path(ms.__file__).read_text().lower()
     for name in ("baml", "openai", "weaviate", "neo4j", "requests", "httpx", "import os"):
         assert name not in source, name
+
+
+# --------------------------------------------------------------------------
+# Rules a reviewer's planted faults showed were unpinned (doc-tools #262).
+# --------------------------------------------------------------------------
+
+def _spans(text, kind):
+    return [(p.first_line, p.last_line) for p in _kinds(text, kind)]
+
+
+def test_an_indented_bold_term_line_in_a_glossary_is_not_a_term():
+    text = "# Terms\n\n- item\n\n  **A:** inside the item\n\n  **B**: inside it too\n"
+    assert _kinds(text, "term") == []
+    assert [t.attrs["term"] for t in _kinds("# Terms\n\n**C**: at the margin\n", "term")] == ["C"]
+
+
+def test_a_bold_colon_line_above_a_definition_line_is_not_a_definition_list_name():
+    text = "# Notes\n\n**X**: a line\n: a definition\n"          # not a glossary heading
+    assert _kinds(text, "term") == []
+    assert [t.attrs["term"] for t in _kinds("# Notes\n\nName\n: a definition\n", "term")] == ["Name"]
+
+
+def test_a_fence_opener_closes_an_open_warning():
+    text = "# P\n\n**Warning:** careful\n```\ncode\n```\nplain after the fence\n"
+    (w,) = _kinds(text, "warning")
+    assert (w.first_line, w.last_line, w.text) == (3, 3, "careful")
+
+
+def test_a_terms_definition_continues_on_two_spaces_and_not_on_one():
+    text = "# Terms\n\n**A**: one\n  two spaces\n three? no\n"
+    (t,) = _kinds(text, "term")
+    assert (t.first_line, t.last_line, t.attrs["definition"]) == (3, 4, "one\ntwo spaces")
+    (t,) = _kinds("# Terms\n\n**A**: one\n one space\n", "term")
+    assert (t.first_line, t.last_line, t.attrs["definition"]) == (3, 3, "one")
+
+
+def test_a_fence_after_a_steps_own_text_has_closed_is_not_in_the_steps_span():
+    text = "# P\n\n1. Do it\n\n   **Warning:** careful\n   ```\n   code\n   ```\n"
+    assert _spans(text, "step") == [(3, 3)]
+    assert _spans("# P\n\n1. Do it\n   ```\n   code\n   ```\n", "step") == [(3, 6)]
+
+
+def test_a_table_row_under_a_step_or_a_definition_list_name_is_not_a_lazy_continuation():
+    assert _spans("# P\n\n1. Do it\n| a | b |\n", "step") == [(3, 3)]
+    assert _spans("# P\n\nName\n| a | b |\n: def\n", "term") == []
+
+
+def test_span_text_strips_trailing_whitespace_from_each_line():
+    text = "# Title  \n\nIntro \t\n\n## Run it\n\n1. First step  \t\n2. Second\t \n"
+    pieces = extract_structure(text, "d")
+    section = next(p for p in pieces if p.kind == "section" and p.attrs["heading"] == "Run it")
+    procedure = next(p for p in pieces if p.kind == "procedure")
+    assert section.text == "## Run it\n\n1. First step\n2. Second"
+    assert procedure.text == "## Run it\n\n1. First step\n2. Second"
+
+
+def test_no_piece_of_any_fixture_has_a_line_ending_in_whitespace():
+    mds = {m for m in [*RULES.glob("*.md"), *HAND.glob("*.md")] if m.name != "README.md"}
+    wants = [json.loads(g.read_text(encoding="utf-8")) for g in GOLDENS]
+    mds |= {FIXTURES / w["md"] for w in wants if w["outcome"] != "refused"}
+    assert len(mds) >= 14
+    for md in sorted(mds):
+        for p in _pieces(md):
+            for line in p.text.split("\n"):
+                assert line == line.rstrip(), (md.name, p.piece_id)
+
+
+def test_a_piece_id_that_does_not_start_with_the_document_id_is_refused(monkeypatch):
+    real = ms._extract
+
+    def foreign(*a, **k):
+        pieces = real(*a, **k)
+        return [dataclasses.replace(pieces[0], piece_id="other." + pieces[0].piece_id)] + pieces[1:]
+
+    monkeypatch.setattr(ms, "_extract", foreign)
+    with pytest.raises(ms.StructureError, match="does not start with the document id"):
+        extract_structure("# P\n\n1. Do it\n", "d")
+
+
+def test_a_goldens_counts_are_the_counts_of_its_pieces():
+    for golden in GOLDENS:
+        want = json.loads(golden.read_text(encoding="utf-8"))
+        if want["outcome"] == "refused":
+            continue
+        assert want["counts"] == ms.counts_by_kind(_pieces(FIXTURES / want["md"])), golden.name
