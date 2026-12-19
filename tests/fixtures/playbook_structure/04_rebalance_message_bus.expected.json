@@ -47,10 +47,10 @@
   },
   "rulings": [
     {"case": "a file with a glossary or a definition list", "expected": "its terms are found by structure", "basis": "structure contract §2"},
-    {"case": "what makes a glossary", "expected": "a section headed Terms or Glossary; each **Term**: definition paragraph or bullet in it is a term", "basis": "UNRULED: proposed by tr"},
-    {"case": "the syntax of a definition list", "expected": "a term line, then a line starting ': '; indented lines after it continue the definition", "basis": "UNRULED: proposed by tr"},
-    {"case": "**Note**: (colon outside the bold) in a glossary", "expected": "a term named Note, not a note warning", "basis": "UNRULED: proposed by tr"},
-    {"case": "a **Term**: line outside a glossary", "expected": "not a structural term; a model may find it", "basis": "UNRULED: proposed by tr"},
+    {"case": "what makes a glossary", "expected": "a section headed Terms or Glossary; each **Term**: definition paragraph or bullet in it is a term", "basis": "structure contract §9 F4"},
+    {"case": "the syntax of a definition list", "expected": "a term line, then a line starting ': '; indented lines after it continue the definition", "basis": "structure contract §9 F4"},
+    {"case": "**Note**: (colon outside the bold) in a glossary", "expected": "a term named Note, not a note warning", "basis": "structure contract §9 F4"},
+    {"case": "a **Term**: line outside a glossary", "expected": "not a structural term; a model may find it", "basis": "structure contract §9 F4"},
     {"case": "bold inside a step", "expected": "kept in the step text word for word, markup included", "basis": "structure contract §2"}
   ]
 }

@@ -70,14 +70,14 @@
   "rulings": [
     {"case": "the type of a warning", "expected": "taken from its marker, never from its wording", "basis": "structure contract §5"},
     {"case": "an alert block whose word is not on the list (> [!TIP])", "expected": "a warning piece of type untyped, counted", "basis": "structure contract §5"},
-    {"case": "the declared marker list", "expected": "> [!WARNING], > [!CAUTION], > [!NOTE], and a paragraph starting **Warning:**, **Caution:** or **Note:**", "basis": "UNRULED: proposed by tr"},
-    {"case": "a bold label at the start of a paragraph that is not on the list (**Danger:**)", "expected": "plain prose, not an untyped warning: bold labels such as **Owner:** are too common to count", "basis": "UNRULED: proposed by tr"},
+    {"case": "the declared marker list", "expected": "> [!WARNING], > [!CAUTION], > [!NOTE], and a paragraph starting **Warning:**, **Caution:** or **Note:**", "basis": "structure contract §9 F1"},
+    {"case": "a bold label at the start of a paragraph that is not on the list (**Danger:**)", "expected": "plain prose, not an untyped warning: bold labels such as **Owner:** are too common to count", "basis": "structure contract §9 F2"},
     {"case": "a dangerous sentence with no marker", "expected": "no structural warning; a model may propose one", "basis": "structure contract §5"},
     {"case": "**Caution:** in the middle of a paragraph", "expected": "not a marker", "basis": "structure contract §5"},
-    {"case": "an alert inside a code fence", "expected": "not a marker", "basis": "UNRULED: proposed by tr"},
+    {"case": "an alert inside a code fence", "expected": "not a marker", "basis": "structure contract §9 F1"},
     {"case": "a warning indented inside a list item", "expected": "attaches to that step", "basis": "structure contract §2"},
     {"case": "a warning in a procedure section outside every list item", "expected": "attaches to the procedure", "basis": "structure contract §2"},
     {"case": "a warning in a section that is not a procedure", "expected": "attaches to the section", "basis": "structure contract §2"},
-    {"case": "the text of a warning inside a step", "expected": "a piece of its own, not part of the step's text", "basis": "UNRULED: proposed by tr"}
+    {"case": "the text of a warning inside a step", "expected": "a piece of its own, not part of the step's text", "basis": "structure contract §9 F3"}
   ]
 }

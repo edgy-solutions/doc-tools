@@ -43,7 +43,7 @@
     "terms": 0
   },
   "rulings": [
-    {"case": "two ordered lists in one section's own body", "expected": "one procedure for the section; its steps run 1 to 4 across both lists", "basis": "UNRULED: proposed by tr"},
-    {"case": "a sub-section with a list of its own", "expected": "a procedure of its own; the parent's procedure holds only its own body's items", "basis": "UNRULED: proposed by tr"}
+    {"case": "two ordered lists in one section's own body", "expected": "one procedure for the section; its steps run 1 to 4 across both lists", "basis": "structure contract §9 F6"},
+    {"case": "a sub-section with a list of its own", "expected": "a procedure of its own; the parent's procedure holds only its own body's items", "basis": "structure contract §9 F6"}
   ]
 }

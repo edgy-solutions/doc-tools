@@ -26,6 +26,6 @@
     {"case": "the loser carries a warning the winner lacks", "expected": "the warning is shown with the winning procedure", "basis": "structure contract §4"},
     {"case": "a model-proposed warning a reviewer rejected", "expected": "dropped from the read; still stored", "basis": "structure contract §4"},
     {"case": "a ledger entry that rejects a marked warning", "expected": "no effect: a marked warning is structural and is not reviewed", "basis": "structure contract §4"},
-    {"case": "a conflict edge between warnings", "expected": "none: warnings are not aligned, so they are never compared", "basis": "UNRULED: proposed by tr"}
+    {"case": "a conflict edge between warnings", "expected": "none: warnings are not aligned, so they are never compared", "basis": "structure contract §9 F8"}
   ]
 }
