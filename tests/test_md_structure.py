@@ -145,7 +145,7 @@ def test_no_point_in_trs_files_is_unruled_beyond_the_ones_the_contract_ruled():
                          / "docs/contracts/playbook-structure.md").read_text().split())
     assert f"follows all {RULED_FIXTURE_POINTS} points tr marked in those five files" in contract
     assert "### The fixture questions, ruled 2026-12-19" in contract
-    for n in range(1, 10):
+    for n in range(1, 13):
         assert f"| F{n} |" in contract
 
 
@@ -262,6 +262,9 @@ def _kinds(text, kind):
     ("**note:** x", "note", "**note:**"),
     ("   **Warning:** indented", "warning", "**Warning:**"),
     ("**Warning:**", "warning", "**Warning:**"),
+    ("**Danger:** x", "untyped", "**Danger:**"),
+    ("**DANGER:** x", "untyped", "**DANGER:**"),
+    ("**danger:**", "untyped", "**danger:**"),
 ])
 def test_a_declared_marker_gives_its_type_and_never_a_guess(line, kind, marker):
     found = _kinds(f"# T\n\ntext\n\n{line}\n", "warning")
@@ -272,7 +275,9 @@ def test_a_declared_marker_gives_its_type_and_never_a_guess(line, kind, marker):
 
 @pytest.mark.parametrize("line", [
     "Warning: lower case and not bold", "A **Warning:** in the middle", "**Owner:** a team",
-    "**Danger:** not one of the three words", "**Warning** with no colon",
+    "**Important:** not a declared word", "**Dangerous:** not the word",
+    "**Danger**: colon outside the bold", "A **Danger:** in the middle",
+    "- **Danger:** in a bullet", "**Warning** with no colon",
     "**Warning**: colon outside the bold", "__Warning:__ underscores", "WARNING: bare capitals",
     "> **Caution:** quoted bold", "> quoted and plain", "- **Note:** in a bullet",
     "`> [!WARNING]` in code",
@@ -824,3 +829,23 @@ def test_a_goldens_counts_are_the_counts_of_its_pieces():
         if want["outcome"] == "refused":
             continue
         assert want["counts"] == ms.counts_by_kind(_pieces(FIXTURES / want["md"])), golden.name
+
+
+
+def test_a_danger_paragraph_is_an_untyped_warning_and_is_counted():
+    """Ruled 2026-12-19: ``**Danger:**`` marks a warning but names none of the
+    three types, so it is stored untyped. It attaches like any other marker."""
+    text = ("# T\n\n## Do\n\n1. Open the valve.\n\n   **Danger:** the line is live.\n"
+            "2. Close it.\n\n**Danger:** stand clear\nof the outlet.\n\n**Owner:** a team\n")
+    pieces = extract_structure(text, "d")
+    found = [p for p in pieces if p.kind == "warning"]
+    assert [(w.attrs["type"], w.attrs["attached_to"], w.text) for w in found] == [
+        ("untyped", "step", "the line is live."),
+        ("untyped", "procedure", "stand clear\nof the outlet."),
+    ]
+    assert ms.counts_by_kind(pieces)["warning"] == 2
+    assert check_conservation(text, pieces) == []
+
+
+def test_the_untyped_bold_words_are_danger_alone():
+    assert ms.UNTYPED_BOLD_WORDS == ("danger",)

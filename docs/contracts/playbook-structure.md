@@ -86,11 +86,11 @@ The edges reuse the manuals' names where one exists, so a query written for a ma
 
 A new commit of the same file is not a disagreement. It replaces the old one.
 
-Two pieces are compared only when they align to the same canonical tool, term or procedure. When their values differ, a "conflicts with" edge is written between them. The reader then orders them:
+Two pieces are compared only when they align to the same canonical tool, term or procedure. When their values agree, no edge is written and nothing is ordered. When their values differ, a "conflicts with" edge is written between them, including two pieces from one file. The reader then orders them:
 
 1. **Authority of the source.** Each source declares a rank in its configuration. A manual outranks a playbook on technical values: limits, tools, sequences.
 2. **Review status.** Approved outranks unreviewed. Rejected is never shown.
-3. **Specificity.** A piece that names the exact system outranks a general one.
+3. **Specificity.** A piece that names the exact system outranks a general one. A document declares the systems it applies to; see section 9, F10.
 4. **Recency.** The later commit date.
 5. **Otherwise unresolved.** Both are shown, marked as disagreeing, and the conflict is reported for a person to rule. ADR-0111 already says a disputed value is a packet, not an edit.
 
@@ -109,7 +109,7 @@ Three types, the same three a technical manual uses:
 | `note` | information that helps; no harm if missed |
 
 - **The type comes from the author's marker, not from a model.** Recognized markers are a short declared list, such as a `> [!WARNING]` block or a paragraph starting `**Caution:**`.
-- **A marker not on the list is stored as `untyped` and counted.** It is not guessed into one of the three.
+- **A marker that names none of the three is stored as `untyped` and counted.** It is not guessed into one of the three. An alert block with another word and a `**Danger:**` paragraph are the two such markers.
 - **A model may propose an unmarked warning**, for a sentence like "this deletes the volume". It is stored as `proposed`, with the type the model suggests, and is `unreviewed`. It is shown, marked as proposed. It becomes a typed warning only on approval.
 - **The text is stored word for word.** A warning is never summarized.
 - **No hazard category in the first build.** A warning may later carry one (for example data loss, outage, security, physical), from a closed list that is not yet set.
@@ -220,7 +220,7 @@ and only a point on which 7f and tr disagree goes back to the architect.
 | # | Question | Ruling |
 | --- | --- | --- |
 | F1 | The marker list | `> [!WARNING]`, `> [!CAUTION]`, `> [!NOTE]`, and a paragraph that starts `**Warning:**`, `**Caution:**` or `**Note:**`. An alert block with any other word is a warning stored `untyped`. A marker inside a fenced block is not a marker. |
-| F2 | A bold label that is not on the list, such as `**Danger:**` | Plain prose, not an `untyped` warning. Labels such as `**Owner:**` are common, and a warning is always shown. |
+| F2 | A bold label that is not on the list | `**Danger:**` at the start of a paragraph is a warning stored `untyped`, in any letter case. It is the only word added. Every other bold label, such as `**Owner:**` or `**Important:**`, is plain prose: such labels are common, and a warning is always shown. Re-ruled by the architect on 2026-12-19; the first ruling made `**Danger:**` prose. |
 | F3 | A warning inside a list item | A piece of its own, attached to that step. Its text is not part of the step's text. |
 | F4 | What makes a glossary | A section headed `Terms` or `Glossary`: each `**Term**: definition` paragraph or bullet in it is a term, and `**Note**:` there is a term named Note. Under any heading, a definition list: a term line, then a line that starts `: `, with indented lines continuing it. A `**Term**:` line anywhere else is not a structural term. |
 | F5 | Sub-steps, and how a step is numbered | Each sub-step is a step, numbered `[parent, n]`. A step's number is its position, not the number written. The parent's text stops before its first sub-step. A continuation line is part of its step, joined with a newline, its indent removed. Prose before or after the list is not a step. A numbered line in a fenced block is not a step and does not make a procedure. |
@@ -229,15 +229,23 @@ and only a point on which 7f and tr disagree goes back to the architect.
 | F8 | A conflict edge to a rejected piece | Written. The ingest writes an edge wherever aligned values differ, whatever the review status, because a status can change. Warnings are never aligned, so no edge is written between warnings. |
 | F9 | A structural piece against a model-found one at the review step | A structural piece is never reviewed and ranks with `approved` there. Against an approved model-found piece the two tie and the next level decides. Against an unreviewed one the structural piece comes first. A rejected piece is never shown. |
 
-F1 to F6 are what the extractor does (section 12). F7 to F9 bind the reader,
-which is not built. tr proposed F1 to F8 as written here; F9 is 7f's, because
-tr's fixtures left it undecided.
+| F10 | How specificity is judged | It is declared, never read from a piece's text. A document declares the systems it applies to in its front matter, under `applies_to`. A piece from a document that declares a system is specific; a piece from one that declares none is general. Two specific pieces tie at this level. A step can mention a system without being limited to it, so a name in the text decides nothing. |
+| F11 | Two aligned pieces whose values agree | No edge is written. Nothing is ordered, both are shown, and neither is marked as disagreeing. |
+| F12 | One file that gives a term two values | Both are stored, with an edge between them. No level can decide inside one file, so both are shown, marked as disagreeing, and the conflict is reported to the file's author. |
+
+F1 to F6 are what the extractor does (section 12). F7 to F12 bind the build
+that stores and reads pieces, which does not exist yet. tr proposed F1 to F8;
+F9 is 7f's, because tr's fixtures left it undecided. F10 to F12 were added on
+2026-12-19 from tr's conflict cases c3, c9 and c10: the architect ruled F11
+and F12 and delegated F10 to 7f.
 
 Still open, and not part of these nine:
 
-- How alignment, the value compared and specificity are derived. tr's cases
-  give them as labels. That is for the build that stores and reads pieces.
-- Whether any of the forms listed in section 12 under "Left out of the marker
+- How alignment and the value compared are derived. tr's cases give them as
+  labels. That is for the build that stores and reads pieces.
+- Nothing reads `applies_to` today, so until that build every piece is
+  general.
+- Whether any other form listed in section 12 under "Left out of the marker
   list" becomes a marker. F1 and F2 stand until that is ruled.
 
 ## 10. Owed elsewhere, and not covered
@@ -312,8 +320,9 @@ section 9, F1 to F6.
   - `> [!ANY OTHER WORD]`: an alert block stored `untyped`.
   - `**Warning:**`, `**Caution:**` or `**Note:**` at the start of a paragraph.
     It runs to the next blank line.
+  - `**Danger:**` at the start of a paragraph, stored `untyped`.
 
-  Nothing else is a marker. `**Danger:**` and `**Owner:**` are plain prose.
+  Nothing else is a marker. `**Owner:**` and `**Important:**` are plain prose.
 - **A warning's lines and text.** Its lines include the marker line. Its text
   leaves out the marker and the `>` prefixes. A warning inside a step is a
   piece of its own and is not part of the step's text.
@@ -371,7 +380,7 @@ The text is still in the section's chunk; it is not a warning piece:
 - `> **Warning:**`, a bold label inside a plain block quote.
 - `- **Warning:**` or `2. **Warning:**`, a marker that opens a list item.
 - `**Warning:**` on a line that does not start a paragraph.
-- `**Danger:**`, `**Important:**` and every other bold label.
+- `**Important:**` and every other bold label except `**Danger:**`.
 
 ### Known gaps in the rules
 
