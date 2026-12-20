@@ -86,6 +86,16 @@ class RefreshDecl:
 
 
 @dataclass(frozen=True)
+class PassStep:
+    """One use of a pass by a kind: what the kind calls it, the pass's name,
+    and the parameters the kind file sets, as ``(name, value)`` pairs."""
+
+    id: str
+    uses: str
+    params: tuple[tuple[str, object], ...] = ()
+
+
+@dataclass(frozen=True)
 class ContentKindEntry:
     """A single row of the invincible-agent ADR-0021 mapping table.
 
@@ -164,6 +174,18 @@ class ContentKindEntry:
     #: of the row does; ``kind_registrations.registration_for`` projects it into
     #: the SDK's ``RefreshSpec``.
     refresh: Optional[RefreshDecl] = None
+
+    #: The same passes as ``passes``, in the same order, each with the id the
+    #: kind gives it and the parameters its kind file sets (``with``). The
+    #: dispatcher runs from this. It is not published: the registration
+    #: carries pass names only, and the SDK model forbids extra keys. A row
+    #: built without it (a test's) runs each pass under its own name with no
+    #: parameters set.
+    steps: tuple[PassStep, ...] = ()
+
+    def pass_steps(self) -> tuple[PassStep, ...]:
+        """The steps to run: as declared, or one per pass name if none were."""
+        return self.steps or tuple(PassStep(id=n, uses=n) for n in self.passes)
 
 
 #: Passes and output classes that are DECLARED HERE but not yet reachable —
@@ -310,6 +332,9 @@ def _entry_from_file(row: dict) -> ContentKindEntry:
             fields[key] = tuple(fields[key])
     if fields.get("refresh") is not None:
         fields["refresh"] = RefreshDecl(**fields["refresh"])
+    fields["steps"] = tuple(
+        PassStep(id=step["id"], uses=step["uses"], params=tuple(step["with"].items()))
+        for step in fields.pop("steps"))
     return ContentKindEntry(**fields)
 
 

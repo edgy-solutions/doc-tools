@@ -65,7 +65,7 @@ class PlaybookPlugin(AugmentationPlugin):
         self._outline_doc_id = doc_id
         for result in self._pass_results:
             if (result.status == "ok" and result.value is not None
-                    and result.name.endswith("playbook_outline")):
+                    and result.id == "outline"):
                 self._outline = result.value
         return []
 
