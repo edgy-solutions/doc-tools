@@ -1,0 +1,16 @@
+# ── Domain-declaring kinds ────────────────────────────────────────────
+
+kind_source_value: pcn
+kind: pcn
+domain_type: sustainment
+# Two passes, in the order SustainmentPlugin runs them: the header
+# (doc-level identity/dates) then the parts grid.
+passes:
+  - sustainment.baml::ExtractHeader
+  - sustainment.baml::ExtractParts
+outputs:
+  - pcn:ProcessChangeNotification
+  - pcn:Component
+target_ontology_class: http://edgy-solutions.com/ontology/pcn#ProcessChangeNotification
+extractor_config: sustainment_default
+baml_function: ExtractHeader

@@ -1,0 +1,10 @@
+kind_source_value: dxf
+kind: dxf
+domain_type: null
+passes:
+  - cad.dxf_identity
+outputs:
+  - mesh:DxfArtifact
+target_ontology_class: http://edgy-solutions.com/ontology/mesh#DxfArtifact
+extractor_config: ''
+baml_function: ''

@@ -9,7 +9,9 @@ decider is recorded
 **Related:** [ADR-0100](ADR-0100-doc-tools-is-a-code-location-not-a-service.md),
 [ADR-0101](ADR-0101-processable-kinds-are-published-not-served.md),
 [ADR-0116](ADR-0116-a-sensor-cannot-declare-a-kind.md),
-[ADR-0104](ADR-0104-a-new-domain-is-a-schema-and-a-plugin.md); the component record
+[ADR-0104](ADR-0104-a-new-domain-is-a-schema-and-a-plugin.md) (as amended 2026-12-20, a kind
+file is the source of the kind table; it declares which passes a kind runs and is not the
+component config this record removed); the component record
 [`docs/arch/components/extraction-pipeline.md`](../arch/components/extraction-pipeline.md)
 
 ## Context
