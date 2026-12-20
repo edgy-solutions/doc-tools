@@ -1,0 +1,54 @@
+{
+ "schema": "xml-structure-golden/1",
+ "xml": "xml_structure/04_isolation_with_a_warning.xml",
+ "xml_sha256": "235868d1c408350772d02cf8cd0cfa263ca4a9e74c8a777c7623590bfacf884c",
+ "doc_id": "manuals.04_isolation_with_a_warning",
+ "source_counts": {
+  "step": 0,
+  "not_read_step": 1,
+  "unknown_step": 0,
+  "warning": 1,
+  "caution": 0,
+  "note": 0
+ },
+ "outcome": "pieces",
+ "counts": {
+  "section": 1,
+  "warning": 1
+ },
+ "pieces": [
+  {
+   "kind": "section",
+   "id": "manuals.04_isolation_with_a_warning__module",
+   "parent": "manuals.04_isolation_with_a_warning",
+   "lines": [
+    2,
+    59
+   ],
+   "text": "Array Module - Isolation Fixture",
+   "text_sha256": "f9c5c767b3f354bdc56b0c332904e322c0f7bcbcecd1705e4758843e822ab532",
+   "attrs": {
+    "element": "dmodule",
+    "path": "/dmodule",
+    "heading": "Array Module - Isolation Fixture"
+   }
+  },
+  {
+   "kind": "warning",
+   "id": "manuals.04_isolation_with_a_warning__module__warning-001",
+   "parent": "manuals.04_isolation_with_a_warning__module",
+   "lines": [
+    49,
+    51
+   ],
+   "text": "The terminals are live.",
+   "text_sha256": "b7525688d21f95aa963deedb566d1e1bc7f81f463b3b7124e35db8ea9b50d541",
+   "attrs": {
+    "element": "warning",
+    "path": "/dmodule/content/faultIsolation/isolationStep/warning",
+    "type": "warning",
+    "attached_to": "section"
+   }
+  }
+ ]
+}
