@@ -1,0 +1,17 @@
+kind_source_value: doors-export
+kind: doors-export
+domain_type: null
+# NOT ``identity.document_identity``: that pass scans everything it is
+# given for title-block labels, so a requirement whose OBJECT TEXT
+# reads "Contract No: ..." would be read as the module's identity.
+# ``identity_from_doors_text`` scopes the read to the preamble above
+# the column-header row. Sealed by
+# tests/test_passes_dispatch.py::test_doors_object_text_contract_line_is_not_the_identity
+passes:
+  - identity.identity_from_doors_text
+  - doors.requirements_rows
+outputs:
+  - mesh:DoorsExportArtifact
+target_ontology_class: http://edgy-solutions.com/ontology/mesh#DoorsExportArtifact
+extractor_config: ''
+baml_function: ''
