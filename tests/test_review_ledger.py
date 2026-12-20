@@ -824,3 +824,11 @@ def test_an_entry_built_as_schema_1_may_hold_no_schema_2_value(extra):
     rl.validate(_entry(schema="review-ledger-entry/1", reviewer_id=""))
     with pytest.raises(LedgerError, match="schema 1"):
         rl.validate(_entry(**{"schema": "review-ledger-entry/1", "reviewer_id": "", **extra}))
+
+
+@pytest.mark.parametrize("schema", ["review-ledger-entry/3", "other/1", ""])
+def test_an_entry_built_with_an_unknown_schema_is_refused_by_validate(schema):
+    # The reader has its own schema check. This is the one in validate, which
+    # the writer calls before it writes: an Entry built in code, never read.
+    with pytest.raises(LedgerError, match="schema differs"):
+        rl.validate(_entry(schema=schema))
