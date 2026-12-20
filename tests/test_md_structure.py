@@ -135,12 +135,13 @@ RULED_FIXTURE_POINTS = 15
 
 def test_no_point_in_trs_files_is_unruled_beyond_the_ones_the_contract_ruled():
     """tr marked 15 points unruled in the hand-written files; the contract
-    rules all of them (section 9, F1 to F6). tr may relabel their bases, so
-    the count may fall. If it rises, a new point needs a ruling first."""
+    rules all of them (section 9), and tr has since cited the contract as the
+    basis of each. A basis marked unruled now is a new point, and it needs a
+    ruling before its fixture lands."""
     unruled = sorted({r["case"] for e in HAND_WRITTEN
                       for r in json.loads(e.read_text(encoding="utf-8"))["rulings"]
                       if r["basis"].startswith("UNRULED")})
-    assert len(unruled) <= RULED_FIXTURE_POINTS
+    assert unruled == []
     contract = " ".join((Path(__file__).parents[1]
                          / "docs/contracts/playbook-structure.md").read_text().split())
     assert f"follows all {RULED_FIXTURE_POINTS} points tr marked in those five files" in contract
