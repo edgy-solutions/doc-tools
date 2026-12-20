@@ -1,0 +1,17 @@
+# ── Format-level kinds: NO DOMAIN (origin resolved by evidence) ────────
+
+kind_source_value: pdf
+kind: pdf
+domain_type: null
+passes:
+  - identity.document_identity
+outputs:
+  - mesh:PDFArtifact
+# mesh:PDFArtifact is already declared in mesh_system.ttl's ContentKind
+# tree — this is the one format-level row whose output is NOT a phantom.
+target_ontology_class: http://edgy-solutions.com/ontology/mesh#PDFArtifact
+extractor_config: ''
+baml_function: ''
+ingress_prefix: pdf
+file_suffixes:
+  - .pdf

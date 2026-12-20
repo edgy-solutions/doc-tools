@@ -142,7 +142,7 @@ component records, one flow record, and this repo's half of the not-established 
 | [ADR-0101 — processable kinds are published by PUT from inside the pod](ADR-0101-processable-kinds-are-published-not-served.md) | built |
 | [ADR-0102 — every ingestion step is an asset, wired as a declarative component](ADR-0102-assets-and-declarative-components.md) | built |
 | [ADR-0103 — substrate priming lives in the platform chart, not here](ADR-0103-substrate-priming-is-the-platforms.md) | built |
-| [ADR-0104 — a new domain is a BAML schema and a plugin, never raw litellm](ADR-0104-a-new-domain-is-a-schema-and-a-plugin.md) | accepted + built |
+| [ADR-0104 — a new domain is a BAML schema and a plugin, never raw litellm](ADR-0104-a-new-domain-is-a-schema-and-a-plugin.md) | accepted; partially built (amended 2026-12-20) |
 | [ADR-0105 — the AITool binding plane travels as a unit if the repo splits](ADR-0105-the-aitool-binding-plane-travels-as-a-unit.md) | accepted |
 | [ADR-0106 — `doc_tools/batch/` is an operator CLI, not the pipeline](ADR-0106-batch-is-an-operator-cli-not-the-pipeline.md) | built |
 | [ADR-0107 — no fetch mode, and the scorer never normalises](ADR-0107-no-fetch-mode-and-the-scorer-never-normalises.md) | accepted + built |

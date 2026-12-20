@@ -11,6 +11,8 @@ census marks this row ⚑: before this record, the rule had **no statement anywh
 repo's documentation**
 **Related:** [ADR-0174](ADR-0174-an-overlay-field-is-data-not-code.md) (the rule passing, in one
 place), [ADR-0110](ADR-0110-the-platform-owns-a-kind-doc-tools-owns-its-passes.md),
+[ADR-0104](ADR-0104-a-new-domain-is-a-schema-and-a-plugin.md) (as amended 2026-12-20, the
+kind file is this rule applied to kinds),
 [ADR-0111](ADR-0111-a-disputed-value-is-a-packet-not-an-edit.md),
 [ADR-0112](ADR-0112-a-kind-may-declare-no-domain.md),
 [ADR-0209](ADR-0209-session-files-are-placed-never-committed.md)

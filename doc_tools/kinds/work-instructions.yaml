@@ -1,0 +1,10 @@
+kind_source_value: work-instructions
+kind: work-instruction
+domain_type: manufacturing
+passes:
+  - manufacturing.baml::ExtractWorkInstructions
+outputs:
+  - mfg:WorkInstruction
+target_ontology_class: http://edgy-solutions.com/ontology/mfg#WorkInstruction
+extractor_config: manufacturing_default
+baml_function: ExtractWorkInstructions
