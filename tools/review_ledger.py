@@ -1,7 +1,7 @@
 """Reviewer tool for the review ledger (contract: docs/contracts/playbook-structure.md s13).
 
 Run from the repo root:  .venv/bin/python tools/review_ledger.py set|show ...
-Output never carries a document id, piece id, note or text.
+Output never carries a document id, piece id, reviewer id, note or text.
 """
 import argparse
 import hashlib
@@ -26,6 +26,11 @@ def _parser():
     s.add_argument("--text-sha256", required=True)
     s.add_argument("--status", required=True, choices=["approved", "rejected", "unreviewed"])
     s.add_argument("--role", required=True)
+    s.add_argument("--reviewer-id", required=True)
+    s.add_argument("--suggested-type", default="",
+                   help="the piece's type as extracted, for a proposed warning")
+    s.add_argument("--chosen-type", default="",
+                   help="the type it is approved as: warning, caution or note")
     s.add_argument("--note", default="")
     w = sub.add_parser("show")
     w.add_argument("--ledger", required=True)
@@ -40,14 +45,18 @@ def main(argv=None) -> int:
         if args.cmd == "set":
             e = LedgerWriter(store).record(
                 doc_id=args.doc_id, piece_id=args.piece_id, text_sha256=args.text_sha256,
-                status=args.status, reviewer_role=args.role, note=args.note)
-            print(f"recorded seq={e.seq} status={e.status} key={entry_key(e)}")
+                status=args.status, reviewer_role=args.role, reviewer_id=args.reviewer_id,
+                suggested_type=args.suggested_type, chosen_type=args.chosen_type,
+                note=args.note)
+            print(f"recorded seq={e.seq} status={e.status} type={e.chosen_type or '-'} "
+                  f"key={entry_key(e)}")
             return 0
         review = ReviewLedger(store).for_document(args.doc_id)
         lines = []
         for (piece, sha), e in review.latest().items():
             lines.append(f"{hashlib.sha256(piece.encode('utf-8')).hexdigest()[:12]} "
-                         f"{sha[:12]} {e.status} {e.reviewer_role} {e.reviewed_at} seq={e.seq}")
+                         f"{sha[:12]} {e.status} {e.chosen_type or '-'} {e.reviewer_role} "
+                         f"{e.reviewed_at} seq={e.seq}")
         for line in sorted(lines):
             print(line)
         print(f"entries={len(review)}")

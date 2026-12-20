@@ -409,7 +409,7 @@ read-only hook in the ingest. Nothing else about review is built.
 object. An object is never overwritten and never deleted. For one piece and one
 text hash, the entry with the highest sequence number wins.
 
-**The entry.** One JSON object, schema `review-ledger-entry/1`.
+**The entry.** One JSON object, schema `review-ledger-entry/2`.
 
 | Field | Meaning |
 | --- | --- |
@@ -421,6 +421,25 @@ text hash, the entry with the highest sequence number wins.
 | `reviewed_at` | UTC time, to the second. Set by the tool, not typed. |
 | `seq` | 1 for the first entry on this piece and hash, then 2, 3 and on. |
 | `note` | Optional. At most 500 characters, one line. |
+| `reviewer_id` | The reviewer's user id. Never blank, one line, at most 200 characters. |
+| `suggested_type` | Only for a proposed warning: the type the extraction gave it (`warning`, `caution`, `note` or `untyped`). The caller takes it from the piece, never from the person. Left out for any other piece. |
+| `chosen_type` | Only on an approval of a proposed warning: the type the reviewer approved it as (`warning`, `caution` or `note`). Left out otherwise. |
+
+**The type rules** (ruled by the architect on 2026-12-19, to match the review
+screen). They are checked when an entry is written and again when it is read.
+
+- Approving a proposed warning needs a chosen type. The chosen type may differ
+  from the suggested one; both are recorded.
+- A rejection or a withdrawal takes no chosen type.
+- A piece with no suggested type is not a proposed warning and takes no type.
+- A later verdict may approve the same piece as another type. It is a new
+  entry; the earlier one stays, and the one with the highest sequence number
+  wins. Only a repeat of both the status and the type is refused.
+
+**Schema 1.** An entry is never rewritten, so an entry of
+`review-ledger-entry/1`, which has no `reviewer_id` and no type, is still read.
+It reads as a decision with no known reviewer. One carrying a schema 2 field
+fails its document. The tool writes schema 2 only.
 
 **The key.** `<hash of doc_id>/<hash of piece_id>/<text_sha256>/<seq>.json`. The
 first two parts are the first 32 hex characters of a SHA-256. A key carries
@@ -435,8 +454,10 @@ Under a prefix the ledger can be read for one document.
 - The ingest code has no write path. The store class it uses has no write
   method, and a test forbids any module but the reviewer tool from importing
   the writer.
-- A piece that needs review gets `review_status`, `reviewer_role` and
-  `reviewed_at` on its row.
+- A piece that needs review gets `review_status`, `reviewer_role`,
+  `reviewed_at` and `review_chosen_type` on its row. The chosen type sits
+  beside the piece's own type; nothing replaces the piece's type with it yet.
+  The reviewer's id stays in the ledger and is never put on a row.
 - A changed text has a new hash, so no entry matches and the piece is
   `unreviewed`. If the text is changed back, the old status comes back.
 - A structural piece is not reviewed. An entry against one changes nothing. It
@@ -450,11 +471,12 @@ Under a prefix the ledger can be read for one document.
 **The reviewer tool.** `.venv/bin/python tools/review_ledger.py`, from the repo
 root.
 
-- `set --ledger L --doc-id D --piece-id P --text-sha256 H --status S --role R [--note N]`
-  records one decision. It refuses to repeat the latest status, and refuses to
-  withdraw a piece with no entry.
+- `set --ledger L --doc-id D --piece-id P --text-sha256 H --status S --role R --reviewer-id U [--suggested-type T --chosen-type C] [--note N]`
+  records one decision. It refuses to repeat the latest status and type, and
+  refuses to withdraw a piece with no entry.
 - `show --ledger L --doc-id D` lists each piece and hash with its latest
-  status, as hashes. It prints no document id, piece id or note.
+  status and chosen type, as hashes. It prints no document id, piece id,
+  reviewer id or note.
 
 ### Not built, and open
 
@@ -463,10 +485,17 @@ root.
 2. The status is applied at ingest. A decision recorded later does not reach a
    stored row until that document is ingested again or the reader consults the
    ledger. Not decided.
-3. The entry records the reviewer's role, not who they are. The contract says
-   role.
+3. The entry records the reviewer's role and user id as the caller gives
+   them. The ledger does not check either against a directory; that is the
+   caller's job. Where the role comes from is not ruled.
 4. Nothing stops a person with write access to the bucket from writing or
    deleting objects by hand. A read-only credential for the ingest is a
    deployment change and is not made here.
 5. Storage in the object store is this build's choice. It is not ruled.
 6. No chart or values change is made. `PLAYBOOK_REVIEW_LEDGER` is set nowhere.
+7. An approval is not refused when the source has changed since extraction.
+   The ledger sees a hash, not the source; a changed text has another hash and
+   is unreviewed, which covers the stored case. A check against the live
+   source belongs to the caller. Not ruled.
+8. A suggested type is not checked against earlier entries for the same piece
+   and hash, nor against the piece. It is a record of what the caller saw.
