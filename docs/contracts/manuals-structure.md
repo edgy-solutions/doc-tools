@@ -25,7 +25,7 @@ section 3): kind, id, parent, first and last line, text, text hash,
 | Procedure | Every element that is the parent of a step which is not inside another step. Its text is what it holds outside its steps and warnings. |
 | Step | Every `proceduralStep` and `closeStep`. A step inside a step is a sub-step, numbered `[parent, n]`. A step's number is its position among the steps beside it. Its text leaves out its sub-steps and its warnings. |
 | Warning | Every `warning`, `caution` and `note`, wherever it sits. Its type is the element's name, never a guess. It is attached to the step it sits in, else to the procedure, else to the module. One element is one piece, however many paragraphs it holds. |
-| Text | The element's words in file order. A run of whitespace is one space. Blocks are joined with a newline; an inline element adds nothing to the words around it. Comments and processing instructions are not text. An entity the file declares is never expanded: its reference adds no words. |
+| Text | The element's words in file order. A run of whitespace is one space. Blocks are joined with a newline; an inline element adds nothing to the words around it. Comments and processing instructions are not text. An entity the file declares is never expanded: its reference adds no words. A declared entity whose replacement holds an element refuses the file, because the reader that cites lines would count that element and the reader that finds pieces would not. |
 
 ## 3. Decisions taken in the build
 

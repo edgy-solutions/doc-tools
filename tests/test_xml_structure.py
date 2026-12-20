@@ -20,6 +20,7 @@ from doc_tools.utils.md_structure import (
 from doc_tools.utils.xml_structure import (
     XmlStructureError, check_xml_conservation, extract_xml_structure, source_counts,
 )
+from doc_tools.utils.md_structure import Violation
 from doc_tools.utils.xml_structure_measure import measure
 
 REPO = Path(__file__).resolve().parent.parent
@@ -242,7 +243,7 @@ def test_a_not_read_step_is_counted_gives_no_step_and_its_warning_is_read(name):
     assert check_xml_conservation(raw, pieces) == []
 
 
-@pytest.mark.parametrize("name", ["repairStep", "SubStep", "stepStep"])
+@pytest.mark.parametrize("name", ["repairStep", "SubStep", "stepStep", "nextstep", "substep"])
 def test_an_unlisted_element_named_like_a_step_is_refused(name):
     raw = _wrap(f"<{name}><para>x</para></{name}>")
     assert source_counts(raw)["unknown_step"] == 1
@@ -480,6 +481,99 @@ def test_a_step_whose_parent_is_a_warning_fails_parent():
     assert "parent" in _checks(raw, _swap(pieces, step, other))
 
 
+# ------------------------------------------- conservation: one check, one case
+# Each case below is built so that only the named check can fire, and the
+# assertion is the whole violation list, so a neighbouring check cannot cover.
+
+def _two_steps():
+    raw = _wrap("<proceduralStep>\n<para>same words</para>\n</proceduralStep>\n"
+                "<proceduralStep>\n<para>same words</para>\n</proceduralStep>")
+    return raw, _pieces(raw)
+
+
+def test_a_section_text_changed_with_a_matching_hash_fails_text_hash():
+    raw, pieces = _case()
+    (section,) = _of(pieces, "section")
+    other = dataclasses.replace(section, text="Another title", text_sha256=xs._sha("Another title"))
+    assert check_xml_conservation(raw, _swap(pieces, section, other)) == [
+        Violation("text_hash", section.first_line, 1, 0)]
+
+
+def test_words_counted_twice_fail_text_coverage():
+    raw = _wrap("<proceduralStep><para>aaa</para></proceduralStep>")
+    pieces = _pieces(raw)
+    (procedure,) = _of(pieces, "procedure")
+    (step,) = _of(pieces, "step")
+    twin = dataclasses.replace(step, piece_id=step.piece_id + "-twin")
+    got = check_xml_conservation(raw, pieces + [twin])
+    assert Violation("text_coverage", procedure.first_line, 3, 6) in got
+
+
+def test_a_duplicate_id_is_itself_a_violation():
+    raw, pieces = _case()
+    a, b = _of(pieces, "step")
+    other = dataclasses.replace(b, piece_id=a.piece_id)
+    assert Violation("parent", b.first_line, 1, 2) in check_xml_conservation(
+        raw, _swap(pieces, b, other))
+
+
+def test_a_warning_whose_attached_to_alone_is_wrong_fails_parent():
+    raw, pieces = _case()
+    (w,) = _of(pieces, "warning")
+    other = dataclasses.replace(w, attrs={**w.attrs, "attached_to": "procedure"})
+    assert check_xml_conservation(raw, _swap(pieces, w, other)) == [
+        Violation("parent", w.first_line, 1, 0)]
+
+
+def test_a_path_matching_two_elements_fails_source_though_the_first_is_right():
+    raw, pieces = _two_steps()
+    first, _second = _of(pieces, "step")
+    other = dataclasses.replace(first, attrs={**first.attrs, "path": "//proceduralStep"})
+    assert Violation("source", first.first_line, 1, 2) in check_xml_conservation(
+        raw, _swap(pieces, first, other))
+
+
+def test_a_path_to_a_same_named_sibling_with_identical_text_fails_source():
+    raw, pieces = _two_steps()
+    first, second = _of(pieces, "step")
+    assert first.text == second.text and first.first_line != second.first_line
+    other = dataclasses.replace(first, attrs={**first.attrs, "path": second.attrs["path"]})
+    assert check_xml_conservation(raw, _swap(pieces, first, other)) == [
+        Violation("source", first.first_line, first.first_line, second.first_line)]
+
+
+def test_a_piece_naming_another_element_fails_source():
+    raw, pieces = _case()
+    step = _of(pieces, "step")[0]
+    other = dataclasses.replace(step, attrs={**step.attrs, "element": "closeStep"})
+    got = check_xml_conservation(raw, _swap(pieces, step, other))
+    assert len(got) == 1
+    assert got[0].check == "source" and got[0].line == step.first_line
+
+
+def test_pieces_with_no_section_fail_parent():
+    raw, pieces = _case()
+    got = check_xml_conservation(raw, [p for p in pieces if p.kind != "section"])
+    assert Violation("parent", 0, 1, 0) in got
+
+
+def test_a_procedure_whose_parent_is_a_step_fails_parent():
+    raw, pieces = _case()
+    (procedure,) = _of(pieces, "procedure")
+    step = _of(pieces, "step")[0]
+    other = dataclasses.replace(procedure, parent_id=step.piece_id)
+    assert check_xml_conservation(raw, _swap(pieces, procedure, other)) == [
+        Violation("parent", procedure.first_line, 1, 0)]
+
+
+def test_a_warning_piece_of_an_unlisted_type_fails_the_total_warning_count():
+    raw, pieces = _case()
+    (w,) = _of(pieces, "warning")
+    extra = dataclasses.replace(w, piece_id=w.piece_id + "-x",
+                                attrs={**w.attrs, "type": "danger"})
+    assert Violation("warning_count", 0, 1, 2) in check_xml_conservation(raw, pieces + [extra])
+
+
 @pytest.mark.parametrize("path", sorted(S1000D.rglob("*.xml")) +
                          [p for p in XMLS if "03_" not in p.name], ids=lambda p: p.name[:20])
 def test_conservation_holds_on_every_real_and_synthetic_module(path):
@@ -521,6 +615,35 @@ def test_measure_returns_only_integers_at_the_leaves():
     assert leaves and all(type(v) is int for v in leaves)
 
 
+def _module(body: str) -> bytes:
+    code = ('<dmCode modelIdentCode="ZZZ" systemDiffCode="A" systemCode="00" subSystemCode="0" '
+            'subSubSystemCode="0" assyCode="00" disassyCode="00" disassyCodeVariant="A" '
+            'infoCode="000" infoCodeVariant="A" itemLocationCode="A"/>')
+    return (f"<dmodule>\n<identAndStatusSection><dmAddress><dmIdent>{code}</dmIdent></dmAddress>"
+            f"</identAndStatusSection>\n<content>\n<procedure>\n{body}\n</procedure>\n"
+            f"</content>\n</dmodule>\n").encode()
+
+
+def test_a_step_with_no_words_of_its_own_is_lost_not_own():
+    raw = _module("<mainProcedure><proceduralStep><proceduralStep><para>inner words</para>"
+                  "</proceduralStep></proceduralStep></mainProcedure>")
+    zero = {"own": 0, "mistyped": 0, "folded": 0, "lost": 0}
+    assert measure(raw)["step"] == {**zero, "own": 1, "lost": 1}
+
+
+def test_a_piece_with_one_block_kept_and_one_not_is_not_kept():
+    # S1 is one paragraph, so it is a node of its own. S2's second block equals
+    # S1's text but its first is only inside S2's own node text: folded. The
+    # close step is outside what the builder reads, so its first block is
+    # nowhere and only the second is found: lost.
+    raw = _module("<mainProcedure><proceduralStep><para>shared</para></proceduralStep>"
+                  "<proceduralStep><para>gamma</para><para>shared</para></proceduralStep>"
+                  "</mainProcedure><closeRqmts><closeStep><para>delta</para>"
+                  "<para>shared</para></closeStep></closeRqmts>")
+    zero = {"own": 0, "mistyped": 0, "folded": 0, "lost": 0}
+    assert measure(raw)["step"] == {**zero, "own": 1, "folded": 1, "lost": 1}
+
+
 # ----------------------------------------------------------------- report
 
 def test_the_report_tool_prints_counts_and_no_file_name_or_text():
@@ -547,3 +670,25 @@ def test_nothing_in_the_package_imports_the_extractor():
     assert files
     assert [str(p) for p in files if "xml_structure" in p.read_text(encoding="utf-8",
                                                                    errors="replace")] == []
+
+
+# ------------------------------------------------ extractor guards, not_read
+
+def test_two_readers_that_count_different_elements_refuse_the_file():
+    # An internal entity whose replacement text holds an element: expat expands
+    # it and lxml, told not to resolve entities, does not.
+    raw = (b'<!DOCTYPE dmodule [<!ENTITY e "<proceduralStep><para>x</para></proceduralStep>">]>\n'
+           b"<dmodule>\n<procedure>\n<mainProcedure>&e;<proceduralStep><para>y</para>"
+           b"</proceduralStep></mainProcedure>\n</procedure>\n</dmodule>\n")
+    with pytest.raises(XmlStructureError) as info:
+        extract_xml_structure(raw, DOC)
+    assert str(info.value) == "the two readers disagree on the number of elements"
+
+
+def test_not_read_counts_the_fault_isolation_steps_and_not_the_steps():
+    raw = _wrap("<proceduralStep><para>s</para></proceduralStep>"
+                "<isolationStep><para>q</para></isolationStep>"
+                "<isolationProcedureEnd><para>e</para></isolationProcedureEnd>")
+    assert xs.not_read(raw) == 2
+    assert source_counts(raw)["step"] == 1
+    assert xs.not_read(_wrap("<proceduralStep><para>s</para></proceduralStep>")) == 0
