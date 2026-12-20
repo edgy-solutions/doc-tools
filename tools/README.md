@@ -17,6 +17,7 @@ grep, and worth keeping true. These are operator tools, not library code.
 | `patch_expect_2bf85719.py` | The same write for the earlier `2bf85719` roll. Kept as the second worked example: two of these together show what is procedure and what was per-roll. |
 | `read_index.py` | Reads the pin index. Was `scratchpad/pinread/read_index.py`. |
 | `review_ledger.py` | The reviewer tool for the playbook review ledger: `set` records one decision, `show` lists latest statuses as hashes. The only caller of the ledger's write side (contract `playbook-structure.md` section 13). |
+| `xml_structure_report.py` | Stage 1 of the manuals move: runs the rule-based XML structure extractor and today's graph builder over the files named, in memory, and prints counts of what the builder keeps as its own node, mistypes, folds into another node or loses. Writes nothing, reads no store; a file is shown as a hash of its name and no document text is printed (contract `manuals-structure.md`). |
 
 ## The two rules these encode
 

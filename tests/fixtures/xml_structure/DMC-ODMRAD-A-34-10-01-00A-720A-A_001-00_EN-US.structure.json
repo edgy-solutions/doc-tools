@@ -1,0 +1,212 @@
+{
+ "schema": "xml-structure-golden/1",
+ "xml": "s1000d/mrad/DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US.xml",
+ "xml_sha256": "34c43636b4d7411510776fc522c310ae68a95a56443677d81d0a22d22e783950",
+ "doc_id": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US",
+ "source_counts": {
+  "step": 7,
+  "not_read_step": 0,
+  "unknown_step": 0,
+  "warning": 1,
+  "caution": 0,
+  "note": 0
+ },
+ "outcome": "pieces",
+ "counts": {
+  "section": 1,
+  "warning": 1,
+  "procedure": 2,
+  "step": 7
+ },
+ "pieces": [
+  {
+   "kind": "section",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US",
+   "lines": [
+    2,
+    123
+   ],
+   "text": "Array Module - Install Procedure",
+   "text_sha256": "c3a2c1090810637c753582dbb3a52ecc15089b09b893a04a47a07df5e627469b",
+   "attrs": {
+    "element": "dmodule",
+    "path": "/dmodule",
+    "heading": "Array Module - Install Procedure"
+   }
+  },
+  {
+   "kind": "warning",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__warning-001",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module",
+   "lines": [
+    81,
+    83
+   ],
+   "text": "Disconnect power before removal.",
+   "text_sha256": "f1c5326494dced7713740251a246816a0e0fb4dc246d8454507cc1f7331c4c9e",
+   "attrs": {
+    "element": "warning",
+    "path": "/dmodule/content/procedure/preliminaryRqmts/reqSafety/warning",
+    "type": "warning",
+    "attached_to": "section"
+   }
+  },
+  {
+   "kind": "procedure",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__procedure-01",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module",
+   "lines": [
+    86,
+    104
+   ],
+   "text": "",
+   "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "attrs": {
+    "element": "mainProcedure",
+    "path": "/dmodule/content/procedure/mainProcedure"
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__procedure-01__step-001",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__procedure-01",
+   "lines": [
+    87,
+    90
+   ],
+   "text": "Position the replacement array module, ODM-AM-0001, in the open array module position.",
+   "text_sha256": "20e58ea9e4568dfd8666360a9fce154117eeb235e89d7cf3d2ed47fb5511c337",
+   "attrs": {
+    "element": "proceduralStep",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[1]",
+    "number": [
+     1
+    ]
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__procedure-01__step-002",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__procedure-01",
+   "lines": [
+    91,
+    94
+   ],
+   "text": "Install the two mounting screws using the array module extraction tool, ODM-SE-0001.",
+   "text_sha256": "3b534472d4350eb70dd752a5913a1695c84a4767b39d25da02e56c514f162e54",
+   "attrs": {
+    "element": "proceduralStep",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[2]",
+    "number": [
+     2
+    ]
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__procedure-01__step-003",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__procedure-01",
+   "lines": [
+    95,
+    97
+   ],
+   "text": "Connect the array module connector; confirm the connector gasket seats fully.",
+   "text_sha256": "f403ae67db6fb4e27e4fc397943c3e94cf80f5f8f707c9679a4558c3f4c7bffa",
+   "attrs": {
+    "element": "proceduralStep",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[3]",
+    "number": [
+     3
+    ]
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__procedure-01__step-004",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__procedure-01",
+   "lines": [
+    98,
+    100
+   ],
+   "text": "Restore power to the array.",
+   "text_sha256": "6cf54bd661caf1c1fa764d57330722b445442cbfcf08766b00c4ac8a8849d006",
+   "attrs": {
+    "element": "proceduralStep",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[4]",
+    "number": [
+     4
+    ]
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__procedure-01__step-005",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__procedure-01",
+   "lines": [
+    101,
+    103
+   ],
+   "text": "Run BIT; confirm MRAD-ARR-0417 clears.",
+   "text_sha256": "522362ee27d2b8befc8a48db3ed7860cff0067b5b7c472b13a8f4f1214fc4cbc",
+   "attrs": {
+    "element": "proceduralStep",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[5]",
+    "number": [
+     5
+    ]
+   }
+  },
+  {
+   "kind": "procedure",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__procedure-02",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module",
+   "lines": [
+    105,
+    120
+   ],
+   "text": "",
+   "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "attrs": {
+    "element": "closeRqmts",
+    "path": "/dmodule/content/procedure/closeRqmts"
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__procedure-02__step-001",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__procedure-02",
+   "lines": [
+    106,
+    108
+   ],
+   "text": "Close the array access panel.",
+   "text_sha256": "7747b6befc49975ba81b06d4aa63ed213f6293208b984af721bf83f2c040fed4",
+   "attrs": {
+    "element": "closeStep",
+    "path": "/dmodule/content/procedure/closeRqmts/closeStep[1]",
+    "number": [
+     1
+    ]
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__procedure-02__step-002",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-720A-A_001-00_EN-US__module__procedure-02",
+   "lines": [
+    109,
+    119
+   ],
+   "text": "Refer to the illustrated parts data for item callouts and quantities.",
+   "text_sha256": "5276f3b4ebad9661a15a1aae2b0016f77766e1a11f25dd11e885f2ca21a85c88",
+   "attrs": {
+    "element": "closeStep",
+    "path": "/dmodule/content/procedure/closeRqmts/closeStep[2]",
+    "number": [
+     2
+    ]
+   }
+  }
+ ]
+}
