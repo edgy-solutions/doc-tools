@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dmodule xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="http://www.s1000d.org/S1000D_4-2/xml_schema_flat/proced.xsd">
+  <identAndStatusSection>
+    <dmAddress>
+      <dmIdent>
+        <dmCode modelIdentCode="ODMRAD" systemDiffCode="A" systemCode="34"
+                subSystemCode="1" subSubSystemCode="0" assyCode="01"
+                disassyCode="00" disassyCodeVariant="A"
+                infoCode="520" infoCodeVariant="A" itemLocationCode="A"/>
+        <language languageIsoCode="en" countryIsoCode="US"/>
+        <issueInfo issueNumber="001" inWork="00"/>
+      </dmIdent>
+      <dmAddressItems>
+        <issueDate year="2026" month="10" day="01"/>
+        <dmTitle>
+          <techName>Array Module</techName>
+          <infoName>Nested Steps Fixture</infoName>
+        </dmTitle>
+      </dmAddressItems>
+    </dmAddress>
+    <dmStatus issueType="new">
+      <security securityClassification="01"/>
+      <responsiblePartnerCompany enterpriseName="Synthetic"/>
+      <originator enterpriseName="Synthetic"/>
+      <applic>
+        <displayText>
+          <simplePara>All configurations.</simplePara>
+        </displayText>
+      </applic>
+      <brexDmRef>
+        <dmRef>
+          <dmRefIdent>
+            <dmCode modelIdentCode="ODMRAD" systemDiffCode="A" systemCode="34"
+                    subSystemCode="1" subSubSystemCode="0" assyCode="01"
+                    disassyCode="00" disassyCodeVariant="A"
+                    infoCode="520" infoCodeVariant="A" itemLocationCode="A"/>
+          </dmRefIdent>
+        </dmRef>
+      </brexDmRef>
+      <qualityAssurance>
+        <unverified/>
+      </qualityAssurance>
+    </dmStatus>
+  </identAndStatusSection>
+  <content>
+    <procedure>
+      <preliminaryRqmts>
+        <reqSafety>
+          <warning>
+            <warningAndCautionPara>Isolate the pump from the supply.</warningAndCautionPara>
+            <warningAndCautionPara>Fit the lock and keep
+            the key with you.</warningAndCautionPara>
+          </warning>
+          <caution>
+            <warningAndCautionPara>Cap every open port.</warningAndCautionPara>
+          </caution>
+        </reqSafety>
+      </preliminaryRqmts>
+      <mainProcedure>
+        <title>Drain and strip the pump</title>
+        <proceduralStep>
+          <para>Close the inlet valve.</para>
+        </proceduralStep>
+        <note>
+          <notePara>The drain takes about ten minutes.</notePara>
+        </note>
+        <proceduralStep>
+          <warning>
+            <warningAndCautionPara>The casing is hot.</warningAndCautionPara>
+          </warning>
+          <title>Drain the casing</title>
+          <para>Open the drain plug <emphasis>slowly</emphasis>, then wait.</para>
+          <para>Collect the fluid in a tray.</para>
+          <proceduralStep>
+            <para>Loosen the plug one turn.</para>
+          </proceduralStep>
+          <proceduralStep>
+            <caution>
+              <warningAndCautionPara>Do not reuse the seal.</warningAndCautionPara>
+            </caution>
+            <para>Remove the plug and the seal.</para>
+            <proceduralStep>
+              <para>Discard the seal.</para>
+              <note>
+                <notePara>A new seal is in the kit.</notePara>
+              </note>
+            </proceduralStep>
+          </proceduralStep>
+          <para>Refit the plug when the casing is empty.</para>
+        </proceduralStep>
+        <proceduralStep>
+          <!-- A comment is not text: do not read this. -->
+          <para>Remove the cover
+          bolts.</para>
+        </proceduralStep>
+      </mainProcedure>
+      <closeRqmts>
+        <closeStep>
+          <para>Record the work in the log.</para>
+        </closeStep>
+      </closeRqmts>
+    </procedure>
+  </content>
+</dmodule>
