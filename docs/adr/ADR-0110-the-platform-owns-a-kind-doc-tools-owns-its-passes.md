@@ -13,7 +13,9 @@ statement of this ruling before this record. Built at `kind_registrations.py:116
 (`test_the_platform_owned_fields_are_absent_by_ruling`) and `:445`
 **Related:** [ADR-0111](ADR-0111-a-disputed-value-is-a-packet-not-an-edit.md) (how the values we
 do not write reach the platform), [ADR-0112](ADR-0112-a-kind-may-declare-no-domain.md),
-[ADR-0113](ADR-0113-the-kind-wins-over-the-manifest.md)
+[ADR-0113](ADR-0113-the-kind-wins-over-the-manifest.md),
+[ADR-0104](ADR-0104-a-new-domain-is-a-schema-and-a-plugin.md) (as amended 2026-12-20, the
+passes are declared in a kind file in this repo; ownership is unchanged)
 
 ## Context
 
