@@ -86,7 +86,7 @@ def _sample(pass_dir, tmp_path, params, source=SAMPLE_PASS):
 def test_a_pass_written_as_a_name_gets_its_name_as_id_and_no_parameters(tmp_path):
     row = load_kind_file(_write(tmp_path, [IDENTITY]))
     assert row["passes"] == [IDENTITY]
-    assert row["steps"] == [{"id": IDENTITY, "uses": IDENTITY, "with": {}}]
+    assert row["steps"] == [{"id": IDENTITY, "uses": IDENTITY, "with": {}, "needs": {}}]
 
 
 def test_a_pass_written_as_a_mapping_carries_its_id_and_parameters(tmp_path):
@@ -94,7 +94,7 @@ def test_a_pass_written_as_a_mapping_carries_its_id_and_parameters(tmp_path):
         {"id": "identity", "uses": IDENTITY, "with": {"region": "preamble"}}]))
     assert row["passes"] == [IDENTITY]
     assert row["steps"] == [
-        {"id": "identity", "uses": IDENTITY, "with": {"region": "preamble"}}]
+        {"id": "identity", "uses": IDENTITY, "with": {"region": "preamble"}, "needs": {}}]
     entry = _entry_from_file(row)
     assert entry.passes == (IDENTITY,)
     assert entry.steps == (
@@ -103,7 +103,7 @@ def test_a_pass_written_as_a_mapping_carries_its_id_and_parameters(tmp_path):
 
 def test_a_mapping_without_an_id_takes_the_pass_name(tmp_path):
     row = load_kind_file(_write(tmp_path, [{"uses": IDENTITY}]))
-    assert row["steps"] == [{"id": IDENTITY, "uses": IDENTITY, "with": {}}]
+    assert row["steps"] == [{"id": IDENTITY, "uses": IDENTITY, "with": {}, "needs": {}}]
 
 
 def test_names_and_mappings_keep_their_written_order(tmp_path):
@@ -115,7 +115,6 @@ def test_names_and_mappings_keep_their_written_order(tmp_path):
 
 @pytest.mark.parametrize("entry, message", [
     ({"id": "a"}, "a pass written as a mapping needs uses"),
-    ({"uses": IDENTITY, "needs": {"x": "y"}}, "unknown key 'needs' in a pass"),
     ({"uses": IDENTITY, "when": "x"}, "unknown key 'when' in a pass"),
     ({"uses": IDENTITY, "params": {}}, "unknown key 'params' in a pass"),
     ({"uses": IDENTITY, "with": ["region"]}, "with must be a mapping"),
@@ -170,7 +169,8 @@ def test_a_mapping_pass_must_still_exist(tmp_path):
 ])
 def test_a_literal_for_a_parameter_the_pass_has_is_accepted(pass_dir, tmp_path, params):
     row = load_kind_file(_sample(pass_dir, tmp_path, params))
-    assert row["steps"] == [{"id": "sample.thing", "uses": "sample.thing", "with": params}]
+    assert row["steps"] == [{"id": "sample.thing", "uses": "sample.thing", "with": params,
+                             "needs": {}}]
 
 
 def test_an_empty_with_is_no_parameters(pass_dir, tmp_path):
@@ -266,7 +266,7 @@ def test_a_model_pass_takes_no_parameters_yet(tmp_path):
     err = _refused(_write(tmp_path, [{"uses": MODEL_PASS, "with": {"x": 1}}]))
     assert (err.key, err.message) == (
         f"passes: {MODEL_PASS}: with", "a model pass takes no parameters yet")
-    assert load_kind_file(_write(tmp_path, [{"uses": MODEL_PASS, "with": {}}]))
+    assert load_kind_file(_write(tmp_path, [{"uses": MODEL_PASS, "with": {}, "needs": {}}]))
 
 
 def test_an_unbuilt_pass_takes_no_parameters(tmp_path):
