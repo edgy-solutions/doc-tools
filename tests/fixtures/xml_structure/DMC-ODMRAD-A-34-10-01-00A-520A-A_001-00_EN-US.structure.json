@@ -1,0 +1,194 @@
+{
+ "schema": "xml-structure-golden/1",
+ "xml": "s1000d/mrad/DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US.xml",
+ "xml_sha256": "84c868b8e03a2802c7a49276f9cdf19288857ca3d6ed9b4b2fa4d7a3388cd83f",
+ "doc_id": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US",
+ "source_counts": {
+  "step": 6,
+  "not_read_step": 0,
+  "unknown_step": 0,
+  "warning": 1,
+  "caution": 0,
+  "note": 0
+ },
+ "outcome": "pieces",
+ "counts": {
+  "section": 1,
+  "warning": 1,
+  "procedure": 2,
+  "step": 6
+ },
+ "pieces": [
+  {
+   "kind": "section",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US",
+   "lines": [
+    2,
+    96
+   ],
+   "text": "Array Module - Remove Procedure",
+   "text_sha256": "0122dfbfd9cc381b2c846a4c38ce750fd622383e4e6646caade70940bf648677",
+   "attrs": {
+    "element": "dmodule",
+    "path": "/dmodule",
+    "heading": "Array Module - Remove Procedure"
+   }
+  },
+  {
+   "kind": "warning",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module__warning-001",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module",
+   "lines": [
+    65,
+    67
+   ],
+   "text": "Disconnect power before removal.",
+   "text_sha256": "f1c5326494dced7713740251a246816a0e0fb4dc246d8454507cc1f7331c4c9e",
+   "attrs": {
+    "element": "warning",
+    "path": "/dmodule/content/procedure/preliminaryRqmts/reqSafety/warning",
+    "type": "warning",
+    "attached_to": "section"
+   }
+  },
+  {
+   "kind": "procedure",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module__procedure-01",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module",
+   "lines": [
+    70,
+    84
+   ],
+   "text": "",
+   "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "attrs": {
+    "element": "mainProcedure",
+    "path": "/dmodule/content/procedure/mainProcedure"
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module__procedure-01__step-001",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module__procedure-01",
+   "lines": [
+    71,
+    73
+   ],
+   "text": "Open the array access panel at the reported array module position.",
+   "text_sha256": "01a7e7e8295697fdd737bf1e147f0d953ea75079407fd43f1d97839dfe31a749",
+   "attrs": {
+    "element": "proceduralStep",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[1]",
+    "number": [
+     1
+    ]
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module__procedure-01__step-002",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module__procedure-01",
+   "lines": [
+    74,
+    76
+   ],
+   "text": "Disconnect the array module connector.",
+   "text_sha256": "fe147012026d67d2394f064b5efdf0a80e6b9e8519f1d6e351a1197970954812",
+   "attrs": {
+    "element": "proceduralStep",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[2]",
+    "number": [
+     2
+    ]
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module__procedure-01__step-003",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module__procedure-01",
+   "lines": [
+    77,
+    80
+   ],
+   "text": "Remove the two mounting screws using the array module extraction tool, ODM-SE-0001.",
+   "text_sha256": "3b8eae3807b74e86e19a0c1f6df8fb1a13d03fb2b6270cbe52a2c76bf5330a0b",
+   "attrs": {
+    "element": "proceduralStep",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[3]",
+    "number": [
+     3
+    ]
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module__procedure-01__step-004",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module__procedure-01",
+   "lines": [
+    81,
+    83
+   ],
+   "text": "Withdraw the array module from its position.",
+   "text_sha256": "e48c6b3a68b3e5b63d53ccede089bd6f4539e5ecc1af736c6ca13bf3bedeb85a",
+   "attrs": {
+    "element": "proceduralStep",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[4]",
+    "number": [
+     4
+    ]
+   }
+  },
+  {
+   "kind": "procedure",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module__procedure-02",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module",
+   "lines": [
+    85,
+    93
+   ],
+   "text": "",
+   "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "attrs": {
+    "element": "closeRqmts",
+    "path": "/dmodule/content/procedure/closeRqmts"
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module__procedure-02__step-001",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module__procedure-02",
+   "lines": [
+    86,
+    88
+   ],
+   "text": "Inspect the connector gasket for damage; replace if necessary.",
+   "text_sha256": "2ee446893f9f375353be27efb77e45f8608b8c839792379925a0ecb435ef2710",
+   "attrs": {
+    "element": "closeStep",
+    "path": "/dmodule/content/procedure/closeRqmts/closeStep[1]",
+    "number": [
+     1
+    ]
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module__procedure-02__step-002",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-520A-A_001-00_EN-US__module__procedure-02",
+   "lines": [
+    89,
+    92
+   ],
+   "text": "Fit a protective cover over the open array module position until a replacement array module is installed.",
+   "text_sha256": "99777a9bfcc557c456c7d22d15e80e2784c46337a901a93f5849f087d0e87c2b",
+   "attrs": {
+    "element": "closeStep",
+    "path": "/dmodule/content/procedure/closeRqmts/closeStep[2]",
+    "number": [
+     2
+    ]
+   }
+  }
+ ]
+}
