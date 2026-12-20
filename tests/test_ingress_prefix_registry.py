@@ -42,9 +42,11 @@ def test_xml_not_processable_because_its_only_pass_is_unbuilt():
         "xml's only pass xml.xml_document_identity is in UNBUILT_PASSES")
 
 
-def test_s1000d_not_processable_because_its_pass_is_a_class():
-    assert "s1000d-data-module" not in ck.processable_kinds(), (
-        "s1000d.S1000dGraphBuilder is a class; dispatch refuses it by contract")
+def test_s1000d_is_processable_now_its_pass_is_a_function():
+    # Until declared-passes step 2 the row named the class S1000dGraphBuilder,
+    # which dispatch refuses by contract, and the kind was excluded here.
+    assert "s1000d-data-module" in ck.processable_kinds()
+    assert ck._BY_KIND["s1000d-data-module"].passes == ("s1000d.data_module_graph",)
 
 
 def test_pcn_and_doors_are_processable():

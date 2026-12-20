@@ -427,10 +427,12 @@ def test_every_rows_steps_restate_its_passes_in_order():
         assert entry.pass_steps() == entry.steps or not entry.passes, key
 
 
-def test_only_document_and_playbook_use_the_new_form():
+def test_only_document_playbook_and_s1000d_use_the_new_form():
     plain = {key for key, entry in KIND_MAPPING.items()
              if all(step.id == step.uses and step.params == () for step in entry.steps)}
-    assert set(KIND_MAPPING) - plain == {"document", "playbook"}
+    assert set(KIND_MAPPING) - plain == {"document", "playbook", "s1000d-data-module"}
+    assert KIND_MAPPING["s1000d-data-module"].steps == (
+        PassStep(id="graph", uses="s1000d.data_module_graph"),)
     assert KIND_MAPPING["document"].steps == (
         PassStep(id="identity", uses=IDENTITY, params=(("region", "title_block"),)),
         PassStep(id="outline", uses="document.document_outline"))

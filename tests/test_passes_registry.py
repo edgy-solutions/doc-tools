@@ -23,6 +23,10 @@ declared names use three different schemes::
     sustainment.baml::ExtractParts                BAML function, baml_src/
     identity.document_identity                    function, doc_tools/passes/
     s1000d.S1000dGraphBuilder                     class, doc_tools/parsers/
+                                                  (until step 2 of declared
+                                                  passes; the row now names the
+                                                  function data_module_graph
+                                                  in the same module)
 
 Two things follow, and nothing anywhere said either of them:
 

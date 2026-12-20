@@ -1,15 +1,19 @@
 kind_source_value: s1000d-data-module
 kind: s1000d-data-module
 domain_type: maintenance
-# STILL THE CLASS, deliberately, and the passes dispatcher REFUSES it
-# for that reason: a class takes config only, so "call the declared
-# pass" would construct an empty builder, parse nothing, and succeed.
-# The conforming entry point now exists -- s1000d_rdf.data_module_graph
-# -- but this kind is SHARED with the platform overlay and sealed by
-# tests/test_overlay_kind_drift.py, so the declaration moves on both
-# sides at once or not at all. Packet dated 2026-10-08 asks for that.
+# The function, not the class (step 2 of the declared-passes plan,
+# 2026-12-20). The class takes config only, so "call the declared pass"
+# would construct an empty builder, parse nothing and succeed; the
+# dispatcher refuses a class for that reason. data_module_graph takes
+# the module's bytes and returns its graph as Turtle.
+# This kind is SHARED with the platform overlay, which mirrors passes
+# and is sealed by tests/test_overlay_kind_drift.py: the overlay row
+# must carry the same name. doc-tools owns the field (ruling 2026-10-24).
+# The XML ingest asset still builds the class itself, with its bucket
+# and image prefix; it does not go through the dispatcher yet.
 passes:
-  - s1000d.S1000dGraphBuilder
+  - id: graph
+    uses: s1000d.data_module_graph
 outputs:
   - mil:DataModule
 target_ontology_class: http://edgy-solutions.com/ontology/mil#DataModule

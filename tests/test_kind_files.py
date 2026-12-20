@@ -70,6 +70,12 @@ def test_the_table_is_the_table_the_python_source_held():
     new = json.loads(json.dumps(
         {key: dataclasses.asdict(entry) for key, entry in KIND_MAPPING.items()}))
     assert sorted(new) == sorted(old)
+    # The one row that has moved since the snapshot, and the one field of it:
+    # declared-passes step 2 renamed the S1000D pass from the class to the
+    # function. Everything else in that row is still compared.
+    assert old["s1000d-data-module"]["passes"] == ["s1000d.S1000dGraphBuilder"]
+    assert new["s1000d-data-module"]["passes"] == ["s1000d.data_module_graph"]
+    old["s1000d-data-module"]["passes"] = ["s1000d.data_module_graph"]
     for key in old:
         # ``steps`` came after the snapshot: it restates ``passes`` with each
         # pass's id and parameters. tests/test_pass_parameters.py pins it.

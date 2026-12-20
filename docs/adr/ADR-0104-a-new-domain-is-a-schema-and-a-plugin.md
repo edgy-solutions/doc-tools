@@ -147,9 +147,12 @@ did not end `ok`, the dependent pass is not called and is recorded `skipped` wit
 fifth status beside `ok`, `refused`, `unbuilt` and `baml`. The run goes on. A model pass takes no
 `needs` yet. No shipped kind uses `needs` yet: course's passes take inputs (the parsed elements,
 a file path, store clients) that neither the four names nor an earlier pass supplies, and what
-supplies them is not ruled. The S1000D kind's move from the class to the function
-`s1000d.data_module_graph` is the second part of step 2; it waits on the platform overlay row,
-which mirrors `passes` and is sealed by `tests/test_overlay_kind_drift.py`.
+supplies them is not ruled. Step 2, second part: the S1000D kind's pass moved from the
+class `S1000dGraphBuilder`, which the dispatcher refuses, to the function
+`s1000d.data_module_graph` in the same module, so the dispatcher can run the kind. The platform
+overlay row mirrors `passes` and moved with it (sealed by `tests/test_overlay_kind_drift.py`). The
+XML ingest asset still builds the class itself and does not go through the dispatcher, so no
+ingest changed.
 
 Not built yet: a declared condition (`when`); the loader refuses the key. Mechanism 3 has no load-time check yet, because no kind file can yet
 say which fields a model pass produces. `extends` is deferred.
