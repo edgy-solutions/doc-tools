@@ -36,9 +36,12 @@ def _clock(day=1):
     return lambda: datetime(2026, 12, day, 9, 30, 0, tzinfo=timezone.utc)
 
 
-def _rec(w, status=APPROVED, sha=H_A, piece=PIECE, note=""):
+REVIEWER = "user-0042"
+
+
+def _rec(w, status=APPROVED, sha=H_A, piece=PIECE, note="", **kw):
     return w.record(doc_id=DOC, piece_id=piece, text_sha256=sha, status=status,
-                    reviewer_role=ROLE, note=note)
+                    reviewer_role=ROLE, reviewer_id=REVIEWER, note=note, **kw)
 
 
 @pytest.fixture
@@ -57,7 +60,8 @@ def _review(ledger):
 
 def _entry(**kw):
     base = dict(doc_id=DOC, piece_id=PIECE, text_sha256=H_A, status=APPROVED,
-                reviewer_role=ROLE, reviewed_at="2026-12-01T09:30:00Z", seq=1, note="")
+                reviewer_role=ROLE, reviewed_at="2026-12-01T09:30:00Z", seq=1, note="",
+                reviewer_id=REVIEWER)
     base.update(kw)
     return Entry(**base)
 
@@ -137,7 +141,7 @@ def test_a_note_of_exactly_500_characters_is_accepted(writer, ledger):
 def test_a_blank_role_is_refused(writer):
     with pytest.raises(LedgerError):
         writer.record(doc_id=DOC, piece_id=PIECE, text_sha256=H_A, status=APPROVED,
-                      reviewer_role="  ")
+                      reviewer_role="  ", reviewer_id=REVIEWER)
 
 
 def test_directory_put_new_never_overwrites(ledger):
@@ -247,10 +251,10 @@ def test_two_writers_racing_leave_one_entry(ledger):
             return []                       # the listing from before the other write
 
     LedgerWriter(DirectoryStore(ledger), clock=_clock()).record(
-        doc_id=DOC, piece_id=PIECE, text_sha256=H_A, status=APPROVED, reviewer_role=ROLE)
+        doc_id=DOC, piece_id=PIECE, text_sha256=H_A, status=APPROVED, reviewer_role=ROLE, reviewer_id=REVIEWER)
     with pytest.raises(LedgerError, match="already exists"):
         LedgerWriter(Stale(ledger), clock=_clock()).record(
-            doc_id=DOC, piece_id=PIECE, text_sha256=H_A, status=REJECTED, reviewer_role=ROLE)
+            doc_id=DOC, piece_id=PIECE, text_sha256=H_A, status=REJECTED, reviewer_role=ROLE, reviewer_id=REVIEWER)
     assert len(list(ledger.rglob("*.json"))) == 1
     assert _review(ledger).status(PIECE, H_A).status == APPROVED
 
@@ -260,7 +264,7 @@ def test_two_writers_racing_leave_one_entry(ledger):
 def _raw(**kw):
     d = {"schema": rl.SCHEMA, "doc_id": DOC, "piece_id": PIECE, "text_sha256": H_A,
          "status": APPROVED, "reviewer_role": ROLE, "reviewed_at": "2026-12-01T09:30:00Z",
-         "seq": 1, "note": ""}
+         "seq": 1, "note": "", "reviewer_id": REVIEWER}
     d.update(kw)
     return {k: v for k, v in d.items() if v is not ...}
 
@@ -481,22 +485,24 @@ def test_the_tool_sets_and_shows_without_printing_identifiers(ledger, capsys):
     t = _tool()
     base = ["--ledger", str(ledger), "--doc-id", DOC]
     assert t.main(["set", *base, "--piece-id", PIECE, "--text-sha256", H_A,
-                   "--status", "approved", "--role", ROLE, "--note", NOTE]) == 0
+                   "--status", "approved", "--role", ROLE, "--reviewer-id", REVIEWER,
+                   "--note", NOTE]) == 0
     out = capsys.readouterr().out
-    assert out.startswith("recorded seq=1 status=approved key=")
+    assert out.startswith("recorded seq=1 status=approved type=- key=")
     assert t.main(["show", *base]) == 0
     out = capsys.readouterr().out
     lines = out.strip().splitlines()
     assert lines[-1] == "entries=1" and len(lines) == 2
-    assert f" {H_A[:12]} approved {ROLE} " in lines[0] and lines[0].endswith("seq=1")
-    for bad in (DOC, PIECE, NOTE):
+    assert f" {H_A[:12]} approved - {ROLE} " in lines[0] and lines[0].endswith("seq=1")
+    for bad in (DOC, PIECE, NOTE, REVIEWER):
         assert bad not in out
 
 
 def test_the_tool_refuses_with_exit_2(ledger, capsys):
     t = _tool()
     args = ["set", "--ledger", str(ledger), "--doc-id", DOC, "--piece-id", PIECE,
-            "--text-sha256", H_A, "--status", "unreviewed", "--role", ROLE]
+            "--text-sha256", H_A, "--status", "unreviewed", "--role", ROLE,
+            "--reviewer-id", REVIEWER]
     assert t.main(args) == 2
     assert capsys.readouterr().err.startswith("refused: ")
 
@@ -543,7 +549,7 @@ def test_an_entry_against_a_structural_piece_changes_nothing_and_is_counted(
     plan0, warn = _warning_row()
     LedgerWriter(DirectoryStore(ledger), clock=_clock()).record(
         doc_id=plan0["doc_id"], piece_id=warn["piece_id"], text_sha256=warn["text_sha256"],
-        status=REJECTED, reviewer_role=ROLE)
+        status=REJECTED, reviewer_role=ROLE, reviewer_id=REVIEWER)
     ml = ReviewLedger(DirectoryReadStore(ledger))
     plan = pi.plan_playbook(PROCEDURE, "playbooks", "https://git.example/x.git",
                             "runbooks/fix.md", "0" * 40, structure_scope="ops-internal",
@@ -578,9 +584,251 @@ def test_the_ingest_only_reads_the_ledger(tmp_path, harness, ledger):
     plan0, warn = _warning_row()
     w = LedgerWriter(DirectoryStore(ledger), clock=_clock())
     w.record(doc_id=plan0["doc_id"], piece_id=warn["piece_id"],
-             text_sha256=warn["text_sha256"], status=APPROVED, reviewer_role=ROLE)
+             text_sha256=warn["text_sha256"], status=APPROVED, reviewer_role=ROLE, reviewer_id=REVIEWER)
     before = _tree(ledger)
     repo = _make_repo(tmp_path, extra={"runbooks/fix.md": PROCEDURE})
     _run(_cfg(repo, structure_enabled=True, access_scope="ops-internal",
               review_ledger=str(ledger)))
     assert _tree(ledger) == before
+
+
+# ---- schema 2: who decided, and the type of a proposed warning --------------
+
+def test_an_entry_records_who_decided(writer, ledger):
+    e = _rec(writer)
+    assert e.reviewer_id == REVIEWER and e.schema == "review-ledger-entry/2"
+    (path,) = ledger.rglob("*.json")
+    body = json.loads(path.read_bytes())
+    assert body["schema"] == "review-ledger-entry/2" and body["reviewer_id"] == REVIEWER
+    # no type was given, so no type key is written
+    assert "suggested_type" not in body and "chosen_type" not in body
+    assert _review(ledger).entries[0] == e
+
+
+def test_the_writer_cannot_be_called_without_a_reviewer_id(writer):
+    with pytest.raises(TypeError):
+        writer.record(doc_id=DOC, piece_id=PIECE, text_sha256=H_A, status=APPROVED,
+                      reviewer_role=ROLE)
+
+
+@pytest.mark.parametrize("rid", ["", "   ", " user-0042", "user-0042 ", "a\nb", "a\rb",
+                                 "x" * 201, None, 7])
+def test_a_bad_reviewer_id_is_refused_and_nothing_is_written(writer, ledger, rid):
+    with pytest.raises(LedgerError):
+        writer.record(doc_id=DOC, piece_id=PIECE, text_sha256=H_A, status=APPROVED,
+                      reviewer_role=ROLE, reviewer_id=rid)
+    assert not list(ledger.rglob("*.json"))
+
+
+def test_a_reviewer_id_of_200_characters_is_kept(writer, ledger):
+    writer.record(doc_id=DOC, piece_id=PIECE, text_sha256=H_A, status=APPROVED,
+                  reviewer_role=ROLE, reviewer_id="x" * 200)
+    assert len(_review(ledger).entries[0].reviewer_id) == 200
+
+
+def test_a_refusal_never_quotes_the_reviewer_id(writer):
+    with pytest.raises(LedgerError) as err:
+        writer.record(doc_id=DOC, piece_id=PIECE, text_sha256=H_A, status=APPROVED,
+                      reviewer_role=ROLE, reviewer_id=" user-0042")
+    assert "user-0042" not in str(err.value)
+
+
+def test_approving_a_proposed_warning_records_the_suggested_and_the_chosen_type(
+        writer, ledger):
+    e = _rec(writer, suggested_type="warning", chosen_type="caution")
+    assert (e.suggested_type, e.chosen_type) == ("warning", "caution")
+    (path,) = ledger.rglob("*.json")
+    body = json.loads(path.read_bytes())
+    assert body["suggested_type"] == "warning" and body["chosen_type"] == "caution"
+    st = _review(ledger).status(PIECE, H_A)
+    assert st.status == APPROVED and st.chosen_type == "caution"
+
+
+@pytest.mark.parametrize("suggested", ["warning", "caution", "note", "untyped"])
+@pytest.mark.parametrize("chosen", ["warning", "caution", "note"])
+def test_any_suggested_type_may_be_approved_as_any_of_the_three(writer, suggested, chosen):
+    assert _rec(writer, suggested_type=suggested, chosen_type=chosen).chosen_type == chosen
+
+
+@pytest.mark.parametrize("kw", [
+    dict(suggested_type="warning"),                                  # approved, no choice
+    dict(suggested_type="warning", chosen_type="untyped"),           # not one of the three
+    dict(suggested_type="warning", chosen_type="danger"),
+    dict(suggested_type="danger", chosen_type="warning"),            # unknown suggestion
+    dict(chosen_type="warning"),                                     # not a proposed warning
+    dict(suggested_type="warning", chosen_type="Warning"),           # case is not folded
+    dict(suggested_type=None, chosen_type="warning"),
+    dict(suggested_type="warning", chosen_type=3),
+])
+def test_a_type_that_breaks_a_rule_is_refused_and_nothing_is_written(writer, ledger, kw):
+    with pytest.raises(LedgerError):
+        _rec(writer, **kw)
+    assert not list(ledger.rglob("*.json"))
+
+
+@pytest.mark.parametrize("status", [REJECTED, UNREVIEWED])
+def test_a_rejection_or_a_withdrawal_takes_no_chosen_type(writer, ledger, status):
+    _rec(writer, suggested_type="warning", chosen_type="warning")
+    with pytest.raises(LedgerError, match="chosen_type"):
+        _rec(writer, status=status, suggested_type="warning", chosen_type="warning")
+    assert len(_review(ledger)) == 1
+    e = _rec(writer, status=status, suggested_type="warning")
+    assert e.seq == 2 and e.chosen_type == "" and e.suggested_type == "warning"
+    assert _review(ledger).status(PIECE, H_A).chosen_type == ""
+
+
+def test_a_later_verdict_may_change_the_type_and_the_latest_wins(writer, ledger):
+    _rec(writer, suggested_type="warning", chosen_type="warning")
+    e = _rec(writer, suggested_type="warning", chosen_type="note")
+    assert e.seq == 2
+    review = _review(ledger)
+    # append-only: the first decision is still there, unchanged
+    assert [(x.seq, x.status, x.chosen_type) for x in sorted(review.entries, key=lambda x: x.seq)] \
+        == [(1, APPROVED, "warning"), (2, APPROVED, "note")]
+    assert review.status(PIECE, H_A).chosen_type == "note"
+    assert len(list(ledger.rglob("*.json"))) == 2
+
+
+def test_repeating_both_the_status_and_the_type_is_refused(writer, ledger):
+    _rec(writer, suggested_type="warning", chosen_type="note")
+    with pytest.raises(LedgerError, match="already approved"):
+        _rec(writer, suggested_type="warning", chosen_type="note")
+    assert len(_review(ledger)) == 1
+
+
+def test_a_different_reviewer_repeating_the_same_verdict_is_still_a_repeat(writer, ledger):
+    _rec(writer)
+    with pytest.raises(LedgerError, match="already approved"):
+        writer.record(doc_id=DOC, piece_id=PIECE, text_sha256=H_A, status=APPROVED,
+                      reviewer_role=ROLE, reviewer_id="user-0077")
+    assert len(_review(ledger)) == 1
+
+
+def test_the_type_may_change_after_a_rejection_in_between(writer, ledger):
+    _rec(writer, suggested_type="caution", chosen_type="caution")
+    _rec(writer, status=REJECTED, suggested_type="caution")
+    _rec(writer, suggested_type="caution", chosen_type="warning")
+    st = _review(ledger).status(PIECE, H_A)
+    assert (st.status, st.chosen_type) == (APPROVED, "warning")
+
+
+# ---- schema 1 entries, written before the reviewer id existed ---------------
+
+def _raw1(**kw):
+    return _raw(**{"schema": "review-ledger-entry/1", "reviewer_id": ..., **kw})
+
+
+def _put(ledger, raw, key=None):
+    path = ledger / (key or GOOD_KEY)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(json.dumps(raw).encode())
+
+
+def test_a_schema_1_entry_is_still_read(ledger):
+    _put(ledger, _raw1())
+    review = _review(ledger)
+    (e,) = review.entries
+    assert e.schema == "review-ledger-entry/1"
+    assert (e.reviewer_id, e.suggested_type, e.chosen_type) == ("", "", "")
+    assert review.status(PIECE, H_A) == rl.Status(APPROVED, ROLE, "2026-12-01T09:30:00Z", "")
+    # and it is written back as it was read: no key it never had
+    assert "reviewer_id" not in json.loads(e.to_json())
+
+
+@pytest.mark.parametrize("extra", [{"reviewer_id": "user-0042"}, {"suggested_type": "warning"},
+                                   {"chosen_type": "warning"}])
+def test_a_schema_1_entry_with_a_schema_2_field_fails_the_document(ledger, extra):
+    _put(ledger, _raw1(**extra))
+    with pytest.raises(LedgerError, match="unknown key"):
+        _review(ledger)
+
+
+def test_a_later_verdict_follows_a_schema_1_entry(ledger):
+    _put(ledger, _raw1())
+    w = LedgerWriter(DirectoryStore(ledger), clock=_clock(2))
+    with pytest.raises(LedgerError, match="already approved"):
+        _rec(w)
+    e = _rec(w, status=REJECTED)
+    assert e.seq == 2 and e.schema == "review-ledger-entry/2"
+    assert _review(ledger).status(PIECE, H_A).status == REJECTED
+
+
+@pytest.mark.parametrize("raw", [
+    _raw(reviewer_id=...),                                   # /2 without who
+    _raw(reviewer_id=""),
+    _raw(reviewer_id=7),
+    _raw(suggested_type=""),                                 # empty: leave it out
+    _raw(suggested_type="warning", chosen_type=""),
+    _raw(suggested_type="warning"),                          # approved, no choice
+    _raw(chosen_type="warning"),                             # no suggestion
+    _raw(suggested_type="warning", chosen_type="danger"),
+    _raw(status=REJECTED, suggested_type="warning", chosen_type="warning"),
+    _raw(suggested_type=["warning"], chosen_type="warning"),
+    _raw(schema="review-ledger-entry/3"),
+])
+def test_a_malformed_schema_2_entry_fails_the_document(ledger, raw):
+    _put(ledger, raw)
+    with pytest.raises(LedgerError) as err:
+        _review(ledger)
+    for value in (DOC, PIECE, REVIEWER):
+        assert value not in str(err.value)
+
+
+# ---- the tool and the rows --------------------------------------------------
+
+def test_the_tool_records_a_type_and_shows_it_but_never_the_reviewer(ledger, capsys):
+    t = _tool()
+    base = ["--ledger", str(ledger), "--doc-id", DOC]
+    one = ["set", *base, "--piece-id", PIECE, "--text-sha256", H_A, "--status", "approved",
+           "--role", ROLE, "--reviewer-id", REVIEWER, "--suggested-type", "warning"]
+    assert t.main([*one, "--chosen-type", "caution"]) == 0
+    assert "type=caution" in capsys.readouterr().out
+    assert t.main([*one, "--chosen-type", "note"]) == 0          # a later, different type
+    assert t.main([*one, "--chosen-type", "note"]) == 2          # the same again
+    assert t.main(one) == 2                                      # approved with no choice
+    capsys.readouterr()
+    assert t.main(["show", *base]) == 0
+    out = capsys.readouterr().out
+    assert f" {H_A[:12]} approved note {ROLE} " in out and "seq=2" in out
+    assert out.strip().endswith("entries=2")
+    assert REVIEWER not in out
+
+
+def test_the_tool_needs_a_reviewer_id(ledger):
+    t = _tool()
+    with pytest.raises(SystemExit):
+        t.main(["set", "--ledger", str(ledger), "--doc-id", DOC, "--piece-id", PIECE,
+                "--text-sha256", H_A, "--status", "approved", "--role", ROLE])
+    assert not list(ledger.rglob("*.json"))
+
+
+def test_a_row_carries_the_chosen_type_and_never_the_reviewer(writer, ledger):
+    _rec(writer, suggested_type="warning", chosen_type="caution")
+    rows = [{"piece_id": PIECE, "text_sha256": H_A, "review_required": True},
+            {"piece_id": PIECE + "x", "text_sha256": H_B, "review_required": True},
+            {"piece_id": PIECE + "y", "text_sha256": H_B, "review_required": False}]
+    out, counts = apply_review(rows, _review(ledger))
+    assert out[0]["review_status"] == APPROVED and out[0]["review_chosen_type"] == "caution"
+    assert out[1]["review_status"] == UNREVIEWED and out[1]["review_chosen_type"] == ""
+    assert "review_chosen_type" not in out[2]
+    assert counts["approved"] == 1 and counts["unreviewed"] == 1
+    for row in out:
+        assert "reviewer_id" not in row and REVIEWER not in json.dumps(row)
+
+
+@pytest.mark.parametrize("extra", [{"reviewer_id": "user-0042"}, {"suggested_type": "warning"},
+                                   {"chosen_type": "warning"}])
+def test_an_entry_built_as_schema_1_may_hold_no_schema_2_value(extra):
+    # parse_entry refuses the key first; this is the same rule for an Entry
+    # built in code, so a schema 1 entry can never be written with one.
+    rl.validate(_entry(schema="review-ledger-entry/1", reviewer_id=""))
+    with pytest.raises(LedgerError, match="schema 1"):
+        rl.validate(_entry(**{"schema": "review-ledger-entry/1", "reviewer_id": "", **extra}))
+
+
+@pytest.mark.parametrize("schema", ["review-ledger-entry/3", "other/1", ""])
+def test_an_entry_built_with_an_unknown_schema_is_refused_by_validate(schema):
+    # The reader has its own schema check. This is the one in validate, which
+    # the writer calls before it writes: an Entry built in code, never read.
+    with pytest.raises(LedgerError, match="schema differs"):
+        rl.validate(_entry(schema=schema))
