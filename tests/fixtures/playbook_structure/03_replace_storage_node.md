@@ -31,7 +31,7 @@
 
 ## Return the node
 
-**Danger:** this bold label is not on the marker list.
+**Danger:** the replacement node draws power as soon as it is seated.
 
 Removing the node from the pool deletes its cached volumes.
 
@@ -41,3 +41,5 @@ Do not skip the burn-in; **Caution:** applies here too.
 > [!WARNING]
 > This alert is inside a code block.
 ```
+
+**Owner:** the storage team keeps this runbook.
