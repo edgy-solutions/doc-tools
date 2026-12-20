@@ -15,7 +15,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Protocol
 
-SCHEMA = "review-ledger-entry/1"
+# What the writer writes. An entry is never rewritten, so the reader also
+# takes the schema before it, which had no reviewer id and no type.
+SCHEMA = "review-ledger-entry/2"
+SCHEMA_1 = "review-ledger-entry/1"
+READABLE_SCHEMAS = (SCHEMA_1, SCHEMA)
 UNREVIEWED = "unreviewed"
 APPROVED = "approved"
 REJECTED = "rejected"
@@ -27,7 +31,15 @@ _WHEN = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _FIELDS = {"schema": str, "doc_id": str, "piece_id": str, "text_sha256": str,
            "status": str, "reviewer_role": str, "reviewed_at": str,
            "seq": int, "note": str}
+# Added by schema /2. ``reviewer_id`` is required there; a type is written only
+# when the piece is a proposed warning.
+_FIELDS_2 = {"reviewer_id": str, "suggested_type": str, "chosen_type": str}
+_OPTIONAL = ("note", "suggested_type", "chosen_type")
 MAX_NOTE = 500
+MAX_REVIEWER_ID = 200
+# What a reviewer may choose, and what an extraction may have suggested.
+CHOSEN_TYPES = ("warning", "caution", "note")
+SUGGESTED_TYPES = CHOSEN_TYPES + ("untyped",)
 
 
 class LedgerError(Exception):
@@ -45,12 +57,22 @@ class Entry:
     reviewed_at: str
     seq: int
     note: str = ""
+    reviewer_id: str = ""      # who decided; "" only in a schema /1 entry
+    suggested_type: str = ""   # the type the extraction gave a proposed warning
+    chosen_type: str = ""      # the type the reviewer approved it as
+    schema: str = SCHEMA
 
     def to_json(self) -> bytes:
-        body = {"schema": SCHEMA, "doc_id": self.doc_id, "piece_id": self.piece_id,
+        body = {"schema": self.schema, "doc_id": self.doc_id, "piece_id": self.piece_id,
                 "text_sha256": self.text_sha256, "status": self.status,
                 "reviewer_role": self.reviewer_role, "reviewed_at": self.reviewed_at,
                 "seq": self.seq, "note": self.note}
+        if self.schema != SCHEMA_1:
+            body["reviewer_id"] = self.reviewer_id
+            if self.suggested_type:
+                body["suggested_type"] = self.suggested_type
+            if self.chosen_type:
+                body["chosen_type"] = self.chosen_type
         return (json.dumps(body, sort_keys=True, ensure_ascii=False,
                            separators=(",", ":")) + "\n").encode("utf-8")
 
@@ -97,6 +119,31 @@ def validate(entry: Entry, key: Optional[str] = None) -> None:
     if not isinstance(entry.note, str) or len(entry.note) > MAX_NOTE or "\n" in entry.note \
             or "\r" in entry.note:
         bad(f"note is longer than {MAX_NOTE} or has a newline")
+    if entry.schema not in READABLE_SCHEMAS:
+        bad("schema differs")
+    for name in _FIELDS_2:
+        if not isinstance(getattr(entry, name), str):
+            bad(f"field {name} has the wrong type")
+    if entry.schema == SCHEMA_1:
+        if entry.reviewer_id or entry.suggested_type or entry.chosen_type:
+            bad("a schema 1 entry has no reviewer id and no type")
+        return
+    rid = entry.reviewer_id
+    if not rid.strip() or rid != rid.strip() or len(rid) > MAX_REVIEWER_ID \
+            or "\n" in rid or "\r" in rid:
+        bad("reviewer_id is blank, padded, too long or has a newline")
+    if entry.suggested_type and entry.suggested_type not in SUGGESTED_TYPES:
+        bad("suggested_type is not a known type")
+    if entry.chosen_type and entry.chosen_type not in CHOSEN_TYPES:
+        bad("chosen_type is not warning, caution or note")
+    # A type is chosen exactly when a proposed warning is approved. A piece
+    # with no suggested type is not a proposed warning and takes no type.
+    if entry.chosen_type and not entry.suggested_type:
+        bad("chosen_type given for a piece with no suggested_type")
+    if entry.chosen_type and entry.status != APPROVED:
+        bad("chosen_type given with a status that is not approved")
+    if entry.suggested_type and entry.status == APPROVED and not entry.chosen_type:
+        bad("approving a proposed warning needs a chosen_type")
 
 
 def parse_entry(data: bytes, key: str) -> Entry:
@@ -109,13 +156,15 @@ def parse_entry(data: bytes, key: str) -> Entry:
         bad("not JSON")
     if not isinstance(raw, dict):
         bad("not a JSON object")
-    if raw.get("schema") != SCHEMA:
+    schema = raw.get("schema")
+    if schema not in READABLE_SCHEMAS:
         bad("schema differs")
-    extra = set(raw) - set(_FIELDS)
+    fields = dict(_FIELDS) if schema == SCHEMA_1 else {**_FIELDS, **_FIELDS_2}
+    extra = set(raw) - set(fields)
     if extra:
         bad("unknown key in entry")
-    for name, typ in _FIELDS.items():
-        if name == "note" and name not in raw:
+    for name, typ in fields.items():
+        if name in _OPTIONAL and name not in raw:
             continue
         if name not in raw:
             bad(f"field {name} is missing")
@@ -125,7 +174,13 @@ def parse_entry(data: bytes, key: str) -> Entry:
     entry = Entry(doc_id=raw["doc_id"], piece_id=raw["piece_id"],
                   text_sha256=raw["text_sha256"], status=raw["status"],
                   reviewer_role=raw["reviewer_role"], reviewed_at=raw["reviewed_at"],
-                  seq=raw["seq"], note=raw.get("note", ""))
+                  seq=raw["seq"], note=raw.get("note", ""),
+                  reviewer_id=raw.get("reviewer_id", ""),
+                  suggested_type=raw.get("suggested_type", ""),
+                  chosen_type=raw.get("chosen_type", ""), schema=schema)
+    for name in ("suggested_type", "chosen_type"):
+        if name in raw and not raw[name]:
+            bad(f"field {name} is empty; leave it out")
     validate(entry, key)
     if key != entry_key(entry):
         bad("entry is not at the key its content names")
@@ -214,6 +269,7 @@ class Status:
     status: str
     reviewer_role: str = ""
     reviewed_at: str = ""
+    chosen_type: str = ""
 
 
 class DocumentReview:
@@ -241,7 +297,7 @@ class DocumentReview:
         e = self._latest.get((piece_id, text_sha256))
         if e is None:
             return Status(UNREVIEWED)
-        return Status(e.status, e.reviewer_role, e.reviewed_at)
+        return Status(e.status, e.reviewer_role, e.reviewed_at, e.chosen_type)
 
 
 class ReviewLedger:
@@ -291,6 +347,10 @@ def apply_review(rows: list, review: Optional[DocumentReview]):
             new["review_status"] = st.status
             new["reviewer_role"] = st.reviewer_role
             new["reviewed_at"] = st.reviewed_at
+            # The type the reviewer chose, beside the piece's own. Nothing
+            # replaces the piece's type with it yet. The reviewer's id stays
+            # in the ledger and is never put on a row.
+            new["review_chosen_type"] = st.chosen_type
             c["review_required"] += 1
             c[st.status] += 1
         out.append(new)

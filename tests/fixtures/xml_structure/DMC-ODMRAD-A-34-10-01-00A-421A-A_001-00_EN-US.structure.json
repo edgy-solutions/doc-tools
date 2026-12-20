@@ -1,0 +1,36 @@
+{
+ "schema": "xml-structure-golden/1",
+ "xml": "s1000d/mrad/DMC-ODMRAD-A-34-10-01-00A-421A-A_001-00_EN-US.xml",
+ "xml_sha256": "3c19ef42b1aa056f706331dd95af3788ced7740d8f4a064b84472c94799617f1",
+ "doc_id": "manuals.DMC-ODMRAD-A-34-10-01-00A-421A-A_001-00_EN-US",
+ "source_counts": {
+  "step": 0,
+  "not_read_step": 3,
+  "unknown_step": 0,
+  "warning": 0,
+  "caution": 0,
+  "note": 0
+ },
+ "outcome": "pieces",
+ "counts": {
+  "section": 1
+ },
+ "pieces": [
+  {
+   "kind": "section",
+   "id": "manuals.DMC-ODMRAD-A-34-10-01-00A-421A-A_001-00_EN-US__module",
+   "parent": "manuals.DMC-ODMRAD-A-34-10-01-00A-421A-A_001-00_EN-US",
+   "lines": [
+    2,
+    101
+   ],
+   "text": "Array Module - Fault Isolation",
+   "text_sha256": "37fd92164d2020b7edca7401d0a52c224dedc06d4bde81a5a241d9a6f983057a",
+   "attrs": {
+    "element": "dmodule",
+    "path": "/dmodule",
+    "heading": "Array Module - Fault Isolation"
+   }
+  }
+ ]
+}
