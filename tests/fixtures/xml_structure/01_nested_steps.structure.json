@@ -1,0 +1,301 @@
+{
+ "schema": "xml-structure-golden/1",
+ "xml": "xml_structure/01_nested_steps.xml",
+ "xml_sha256": "145fec0b0fea5126687f440042559392360d4eb1d21b0ba065275cdc190866fe",
+ "doc_id": "manuals.01_nested_steps",
+ "source_counts": {
+  "step": 7,
+  "not_read_step": 0,
+  "unknown_step": 0,
+  "warning": 2,
+  "caution": 2,
+  "note": 2
+ },
+ "outcome": "pieces",
+ "counts": {
+  "section": 1,
+  "warning": 6,
+  "procedure": 2,
+  "step": 7
+ },
+ "pieces": [
+  {
+   "kind": "section",
+   "id": "manuals.01_nested_steps__module",
+   "parent": "manuals.01_nested_steps",
+   "lines": [
+    2,
+    105
+   ],
+   "text": "Array Module - Nested Steps Fixture",
+   "text_sha256": "3fbe6bd9d3b300f821203af6fb6ce34532397fbf979612b017d85262abb898c9",
+   "attrs": {
+    "element": "dmodule",
+    "path": "/dmodule",
+    "heading": "Array Module - Nested Steps Fixture"
+   }
+  },
+  {
+   "kind": "warning",
+   "id": "manuals.01_nested_steps__module__warning-001",
+   "parent": "manuals.01_nested_steps__module",
+   "lines": [
+    50,
+    54
+   ],
+   "text": "Isolate the pump from the supply.\nFit the lock and keep the key with you.",
+   "text_sha256": "cc5ec1f7b1d9e8315887c05241783b2bb439b6f146ef630b0b13b9a7b7f391f5",
+   "attrs": {
+    "element": "warning",
+    "path": "/dmodule/content/procedure/preliminaryRqmts/reqSafety/warning",
+    "type": "warning",
+    "attached_to": "section"
+   }
+  },
+  {
+   "kind": "warning",
+   "id": "manuals.01_nested_steps__module__warning-002",
+   "parent": "manuals.01_nested_steps__module",
+   "lines": [
+    55,
+    57
+   ],
+   "text": "Cap every open port.",
+   "text_sha256": "d066d6f7c07f21922385f815a9468b3470f8065bd45960038ea3b9e035aa44cc",
+   "attrs": {
+    "element": "caution",
+    "path": "/dmodule/content/procedure/preliminaryRqmts/reqSafety/caution",
+    "type": "caution",
+    "attached_to": "section"
+   }
+  },
+  {
+   "kind": "procedure",
+   "id": "manuals.01_nested_steps__module__procedure-01",
+   "parent": "manuals.01_nested_steps__module",
+   "lines": [
+    60,
+    97
+   ],
+   "text": "Drain and strip the pump",
+   "text_sha256": "4489866db8cbd4974c673b498fcb3da67bd948b08e1d07f5616a9b70c189f244",
+   "attrs": {
+    "element": "mainProcedure",
+    "path": "/dmodule/content/procedure/mainProcedure"
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.01_nested_steps__module__procedure-01__step-001",
+   "parent": "manuals.01_nested_steps__module__procedure-01",
+   "lines": [
+    62,
+    64
+   ],
+   "text": "Close the inlet valve.",
+   "text_sha256": "4c8be741fb51694f4388578608a48c3e9f534aa9d2eb100a82f14da5ac416d56",
+   "attrs": {
+    "element": "proceduralStep",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[1]",
+    "number": [
+     1
+    ]
+   }
+  },
+  {
+   "kind": "warning",
+   "id": "manuals.01_nested_steps__module__warning-003",
+   "parent": "manuals.01_nested_steps__module__procedure-01",
+   "lines": [
+    65,
+    67
+   ],
+   "text": "The drain takes about ten minutes.",
+   "text_sha256": "dac7bf2f336dbc2679daa484d018106bcf88df6b7b3fc7b202e07cf6c36f5e48",
+   "attrs": {
+    "element": "note",
+    "path": "/dmodule/content/procedure/mainProcedure/note",
+    "type": "note",
+    "attached_to": "procedure"
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.01_nested_steps__module__procedure-01__step-002",
+   "parent": "manuals.01_nested_steps__module__procedure-01",
+   "lines": [
+    68,
+    91
+   ],
+   "text": "Drain the casing\nOpen the drain plug slowly, then wait.\nCollect the fluid in a tray.\nRefit the plug when the casing is empty.",
+   "text_sha256": "7cea8143d5787d82037efc8d02843b4b26ce692530d16e2bb0c28601d1c94bb2",
+   "attrs": {
+    "element": "proceduralStep",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[2]",
+    "number": [
+     2
+    ]
+   }
+  },
+  {
+   "kind": "warning",
+   "id": "manuals.01_nested_steps__module__warning-004",
+   "parent": "manuals.01_nested_steps__module__procedure-01__step-002",
+   "lines": [
+    69,
+    71
+   ],
+   "text": "The casing is hot.",
+   "text_sha256": "779c13a8ae93617f227f2615418eaf849fb9db8af76551992762beeff5051442",
+   "attrs": {
+    "element": "warning",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[2]/warning",
+    "type": "warning",
+    "attached_to": "step"
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.01_nested_steps__module__procedure-01__step-002-001",
+   "parent": "manuals.01_nested_steps__module__procedure-01__step-002",
+   "lines": [
+    75,
+    77
+   ],
+   "text": "Loosen the plug one turn.",
+   "text_sha256": "6e43e0e6029161242d57b766cb906af1c693d9663c1e8db3c1b60a62c3d69168",
+   "attrs": {
+    "element": "proceduralStep",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[2]/proceduralStep[1]",
+    "number": [
+     2,
+     1
+    ]
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.01_nested_steps__module__procedure-01__step-002-002",
+   "parent": "manuals.01_nested_steps__module__procedure-01__step-002",
+   "lines": [
+    78,
+    89
+   ],
+   "text": "Remove the plug and the seal.",
+   "text_sha256": "8d686f91885fe605e49740cb8538c076d320a62043f3745fe2ccc17919497dce",
+   "attrs": {
+    "element": "proceduralStep",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[2]/proceduralStep[2]",
+    "number": [
+     2,
+     2
+    ]
+   }
+  },
+  {
+   "kind": "warning",
+   "id": "manuals.01_nested_steps__module__warning-005",
+   "parent": "manuals.01_nested_steps__module__procedure-01__step-002-002",
+   "lines": [
+    79,
+    81
+   ],
+   "text": "Do not reuse the seal.",
+   "text_sha256": "59b7e35455d576cbd0c5ccbc3a2598755af44867a253dfaff4270476788d5ad0",
+   "attrs": {
+    "element": "caution",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[2]/proceduralStep[2]/caution",
+    "type": "caution",
+    "attached_to": "step"
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.01_nested_steps__module__procedure-01__step-002-002-001",
+   "parent": "manuals.01_nested_steps__module__procedure-01__step-002-002",
+   "lines": [
+    83,
+    88
+   ],
+   "text": "Discard the seal.",
+   "text_sha256": "d6417d4b5ea6c2c7448079aef4b68886f27a945cb87a30608150fe601c9c1526",
+   "attrs": {
+    "element": "proceduralStep",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[2]/proceduralStep[2]/proceduralStep",
+    "number": [
+     2,
+     2,
+     1
+    ]
+   }
+  },
+  {
+   "kind": "warning",
+   "id": "manuals.01_nested_steps__module__warning-006",
+   "parent": "manuals.01_nested_steps__module__procedure-01__step-002-002-001",
+   "lines": [
+    85,
+    87
+   ],
+   "text": "A new seal is in the kit.",
+   "text_sha256": "98b22f7c24cea8277cecaeb83c5d78a91d066df53e7131f2a0fa1f31842cbcec",
+   "attrs": {
+    "element": "note",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[2]/proceduralStep[2]/proceduralStep/note",
+    "type": "note",
+    "attached_to": "step"
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.01_nested_steps__module__procedure-01__step-003",
+   "parent": "manuals.01_nested_steps__module__procedure-01",
+   "lines": [
+    92,
+    96
+   ],
+   "text": "Remove the cover bolts.",
+   "text_sha256": "2b8f08df4bf71dc30d9535d6918c4530f276ce9db5a13e671d3be473aafd3482",
+   "attrs": {
+    "element": "proceduralStep",
+    "path": "/dmodule/content/procedure/mainProcedure/proceduralStep[3]",
+    "number": [
+     3
+    ]
+   }
+  },
+  {
+   "kind": "procedure",
+   "id": "manuals.01_nested_steps__module__procedure-02",
+   "parent": "manuals.01_nested_steps__module",
+   "lines": [
+    98,
+    102
+   ],
+   "text": "",
+   "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "attrs": {
+    "element": "closeRqmts",
+    "path": "/dmodule/content/procedure/closeRqmts"
+   }
+  },
+  {
+   "kind": "step",
+   "id": "manuals.01_nested_steps__module__procedure-02__step-001",
+   "parent": "manuals.01_nested_steps__module__procedure-02",
+   "lines": [
+    99,
+    101
+   ],
+   "text": "Record the work in the log.",
+   "text_sha256": "b0934814de2743b179981bae45563f2a57b64980f9656d96fc35e6e84e607c86",
+   "attrs": {
+    "element": "closeStep",
+    "path": "/dmodule/content/procedure/closeRqmts/closeStep",
+    "number": [
+     1
+    ]
+   }
+  }
+ ]
+}
