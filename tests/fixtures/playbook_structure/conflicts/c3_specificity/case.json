@@ -19,6 +19,6 @@
   },
   "rulings": [
     {"case": "a piece that names the exact system against a general one", "expected": "the one that names the system first", "basis": "structure contract §4"},
-    {"case": "how specificity is judged", "expected": "given here as a label (names_system); how the build decides it is not ruled", "basis": "UNRULED: proposed by tr"}
+    {"case": "how specificity is judged", "expected": "declared in the document's front matter under applies_to, never read from a piece's text; names_system stands for that declaration, and two specific pieces tie", "basis": "structure contract §9 F10"}
   ]
 }

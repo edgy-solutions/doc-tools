@@ -17,7 +17,7 @@
     "read": {"order": null, "shown": ["glossary-term", "terms-term"], "hidden": [], "disagreeing": ["glossary-term", "terms-term"], "decided_by": null, "reported": true, "warnings_with_first": []}
   },
   "rulings": [
-    {"case": "one source gives one aligned item two different values", "expected": "compared like any two aligned pieces: a conflict edge; equal on every level, so unresolved and reported for a person", "basis": "UNRULED: proposed by tr"},
+    {"case": "one source gives one aligned item two different values", "expected": "both stored, both marked as disagreeing, and the conflict reported to the author; the edge within one source stands", "basis": "structure contract §4"},
     {"case": "both pieces from one file are stored", "expected": "yes: the ingest never picks a winner, inside one source either", "basis": "structure contract §4"}
   ]
 }
