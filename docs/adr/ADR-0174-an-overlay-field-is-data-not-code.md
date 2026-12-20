@@ -9,7 +9,8 @@ individual ruling is on record
 **Source:** `AGENTS.md:92-96`; `doc_tools/plugins/manufacturing_overlay.py:1-29` — a module
 docstring carrying the full rationale and the persistence-kind table
 **Related:** [ADR-0177](ADR-0177-config-names-the-case.md) (the standing rule this is an
-instance of), [ADR-0104](ADR-0104-a-new-domain-is-a-schema-and-a-plugin.md),
+instance of), [ADR-0104](ADR-0104-a-new-domain-is-a-schema-and-a-plugin.md) (as amended 2026-12-20, the
+same rule for a kind's passes),
 [ADR-0145](ADR-0145-domain-labels-go-on-nodes-only.md),
 [ADR-0175](ADR-0175-proprietary-prompt-text-is-not-committed.md) (the same problem for prompt
 *text*)

@@ -40,19 +40,10 @@ from __future__ import annotations
 import importlib
 import inspect
 from dataclasses import dataclass, fields
-from pathlib import Path
 from typing import Mapping
 
 from doc_tools.utils.content_kind import UNBUILT_PASSES, _lookup
-
-_PKG_ROOT = Path(__file__).resolve().parents[1]
-
-#: Where a Python pass may live, as ``(import package, directory)``. Both are
-#: searched because the namespace segment of a pass name does not say which.
-PASS_PACKAGES: tuple[tuple[str, Path], ...] = (
-    ("doc_tools.passes", _PKG_ROOT / "passes"),
-    ("doc_tools.parsers", _PKG_ROOT / "parsers"),
-)
+from doc_tools.utils.pass_names import PASS_PACKAGES, candidate_modules  # noqa: F401
 
 
 class PassContractError(RuntimeError):
@@ -84,27 +75,6 @@ class PassResult:
 # ---------------------------------------------------------------------------
 # The one resolver
 # ---------------------------------------------------------------------------
-
-def candidate_modules(namespace: str) -> list[str]:
-    """Modules a pass named ``<namespace>.<symbol>`` could live in.
-
-    A module matches if its filename IS the namespace or begins with it plus an
-    underscore -- which is what admits ``s1000d_rdf`` for namespace ``s1000d``.
-    Derived from the filesystem, never from a hand-written map, so a renamed
-    module shows up as an unresolvable pass instead of a stale lookup table.
-    """
-    out: list[str] = []
-    for package, directory in PASS_PACKAGES:
-        if not directory.is_dir():
-            continue
-        for path in sorted(directory.glob("*.py")):
-            stem = path.stem
-            if stem == "__init__":
-                continue
-            if stem == namespace or stem.startswith(f"{namespace}_"):
-                out.append(f"{package}.{stem}")
-    return out
-
 
 def resolve_python_pass(dotted: str) -> list[tuple[str, object]] | None:
     """Every ``(module, symbol)`` a Python pass name resolves to, or None.
