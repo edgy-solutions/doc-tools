@@ -1,0 +1,17 @@
+# STEP AP242 and DXF: CAD file formats, identity pass only (no extraction).
+# domain_type=None is deliberate: under the 2026-10-02 ruling a FILE FORMAT
+# IS NOT AN ORIGIN. A STEP or DXF file can come from any system of record,
+# exactly as the pdf / xml / doors-export rows argue. Reached only by an
+# explicit declaration; an unregistered CAD format (iges, sldprt, ...) still
+# HALTS as UnclassifiableContentKindError.
+
+kind_source_value: step-ap242
+kind: step-ap242
+domain_type: null
+passes:
+  - cad.step_ap242_identity
+outputs:
+  - mesh:StepAp242Artifact
+target_ontology_class: http://edgy-solutions.com/ontology/mesh#StepAp242Artifact
+extractor_config: ''
+baml_function: ''

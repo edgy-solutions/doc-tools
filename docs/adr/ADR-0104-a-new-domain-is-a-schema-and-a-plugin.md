@@ -1,6 +1,8 @@
 # ADR-0104 — a new domain is a BAML schema and a plugin, never raw litellm
 
-**Status:** accepted + built
+**Status:** accepted; partially built. **Amended 2026-12-20:** a new kind is a kind file and its
+passes; a plugin is residue. The five steps below describe the plugins that still exist, not how
+a kind is added now. See *Amendment 2026-12-20*.
 **Date:** no ruling date is recorded; standing guidance in `AGENTS.md` · recorded 2026-11-18
 **Deciders:** this repo's standing agent guidance (`AGENTS.md` §Extension Patterns); no individual
 decider is recorded
@@ -9,6 +11,8 @@ decider is recorded
 `doc_tools/plugins/base.py:24` (`AugmentationPlugin`); the dispatcher at
 `doc_tools/assets/semantic_assets.py:931-969`
 **Related:** [ADR-0102](ADR-0102-assets-and-declarative-components.md),
+[ADR-0110](ADR-0110-the-platform-owns-a-kind-doc-tools-owns-its-passes.md),
+[ADR-0177](ADR-0177-config-names-the-case.md),
 [ADR-0173](ADR-0173-the-baml-prompt-layout-is-fixed.md),
 [ADR-0170](ADR-0170-prompts-are-files-and-the-file-path-is-production.md),
 [ADR-0174](ADR-0174-an-overlay-field-is-data-not-code.md); the component record
@@ -77,6 +81,74 @@ Built, at the pin:
   dead weight in the image rather than a violation, but it means the prohibition cannot be
   enforced by the absence of the package.
 
+## Amendment 2026-12-20: a new kind is a kind file and its passes
+
+Ruled by the architect on 2026-12-20, with the design page "from plugins to declared passes".
+The five steps above never mention kinds or passes, and since they were written the kind table
+and the pass dispatcher have become the way a document is routed. This amendment says what a new
+kind is now, what a kind file may never reach, and what is left of the plugins.
+
+**A new kind is four things, and none of them is a plugin.**
+
+1. A kind file, `doc_tools/kinds/<kind_source_value>.yaml`. The files are the source of
+   `KIND_MAPPING`; the published registration under `registry/` is generated from them
+   (`scripts/generate_kind_registrations.py`). The kind file lives in this repo.
+2. Rule passes under `doc_tools/passes/` (or `doc_tools/parsers/`), named by the kind file.
+3. If a model must read something off the page: a BAML function in the fixed layout
+   (steps 1 to 3 above, unchanged), named by the kind file as `<file>.baml::<Function>`.
+4. No new plugin class and no new branch in the switch.
+
+**"No raw litellm or langchain logic in the assets" is unchanged.**
+
+**A bad kind file stops the code location loading.** `doc_tools/utils/kind_files.py` reads every
+file when `doc_tools.utils.content_kind` is imported, which is when the package is imported, and
+raises `KindFileError` naming the file and the key. It refuses: an unknown key, a missing or
+mistyped key, a key written twice, a file whose name is not its `kind_source_value`, two files
+with one `kind`, a pass name that is not shaped as a pass name, and a pass name that resolves to
+nothing in the tree unless it is listed in `UNBUILT_PASSES`. CI validates every kind file
+because the test suite imports the package, and `tests/test_kind_files.py` holds each refusal.
+The loader does not restate the SDK's shape rules (a kind with no passes, event against
+document); those stay with the SDK model the registration is rendered through.
+
+**What a kind file may never reach.** A kind file chooses passes and, from the next step, sets
+their declared parameters. Three things stay mechanism, in code, with their own tests:
+
+1. **Page-coordinate coherence.** One function converts between image pixels, PDF points and
+   page fractions and refuses an aspect mismatch. No parameter may name a coordinate space, a
+   scale, a resolution used for geometry, or a tolerance.
+2. **The evidence-crop seal.** Every extracted row cites a crop, and the seal measures words cut
+   at the crop's edges. No kind may declare a row-producing pass without its evidence, switch a
+   crop off, or set the seal's threshold. The gate runs the seal, not the kind.
+3. **A model extracts, a rule classifies.** A model pass returns values read off the page, each
+   with its evidence. Anything that sorts or gates (a kind, a warning's type, a verdict, a change
+   class) is a rule over those values, in code, with tests. A model's judgment is stored as
+   proposed and reviewed through the ledger, never as the classification.
+
+**What is built, and what is not.** Built with this amendment: the fourteen kind files, the
+loader, and the table read from them, with no change in behaviour (the table equals a snapshot of
+the Python table it replaces, and the generated registry is byte-identical). Not built yet:
+declared parameters (`with`), dependencies between passes (`needs`), a declared condition
+(`when`), and the reserved parameter names that will enforce mechanisms 1 and 2 at load. Until
+those land the loader refuses the keys outright, so a kind file cannot reach a mechanism because
+it cannot set anything. `extends` is deferred.
+
+**Residue.** The plugins below still exist and still run through the switch. A plugin may be
+edited; a new one may not be added. Each is broken into passes in its own change, proved against
+the old code, and the table shrinks with each step. Line counts are at this amendment.
+
+| Step | Plugin | Lines | Notes |
+|---|---|---|---|
+| 1 | `playbook.py`, `document.py` | 132, 269 | First kinds to set parameters. |
+| 2 | (none: the S1000D and course passes) | | First dependency between passes. |
+| 3 | `compliance.py` | 176 | No kind names it today. Its fallback that invents a value is removed here, on Chris's word. |
+| 4 | `maintenance.py` | 366 | No kind names its model pass today. Needs Chris's word. After this step the switch becomes a lookup by kind that raises on a miss. |
+| 5 | `manufacturing.py`, `manufacturing_overlay.py` | 443, 468 | |
+| 6 | `training.py` | 620 | |
+| 7 | `sustainment.py` | 2,862 | One seam per change. |
+
+Until step 4, the consequence recorded above still holds: the switch's `else` is the training
+plugin, so a domain missing from it does not crash.
+
 ## Alternatives considered
 
 - **Call the model directly from the asset** (raw litellm/langchain). Rejected by the first line
@@ -85,6 +157,14 @@ Built, at the pin:
   obvious shape — a mapping from `domain_type` to plugin class, with a missing key raising —
   would remove the silent-default cost above. It is **not** recorded as weighed, and the switch
   is what is built.
+- **Widen the SDK registration model so one file serves as both source and registration**
+  (2026-12-20). Rejected by the architect: the kind file lives in this repo and the registration
+  is generated from it. The platform owns four of the registration's fields
+  ([ADR-0110](ADR-0110-the-platform-owns-a-kind-doc-tools-owns-its-passes.md)), and a shared file
+  would put passes and those fields under one owner.
+- **Withhold only the bad kind and load the rest** (2026-12-20). Rejected by the architect: a bad
+  kind file stops the code location loading. A kind that is quietly absent halts every document
+  of that kind later, at a distance from the file that caused it.
 - **Pydantic models and a hand-written client instead of BAML.** Not recorded as considered.
   BAML is a pinned dependency (`baml-py==0.222.0`) and the layout rule in step 2 is written
   against its prompt rendering.

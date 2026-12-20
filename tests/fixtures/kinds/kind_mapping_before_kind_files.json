@@ -1,0 +1,304 @@
+{
+ "cad": {
+  "baml_function": "",
+  "branch": "document",
+  "domain_type": null,
+  "extractor_config": "",
+  "file_suffixes": [],
+  "identity_field": null,
+  "ingress_prefix": null,
+  "kind": "cad",
+  "kind_source_value": "cad",
+  "outputs": [
+   "mesh:CADArtifact"
+  ],
+  "passes": [
+   "cad.cad_document_identity"
+  ],
+  "refresh": null,
+  "seeds_workflow": null,
+  "target_ontology_class": "http://edgy-solutions.com/ontology/mesh#CADArtifact"
+ },
+ "course": {
+  "baml_function": "ExtractSectionConcepts",
+  "branch": "document",
+  "domain_type": "training",
+  "extractor_config": "training_default",
+  "file_suffixes": [
+   ".pptx",
+   ".pdf",
+   ".docx"
+  ],
+  "identity_field": null,
+  "ingress_prefix": null,
+  "kind": "course",
+  "kind_source_value": "course",
+  "outputs": [
+   "training:Course"
+  ],
+  "passes": [
+   "structural.outline",
+   "core.baml::ExtractOutline",
+   "training.baml::ExtractSectionConcepts",
+   "concepts.normalise",
+   "render.pages"
+  ],
+  "refresh": null,
+  "seeds_workflow": null,
+  "target_ontology_class": "http://edgy-solutions.com/ontology/training#Course"
+ },
+ "document": {
+  "baml_function": "",
+  "branch": "document",
+  "domain_type": "document",
+  "extractor_config": "",
+  "file_suffixes": [
+   ".pdf"
+  ],
+  "identity_field": null,
+  "ingress_prefix": null,
+  "kind": "document",
+  "kind_source_value": "document",
+  "outputs": [
+   "mesh:GeneralDocumentArtifact"
+  ],
+  "passes": [
+   "identity.document_identity",
+   "document.document_outline"
+  ],
+  "refresh": null,
+  "seeds_workflow": null,
+  "target_ontology_class": "http://edgy-solutions.com/ontology/mesh#GeneralDocumentArtifact"
+ },
+ "doors-export": {
+  "baml_function": "",
+  "branch": "document",
+  "domain_type": null,
+  "extractor_config": "",
+  "file_suffixes": [],
+  "identity_field": null,
+  "ingress_prefix": null,
+  "kind": "doors-export",
+  "kind_source_value": "doors-export",
+  "outputs": [
+   "mesh:DoorsExportArtifact"
+  ],
+  "passes": [
+   "identity.identity_from_doors_text",
+   "doors.requirements_rows"
+  ],
+  "refresh": null,
+  "seeds_workflow": null,
+  "target_ontology_class": "http://edgy-solutions.com/ontology/mesh#DoorsExportArtifact"
+ },
+ "dxf": {
+  "baml_function": "",
+  "branch": "document",
+  "domain_type": null,
+  "extractor_config": "",
+  "file_suffixes": [],
+  "identity_field": null,
+  "ingress_prefix": null,
+  "kind": "dxf",
+  "kind_source_value": "dxf",
+  "outputs": [
+   "mesh:DxfArtifact"
+  ],
+  "passes": [
+   "cad.dxf_identity"
+  ],
+  "refresh": null,
+  "seeds_workflow": null,
+  "target_ontology_class": "http://edgy-solutions.com/ontology/mesh#DxfArtifact"
+ },
+ "engineering-document": {
+  "baml_function": "",
+  "branch": "document",
+  "domain_type": null,
+  "extractor_config": "",
+  "file_suffixes": [],
+  "identity_field": null,
+  "ingress_prefix": null,
+  "kind": "engineering-document",
+  "kind_source_value": "engineering-document",
+  "outputs": [
+   "mesh:EngineeringDocumentArtifact"
+  ],
+  "passes": [
+   "identity.document_identity"
+  ],
+  "refresh": null,
+  "seeds_workflow": null,
+  "target_ontology_class": "http://edgy-solutions.com/ontology/mesh#EngineeringDocumentArtifact"
+ },
+ "pcn": {
+  "baml_function": "ExtractHeader",
+  "branch": "document",
+  "domain_type": "sustainment",
+  "extractor_config": "sustainment_default",
+  "file_suffixes": [],
+  "identity_field": null,
+  "ingress_prefix": null,
+  "kind": "pcn",
+  "kind_source_value": "pcn",
+  "outputs": [
+   "pcn:ProcessChangeNotification",
+   "pcn:Component"
+  ],
+  "passes": [
+   "sustainment.baml::ExtractHeader",
+   "sustainment.baml::ExtractParts"
+  ],
+  "refresh": null,
+  "seeds_workflow": null,
+  "target_ontology_class": "http://edgy-solutions.com/ontology/pcn#ProcessChangeNotification"
+ },
+ "pdf": {
+  "baml_function": "",
+  "branch": "document",
+  "domain_type": null,
+  "extractor_config": "",
+  "file_suffixes": [
+   ".pdf"
+  ],
+  "identity_field": null,
+  "ingress_prefix": "pdf",
+  "kind": "pdf",
+  "kind_source_value": "pdf",
+  "outputs": [
+   "mesh:PDFArtifact"
+  ],
+  "passes": [
+   "identity.document_identity"
+  ],
+  "refresh": null,
+  "seeds_workflow": null,
+  "target_ontology_class": "http://edgy-solutions.com/ontology/mesh#PDFArtifact"
+ },
+ "pdn": {
+  "baml_function": "ExtractHeader",
+  "branch": "document",
+  "domain_type": "sustainment",
+  "extractor_config": "sustainment_default",
+  "file_suffixes": [],
+  "identity_field": null,
+  "ingress_prefix": null,
+  "kind": "pdn",
+  "kind_source_value": "pdn",
+  "outputs": [
+   "pcn:ProductDiscontinuationNotice",
+   "pcn:Component"
+  ],
+  "passes": [
+   "sustainment.baml::ExtractHeader",
+   "sustainment.baml::ExtractParts"
+  ],
+  "refresh": null,
+  "seeds_workflow": null,
+  "target_ontology_class": "http://edgy-solutions.com/ontology/pcn#ProductDiscontinuationNotice"
+ },
+ "playbook": {
+  "baml_function": "",
+  "branch": "document",
+  "domain_type": "playbook",
+  "extractor_config": "",
+  "file_suffixes": [
+   ".md"
+  ],
+  "identity_field": null,
+  "ingress_prefix": null,
+  "kind": "playbook",
+  "kind_source_value": "playbook",
+  "outputs": [
+   "mesh:PlaybookArtifact"
+  ],
+  "passes": [
+   "playbook.playbook_outline"
+  ],
+  "refresh": null,
+  "seeds_workflow": null,
+  "target_ontology_class": "http://edgy-solutions.com/ontology/mesh#PlaybookArtifact"
+ },
+ "s1000d-data-module": {
+  "baml_function": "",
+  "branch": "document",
+  "domain_type": "maintenance",
+  "extractor_config": "s1000d_default",
+  "file_suffixes": [],
+  "identity_field": null,
+  "ingress_prefix": null,
+  "kind": "s1000d-data-module",
+  "kind_source_value": "s1000d-data-module",
+  "outputs": [
+   "mil:DataModule"
+  ],
+  "passes": [
+   "s1000d.S1000dGraphBuilder"
+  ],
+  "refresh": null,
+  "seeds_workflow": null,
+  "target_ontology_class": "http://edgy-solutions.com/ontology/mil#DataModule"
+ },
+ "step-ap242": {
+  "baml_function": "",
+  "branch": "document",
+  "domain_type": null,
+  "extractor_config": "",
+  "file_suffixes": [],
+  "identity_field": null,
+  "ingress_prefix": null,
+  "kind": "step-ap242",
+  "kind_source_value": "step-ap242",
+  "outputs": [
+   "mesh:StepAp242Artifact"
+  ],
+  "passes": [
+   "cad.step_ap242_identity"
+  ],
+  "refresh": null,
+  "seeds_workflow": null,
+  "target_ontology_class": "http://edgy-solutions.com/ontology/mesh#StepAp242Artifact"
+ },
+ "work-instructions": {
+  "baml_function": "ExtractWorkInstructions",
+  "branch": "document",
+  "domain_type": "manufacturing",
+  "extractor_config": "manufacturing_default",
+  "file_suffixes": [],
+  "identity_field": null,
+  "ingress_prefix": null,
+  "kind": "work-instruction",
+  "kind_source_value": "work-instructions",
+  "outputs": [
+   "mfg:WorkInstruction"
+  ],
+  "passes": [
+   "manufacturing.baml::ExtractWorkInstructions"
+  ],
+  "refresh": null,
+  "seeds_workflow": null,
+  "target_ontology_class": "http://edgy-solutions.com/ontology/mfg#WorkInstruction"
+ },
+ "xml": {
+  "baml_function": "",
+  "branch": "document",
+  "domain_type": null,
+  "extractor_config": "",
+  "file_suffixes": [
+   ".xml"
+  ],
+  "identity_field": null,
+  "ingress_prefix": "xml",
+  "kind": "xml",
+  "kind_source_value": "xml",
+  "outputs": [
+   "mesh:XMLArtifact"
+  ],
+  "passes": [
+   "xml.xml_document_identity"
+  ],
+  "refresh": null,
+  "seeds_workflow": null,
+  "target_ontology_class": "http://edgy-solutions.com/ontology/mesh#XMLArtifact"
+ }
+}
