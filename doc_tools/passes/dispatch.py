@@ -11,6 +11,15 @@ A pass declares what it consumes by naming parameters out of
 Those four names ARE the contract. They are deliberately format-neutral: no
 ``export_text``, no ``xml_bytes``. A pass joins the vocabulary or it is refused.
 
+DECLARED PARAMETERS
+-------------------
+A pass may have keyword parameters outside the vocabulary. A kind file sets
+them with ``with`` (``doc_tools/utils/kind_files.py`` checks them at load), and
+they are bound here after the vocabulary. A value is a literal. A parameter
+whose name holds a reserved word (a coordinate space, a scale, a resolution, a
+tolerance, the evidence crop) cannot be set by any kind: those stay mechanism
+(ADR-0104 as amended 2026-12-20).
+
 WHY CONTRACT ERRORS RAISE INSTEAD OF DEGRADING
 ----------------------------------------------
 A contract error (a class, a non-callable, a required parameter outside the
@@ -43,7 +52,8 @@ from dataclasses import dataclass, fields
 from typing import Mapping
 
 from doc_tools.utils.content_kind import UNBUILT_PASSES, _lookup
-from doc_tools.utils.pass_names import PASS_PACKAGES, candidate_modules  # noqa: F401
+from doc_tools.utils.pass_names import (  # noqa: F401
+    PASS_PACKAGES, candidate_modules, reserved_word)
 
 
 class PassContractError(RuntimeError):
@@ -70,6 +80,9 @@ class PassResult:
     status: str        # "ok" | "refused" | "unbuilt" | "baml"
     value: object = None
     error: str = ""
+    #: What the kind calls this use of the pass (its ``id`` in the kind file).
+    #: A caller finds its result by this, never by matching the pass's name.
+    id: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -100,10 +113,36 @@ def resolve_python_pass(dotted: str) -> list[tuple[str, object]] | None:
 # Dispatch
 # ---------------------------------------------------------------------------
 
-def _bind(dotted: str, modname: str, fn, vocab: Mapping[str, object]) -> dict:
-    """Build the keyword arguments for ``fn`` from the vocabulary."""
+def _bind(dotted: str, modname: str, fn, vocab: Mapping[str, object],
+          params: Mapping[str, object] | None = None) -> dict:
+    """Build the keyword arguments for ``fn``: the vocabulary, then the
+    parameters the kind file set.
+
+    The kind-file loader has already checked ``params`` against the pass's
+    source. It is checked again here against the imported function, because
+    this is the only place the real signature is known, and a parameter that
+    is silently dropped runs the pass with a default the kind did not ask for.
+    """
+    params = dict(params or {})
+    signature = inspect.signature(fn).parameters
+    for pname in params:
+        if pname in vocab:
+            raise PassContractError(
+                f"pass {dotted!r} (module {modname}): parameter {pname!r} comes "
+                f"from the document and cannot be set")
+        word = reserved_word(pname)
+        if word is not None:
+            raise PassContractError(
+                f"pass {dotted!r} (module {modname}): parameter {pname!r} is "
+                f"reserved ({word!r}); geometry, tolerances and the evidence "
+                f"crop are not parameters")
+        if pname not in signature or signature[pname].kind in (
+                inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.VAR_POSITIONAL,
+                inspect.Parameter.VAR_KEYWORD):
+            raise PassContractError(
+                f"pass {dotted!r} (module {modname}) has no parameter {pname!r}")
     kwargs: dict[str, object] = {}
-    for pname, param in inspect.signature(fn).parameters.items():
+    for pname, param in signature.items():
         if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
             raise PassContractError(
                 f"pass {dotted!r} (module {modname}) declares "
@@ -112,6 +151,8 @@ def _bind(dotted: str, modname: str, fn, vocab: Mapping[str, object]) -> dict:
                 f"typo'd vocabulary key look like an accepted one")
         if pname in vocab:
             kwargs[pname] = vocab[pname]
+        elif pname in params:
+            kwargs[pname] = params[pname]
         elif param.default is param.empty:
             raise PassContractError(
                 f"pass {dotted!r} (module {modname}) has required parameter "
@@ -120,13 +161,25 @@ def _bind(dotted: str, modname: str, fn, vocab: Mapping[str, object]) -> dict:
     return kwargs
 
 
-def run_pass(dotted: str, ctx: PassContext) -> PassResult:
-    """Run one declared pass. Contract defects raise; document defects record."""
-    # Skipped, never resolved and never called.
-    if dotted in UNBUILT_PASSES:
-        return PassResult(name=dotted, status="unbuilt")
-    if "::" in dotted:  # BAML: this dispatcher calls no model
-        return PassResult(name=dotted, status="baml")
+def run_pass(dotted: str, ctx: PassContext, *,
+             params: Mapping[str, object] | None = None,
+             id: str = "") -> PassResult:
+    """Run one declared pass. Contract defects raise; document defects record.
+
+    ``params`` are the parameters the kind file set for this use of the pass;
+    ``id`` is what the kind calls it, and defaults to the pass's name.
+    """
+    id = id or dotted
+    # Skipped, never resolved and never called. Parameters set on a pass that
+    # is not run are a registration defect: they would be dropped unseen.
+    if dotted in UNBUILT_PASSES or "::" in dotted:
+        if params:
+            raise PassContractError(
+                f"pass {dotted!r} is not run by this dispatcher, so the "
+                f"parameters {sorted(params)} set for it would be dropped")
+        # BAML: this dispatcher calls no model
+        return PassResult(name=dotted, id=id,
+                          status="unbuilt" if dotted in UNBUILT_PASSES else "baml")
 
     if not (dotted.rpartition(".")[0] and dotted.rpartition(".")[2]):
         raise PassContractError(
@@ -150,14 +203,14 @@ def run_pass(dotted: str, ctx: PassContext) -> PassResult:
         raise PassContractError(
             f"pass {dotted!r} (module {modname}) is not callable")
 
-    kwargs = _bind(dotted, modname, fn, ctx.bindings())
+    kwargs = _bind(dotted, modname, fn, ctx.bindings(), params)
     try:
         value = fn(**kwargs)
     except PassContractError:
         raise
     except Exception as exc:  # the pass's own refusal: a document problem
-        return PassResult(name=dotted, status="refused", error=str(exc))
-    return PassResult(name=dotted, status="ok", value=value)
+        return PassResult(name=dotted, id=id, status="refused", error=str(exc))
+    return PassResult(name=dotted, id=id, status="ok", value=value)
 
 
 def run_passes_for_kind(kind: str, ctx: PassContext) -> tuple[PassResult, ...]:
@@ -169,4 +222,5 @@ def run_passes_for_kind(kind: str, ctx: PassContext) -> tuple[PassResult, ...]:
     entry = _lookup(kind)
     if entry is None:
         raise PassContractError(f"unknown content kind {kind!r}; no default is invented")
-    return tuple(run_pass(name, ctx) for name in entry.passes)
+    return tuple(run_pass(step.uses, ctx, params=dict(step.params), id=step.id)
+                 for step in entry.pass_steps())
