@@ -71,7 +71,7 @@ def test_the_row_matches_the_golden_and_the_spec():
     assert list(row.file_suffixes) == [".md"]
     assert row.extractor_config == "" and row.baml_function == ""
     assert row.target_ontology_class == (
-        "http://edgy-solutions.com/ontology/mesh#PlaybookArtifact")
+        "http://invincible-agent/mesh#PlaybookArtifact")
     assert row.branch == "document"
 
 

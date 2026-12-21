@@ -58,6 +58,6 @@ passes:
   - cad.cad_document_identity
 outputs:
   - mesh:CADArtifact
-target_ontology_class: http://edgy-solutions.com/ontology/mesh#CADArtifact
+target_ontology_class: http://invincible-agent/mesh#CADArtifact
 extractor_config: ''
 baml_function: ''

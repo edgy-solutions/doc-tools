@@ -69,6 +69,21 @@ def test_the_table_is_the_table_the_python_source_held():
     new = json.loads(json.dumps(
         {key: dataclasses.asdict(entry) for key, entry in KIND_MAPPING.items()}))
     assert sorted(new) == sorted(old)
+    # Eleven rows have moved in one field since the snapshot: the namespace of
+    # ``target_ontology_class`` for the mesh and pcn rows, which named IRIs no
+    # platform ontology declares. tests/test_kind_target_namespaces.py pins the
+    # new values; here the old value is checked and then set aside.
+    moved = {"http://edgy-solutions.com/ontology/mesh#": "http://invincible-agent/mesh#",
+             "http://edgy-solutions.com/ontology/pcn#": "http://internal/sustainment/pcn#"}
+    changed = []
+    for key in old:
+        for was, now in moved.items():
+            if old[key]["target_ontology_class"].startswith(was):
+                old[key]["target_ontology_class"] = (
+                    now + old[key]["target_ontology_class"][len(was):])
+                changed.append(key)
+    assert changed == ["cad", "document", "doors-export", "dxf", "engineering-document",
+                       "pcn", "pdf", "pdn", "playbook", "step-ap242", "xml"]
     for key in old:
         assert new[key] == old[key], key
 

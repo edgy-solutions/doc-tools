@@ -27,7 +27,7 @@ passes:
   - playbook.playbook_outline
 outputs:
   - mesh:PlaybookArtifact
-target_ontology_class: http://edgy-solutions.com/ontology/mesh#PlaybookArtifact
+target_ontology_class: http://invincible-agent/mesh#PlaybookArtifact
 extractor_config: ''
 baml_function: ''
 ingress_prefix: null

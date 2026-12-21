@@ -91,7 +91,7 @@ passes:
   - document.document_outline
 outputs:
   - mesh:GeneralDocumentArtifact
-target_ontology_class: http://edgy-solutions.com/ontology/mesh#GeneralDocumentArtifact
+target_ontology_class: http://invincible-agent/mesh#GeneralDocumentArtifact
 extractor_config: ''
 baml_function: ''
 ingress_prefix: null
