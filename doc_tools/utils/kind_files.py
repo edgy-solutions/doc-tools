@@ -37,6 +37,7 @@ runs while ``content_kind`` is still being imported.
 """
 from __future__ import annotations
 
+import ast
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -61,6 +62,7 @@ BRANCHES = ("document", "event")
 _STR = "text"
 _OPT_STR = "text or null"
 _STR_LIST = "a list of text"
+_PASS_LIST = "a list of passes"
 
 #: key -> (required, type). The order is the order a file is written in.
 KEYS: dict[str, tuple[bool, str]] = {
@@ -69,7 +71,7 @@ KEYS: dict[str, tuple[bool, str]] = {
     # Required and nullable: "this kind declares no domain" is an assertion
     # (2026-10-02 ruling), so it is written, never left out.
     "domain_type": (True, _OPT_STR),
-    "passes": (True, _STR_LIST),
+    "passes": (True, _PASS_LIST),
     "outputs": (True, _STR_LIST),
     "target_ontology_class": (True, _STR),
     # Required, and may be "": "not a model extractor" is written, not implied.
@@ -87,6 +89,13 @@ KEYS: dict[str, tuple[bool, str]] = {
 _MAY_BE_EMPTY = ("extractor_config", "baml_function")
 
 REFRESH_KEYS: dict[str, bool] = {"url_template": True, "method": False, "auth": False}
+
+#: A pass is written as its name, or as a mapping of these keys. ``uses`` is
+#: the name. ``id`` is what the kind calls this use of the pass, and defaults
+#: to the name. ``with`` sets the pass's declared parameters.
+PASS_KEYS: dict[str, bool] = {"id": False, "uses": True, "with": False}
+
+_PASS_ID = re.compile(r"[a-z][a-z0-9_]*")
 
 _PYTHON_PASS = re.compile(r"^[a-z][a-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$")
 _MODEL_PASS = re.compile(r"^[a-z][a-z0-9_]*\.baml::[A-Za-z_][A-Za-z0-9_]*$")
@@ -138,6 +147,9 @@ def _check_type(file: str, key: str, value: object) -> None:
             raise KindFileError(file, key, "must be a list of text, none blank or padded")
         if len(set(value)) != len(value):
             raise KindFileError(file, key, "lists the same value twice")
+    elif kind == _PASS_LIST:
+        if not isinstance(value, list):
+            raise KindFileError(file, key, "must be a list")
     else:  # refresh
         if value is not None and not isinstance(value, dict):
             raise KindFileError(file, key, "must be a mapping or null")
@@ -191,6 +203,141 @@ def _check_pass(file: str, name: str, unbuilt: frozenset[str]) -> None:
             f"{name!r} does not exist and is not listed as unbuilt")
 
 
+_NO_DEFAULT = object()
+_UNREADABLE = object()
+
+
+def python_pass_parameters(dotted: str) -> Optional[dict[str, object]]:
+    """The keyword parameters of a Python pass, each with its default.
+
+    Read from the source with ``ast``, for the reason ``python_pass_exists``
+    reads text. A default that is a plain literal is returned as its value;
+    any other default as ``_UNREADABLE``; none as ``_NO_DEFAULT``. Returns None
+    unless exactly one module defines the pass as a plain top-level function:
+    a pass that is imported, assigned, a class or defined twice has no
+    signature that can be read here, so its parameters cannot be set.
+    """
+    namespace, _, symbol = dotted.rpartition(".")
+    found = []
+    for _, path in pass_names.candidate_files(namespace):
+        for node in ast.parse(_text(path)).body:
+            if isinstance(node, ast.FunctionDef) and node.name == symbol:
+                found.append(node)
+    if len(found) != 1:
+        return None
+    args = found[0].args
+    positional = args.args
+    defaults = [_NO_DEFAULT] * (len(positional) - len(args.defaults)) + list(args.defaults)
+    pairs = list(zip(positional, defaults)) + [
+        (arg, _NO_DEFAULT if default is None else default)
+        for arg, default in zip(args.kwonlyargs, args.kw_defaults)]
+    out: dict[str, object] = {}
+    for arg, default in pairs:
+        if default is _NO_DEFAULT:
+            out[arg.arg] = _NO_DEFAULT
+        elif isinstance(default, ast.Constant):
+            out[arg.arg] = default.value
+        else:
+            out[arg.arg] = _UNREADABLE
+    return out
+
+
+def _is_literal(value: object) -> bool:
+    """Text, a number, true or false, null, or a list or mapping of those."""
+    if value is None or isinstance(value, (str, bool, int, float)):
+        return True
+    if isinstance(value, list):
+        return all(_is_literal(v) for v in value)
+    if isinstance(value, dict):
+        return all(isinstance(k, str) and _is_literal(v) for k, v in value.items())
+    return False
+
+
+def _same_type(value: object, default: object) -> bool:
+    """Whether a value may replace a literal default. A null or unreadable
+    default says nothing about the type, so any literal is accepted there."""
+    if default is None or default is _UNREADABLE or default is _NO_DEFAULT:
+        return True
+    if isinstance(default, bool) or isinstance(value, bool):
+        return isinstance(default, bool) and isinstance(value, bool)
+    if isinstance(default, float):
+        return isinstance(value, (int, float))
+    return type(value) is type(default)
+
+
+def _check_with(file: str, uses: str, params: dict, unbuilt: frozenset[str]) -> None:
+    where = f"passes: {uses}: with"
+    if not params:
+        return
+    if _MODEL_PASS.match(uses):
+        raise KindFileError(file, where, "a model pass takes no parameters yet")
+    if uses in unbuilt:
+        raise KindFileError(
+            file, where, "the pass is unbuilt, so its parameters cannot be checked")
+    signature = python_pass_parameters(uses)
+    if signature is None:
+        raise KindFileError(
+            file, where, "the pass is not one plain function, so its "
+                         "parameters cannot be read")
+    for name, value in params.items():
+        if not isinstance(name, str):
+            raise KindFileError(file, where, f"{name!r} is not a parameter name")
+        if name in pass_names.VOCABULARY:
+            raise KindFileError(
+                file, where, f"{name!r} comes from the document and cannot be set")
+        word = pass_names.reserved_word(name)
+        if word is not None:
+            raise KindFileError(
+                file, where, f"{name!r} is reserved ({word!r}); a kind file "
+                             f"cannot set geometry, a tolerance or the evidence crop")
+        if name not in signature:
+            raise KindFileError(
+                file, where, f"{name!r} is not a parameter of the pass "
+                             f"(it has {sorted(n for n in signature if n not in pass_names.VOCABULARY)})")
+        if not _is_literal(value):
+            raise KindFileError(
+                file, where, f"{name!r} must be text, a number, true, false, "
+                             f"null, or a list or mapping of those")
+        if not _same_type(value, signature[name]):
+            raise KindFileError(
+                file, where, f"{name!r} must be the same type as the pass's "
+                             f"default ({type(signature[name]).__name__})")
+
+
+def _pass_entries(file: str, value: list, unbuilt: frozenset[str]) -> list[dict]:
+    """Every pass of a kind as ``{id, uses, with}``, checked, in written order."""
+    entries: list[dict] = []
+    for item in value:
+        if isinstance(item, dict):
+            for key in item:
+                if key not in PASS_KEYS:
+                    raise KindFileError(file, "passes", f"unknown key {key!r} in a pass")
+            if "uses" not in item:
+                raise KindFileError(file, "passes", "a pass written as a mapping needs uses")
+            uses, ident, params = item["uses"], item.get("id", item["uses"]), item.get("with", {})
+            if "id" in item and not (isinstance(ident, str) and _PASS_ID.fullmatch(ident)):
+                raise KindFileError(
+                    file, "passes", f"id {ident!r} must be lowercase letters, "
+                                    f"digits and underscores, starting with a letter")
+            if not isinstance(params, dict):
+                raise KindFileError(file, "passes", "with must be a mapping")
+        else:
+            uses, ident, params = item, item, {}
+        if not _is_text(uses):
+            raise KindFileError(
+                file, "passes", "a pass must be its name, or a mapping with uses; "
+                                "none blank or padded")
+        _check_pass(file, uses, unbuilt)
+        _check_with(file, uses, params, unbuilt)
+        entries.append({"id": ident, "uses": uses, "with": dict(params)})
+    for field, what in (("uses", "lists the same pass twice"),
+                        ("id", "gives two passes the same id")):
+        seen = [e[field] for e in entries]
+        if len(set(seen)) != len(seen):
+            raise KindFileError(file, "passes", what)
+    return entries
+
+
 def _check_refresh(file: str, value: Optional[dict]) -> None:
     if value is None:
         return
@@ -236,11 +383,15 @@ def load_kind_file(path: Path, *, unbuilt: Iterable[str] = ()) -> dict:
     if raw.get("ingress_prefix") is not None and not raw.get("file_suffixes"):
         raise KindFileError(
             file, "file_suffixes", "is required when ingress_prefix is set")
-    names = frozenset(unbuilt)
-    for name in raw["passes"]:
-        _check_pass(file, name, names)
+    entries = _pass_entries(file, raw["passes"], frozenset(unbuilt))
     _check_refresh(file, raw.get("refresh"))
-    return dict(raw)
+    row = dict(raw)
+    # ``passes`` stays the list of names, which is what the published
+    # registration carries. ``steps`` is the same list as written here, with
+    # each pass's id and parameters; the dispatcher runs from it.
+    row["passes"] = [e["uses"] for e in entries]
+    row["steps"] = entries
+    return row
 
 
 def load_kind_files(directory: Optional[Path] = None, *,

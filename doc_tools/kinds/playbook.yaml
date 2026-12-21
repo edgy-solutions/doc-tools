@@ -24,7 +24,10 @@ kind_source_value: playbook
 kind: playbook
 domain_type: playbook
 passes:
-  - playbook.playbook_outline
+  # The plugin finds this pass's result by its id. The pass has no parameter
+  # a kind could set, so there is no ``with``.
+  - id: outline
+    uses: playbook.playbook_outline
 outputs:
   - mesh:PlaybookArtifact
 target_ontology_class: http://edgy-solutions.com/ontology/mesh#PlaybookArtifact

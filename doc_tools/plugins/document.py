@@ -115,9 +115,9 @@ class DocumentPlugin(AugmentationPlugin):
         for result in self._pass_results:
             if result.status != "ok" or result.value is None:
                 continue
-            if result.name.endswith("document_outline"):
+            if result.id == "outline":
                 self._outline = result.value
-            elif result.name.endswith("document_identity"):
+            elif result.id == "identity":
                 self._identity = result.value
         return []
 
