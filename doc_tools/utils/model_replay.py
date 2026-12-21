@@ -265,6 +265,10 @@ def _real_client() -> Any:
 
 
 def _model_function(real: Any, name: str) -> Callable[..., Any]:
+    if name.startswith("__") and name.endswith("__"):
+        # ``hasattr(client, "__wrapped__")`` and the like must answer False,
+        # not raise: introspection asks for these, a plugin never does.
+        raise AttributeError(name)
     if name.startswith("_") or name in NOT_REPLAYABLE:
         raise ReplayError(
             f"{name!r} is not a model function this harness can stand in for")
@@ -460,7 +464,10 @@ class Comparison:
 
     @property
     def same_output(self) -> bool:
-        return self.old.output == self.new.output
+        # NOT ``==``: Python calls 1, 1.0 and True equal, and a count that
+        # became a ratio is a change. One rule decides both this and the paths
+        # ``differences()`` lists, so the two cannot disagree.
+        return not differing_paths(self.old.output, self.new.output)
 
     @property
     def same_calls(self) -> bool:

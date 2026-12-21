@@ -200,6 +200,7 @@ GOOD = {"key": "a" * 64, "function": "F", "arguments": {"text": "0" * 12}, "resp
     ({"version": 1, "calls": [GOOD, {**GOOD, "note": 1}]}, "call 2: unknown field 'note'"),
     ({"version": 1, "calls": [{**GOOD, "key": "A" * 64}]}, "'key' must be 64 lowercase hex"),
     ({"version": 1, "calls": [{**GOOD, "key": "a" * 65}]}, "'key' must be 64 lowercase hex"),
+    ({"version": 1, "calls": [{**GOOD, "key": "a" * 63}]}, "'key' must be 64 lowercase hex"),
     ({"version": 1, "calls": [{**GOOD, "key": 5}]}, "'key' must be 64 lowercase hex"),
     ({"version": 1, "calls": [{**GOOD, "function": ""}]}, "'function' must be a non-empty text"),
     ({"version": 1, "calls": [{**GOOD, "function": 3}]}, "'function' must be a non-empty text"),
@@ -314,6 +315,17 @@ def test_streaming_and_raw_access_is_refused(name):
     client = ReplayClient(Recording(), real=FakeReal())
     with pytest.raises(ReplayError, match="not a model function"):
         getattr(client, name)
+
+
+@pytest.mark.parametrize("make", [
+    lambda: ReplayClient(Recording(), real=FakeReal()),
+    lambda: mr.RecordingClient(FakeReal(), Recording(), collector_factory=lambda: None),
+])
+def test_a_dunder_name_is_an_attribute_error_so_the_client_can_be_inspected(make):
+    client = make()
+    assert not hasattr(client, "__wrapped__")
+    with pytest.raises(AttributeError):
+        client.__wrapped__
 
 
 def test_an_unknown_function_is_an_attribute_error_as_on_the_real_client():
@@ -555,6 +567,22 @@ def test_a_recording_with_calls_the_old_code_never_makes_is_refused():
     with pytest.raises(RecordingMismatch, match=r"holds 1 call\(s\) the old code never made; "
                                                 r"first: ExtractComplianceRules"):
         mr.compare_legs(rec, augment(), augment())
+
+
+@pytest.mark.parametrize("old, new", [
+    ({"n": 1}, {"n": 1.0}),
+    ({"n": True}, {"n": 1}),
+    ([1, 2], [1.0, 2.0]),
+])
+def test_outputs_python_calls_equal_but_of_another_type_are_a_change(old, new):
+    assert old == new                      # the trap: ``==`` sees no difference
+    def leg(output):
+        return mr.Leg(output=output, calls=(), misses=(), unused=())
+    result = mr.Comparison(old=leg(old), new=leg(new))
+    assert not result.same_output
+    assert not result.unchanged
+    assert result.differences()
+    assert all(line.startswith("output differs at $") for line in result.differences())
 
 
 @pytest.mark.parametrize("old, new, expected", [
