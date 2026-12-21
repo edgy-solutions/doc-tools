@@ -25,7 +25,8 @@ import yaml
 
 from doc_tools.utils import content_kind, kind_files, pass_names
 from doc_tools.utils.content_kind import (
-    KIND_MAPPING, UNBUILT_PASSES, ContentKindEntry, RefreshDecl, _entry_from_file)
+    KIND_MAPPING, UNBUILT_PASSES, ContentKindEntry, PassStep, RefreshDecl,
+    _entry_from_file)
 from doc_tools.utils.kind_files import (
     KINDS_DIR, KindFileError, load_kind_file, load_kind_files)
 
@@ -70,6 +71,9 @@ def test_the_table_is_the_table_the_python_source_held():
         {key: dataclasses.asdict(entry) for key, entry in KIND_MAPPING.items()}))
     assert sorted(new) == sorted(old)
     for key in old:
+        # ``steps`` came after the snapshot: it restates ``passes`` with each
+        # pass's id and parameters. tests/test_pass_parameters.py pins it.
+        new[key].pop("steps")
         assert new[key] == old[key], key
 
 
@@ -109,7 +113,8 @@ def test_a_minimal_file_loads_and_takes_the_row_defaults(tmp_path):
     assert entry == ContentKindEntry(
         kind_source_value="sample", kind="sample", extractor_config="",
         baml_function="", target_ontology_class=GOOD["target_ontology_class"],
-        domain_type=None, passes=(PY_PASS,), outputs=("mesh:SampleArtifact",))
+        domain_type=None, passes=(PY_PASS,), outputs=("mesh:SampleArtifact",),
+        steps=(PassStep(id=PY_PASS, uses=PY_PASS),))
 
 
 def test_a_model_pass_that_exists_loads(tmp_path):
@@ -186,7 +191,11 @@ def test_the_required_keys_are_these_eight():
 
 
 def test_every_field_of_a_row_is_a_key_a_file_may_carry():
-    assert set(kind_files.KEYS) == {f.name for f in dataclasses.fields(ContentKindEntry)}
+    # ``steps`` is the one field no file writes: the loader builds it from
+    # ``passes``.
+    assert set(kind_files.KEYS) | {"steps"} == {
+        f.name for f in dataclasses.fields(ContentKindEntry)}
+    assert "steps" not in kind_files.KEYS
 
 
 @pytest.mark.parametrize("key, value", [
@@ -198,8 +207,7 @@ def test_every_field_of_a_row_is_a_key_a_file_may_carry():
     ("ingress_prefix", ""), ("ingress_prefix", 1),
     ("identity_field", ""), ("seeds_workflow", 2),
     ("branch", None),
-    ("passes", PY_PASS), ("passes", [7]), ("passes", [""]), ("passes", [PY_PASS, PY_PASS]),
-    ("passes", [{"uses": PY_PASS, "with": {"region": "title_block"}}]),
+    ("passes", PY_PASS), ("passes", {"uses": PY_PASS}),
     ("outputs", "mesh:X"), ("outputs", [None]), ("outputs", ["a", "a"]),
     ("file_suffixes", ".pdf"), ("file_suffixes", [1]),
     ("refresh", "x"), ("refresh", ["x"]),
@@ -208,6 +216,18 @@ def test_a_value_of_the_wrong_type_is_refused_at_its_key(tmp_path, key, value):
     err = _refused(_write(tmp_path, **{key: value}))
     assert err.key == key
     assert err.message.startswith(("must be", "lists the same value twice"))
+
+
+@pytest.mark.parametrize("value, message", [
+    ([7], "a pass must be its name, or a mapping with uses; none blank or padded"),
+    ([""], "a pass must be its name, or a mapping with uses; none blank or padded"),
+    ([" " + PY_PASS], "a pass must be its name, or a mapping with uses; none blank or padded"),
+    ([None], "a pass must be its name, or a mapping with uses; none blank or padded"),
+    ([PY_PASS, PY_PASS], "lists the same pass twice"),
+])
+def test_a_pass_that_is_not_a_name_is_refused(tmp_path, value, message):
+    err = _refused(_write(tmp_path, passes=value))
+    assert (err.key, err.message) == ("passes", message)
 
 
 def test_a_null_domain_is_a_value_and_a_missing_one_is_not(tmp_path):

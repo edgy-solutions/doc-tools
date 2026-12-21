@@ -126,11 +126,21 @@ their declared parameters. Three things stay mechanism, in code, with their own 
 
 **What is built, and what is not.** Built with this amendment: the fourteen kind files, the
 loader, and the table read from them, with no change in behaviour (the table equals a snapshot of
-the Python table it replaces, and the generated registry is byte-identical). Not built yet:
-declared parameters (`with`), dependencies between passes (`needs`), a declared condition
-(`when`), and the reserved parameter names that will enforce mechanisms 1 and 2 at load. Until
-those land the loader refuses the keys outright, so a kind file cannot reach a mechanism because
-it cannot set anything. `extends` is deferred.
+the Python table it replaces, and the generated registry is byte-identical).
+
+Built next (step 1): declared parameters. A pass in a kind file is its name, or a mapping of
+`id`, `uses` and `with`. `with` sets keyword parameters of the pass, each a literal. The loader
+refuses a parameter the pass does not have, a name the document supplies (`pages`, `text`,
+`raw_bytes`, `doc_id`), a value of another type than the pass's default, and any parameter whose
+name holds a reserved word (`RESERVED_PARAMETER_WORDS` in `doc_tools/utils/pass_names.py`: a
+coordinate space, a scale, a resolution, a tolerance, the crop and its evidence). That list is
+how mechanisms 1 and 2 are enforced at load, and the dispatcher refuses the same names again
+when it binds. The `document` kind sets the identity pass's `region`; `playbook` names its pass
+by `id`. Both plugins find their results by `id`. A model pass takes no parameters yet.
+
+Not built yet: dependencies between passes (`needs`) and a declared condition (`when`); the
+loader refuses both keys. Mechanism 3 has no load-time check yet, because no kind file can yet
+say which fields a model pass produces. `extends` is deferred.
 
 **Residue.** The plugins below still exist and still run through the switch. A plugin may be
 edited; a new one may not be added. Each is broken into passes in its own change, proved against
@@ -138,7 +148,7 @@ the old code, and the table shrinks with each step. Line counts are at this amen
 
 | Step | Plugin | Lines | Notes |
 |---|---|---|---|
-| 1 | `playbook.py`, `document.py` | 132, 269 | First kinds to set parameters. |
+| 1 | `playbook.py`, `document.py` | 132, 269 | Extraction already runs through the dispatcher; what is left in each is its graph writes, which stay code until extraction is on passes everywhere. |
 | 2 | (none: the S1000D and course passes) | | First dependency between passes. |
 | 3 | `compliance.py` | 176 | No kind names it today. Its fallback that invents a value is removed here, on Chris's word. |
 | 4 | `maintenance.py` | 366 | No kind names its model pass today. Needs Chris's word. After this step the switch becomes a lookup by kind that raises on a miss. |

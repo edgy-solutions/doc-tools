@@ -23,6 +23,7 @@ from doc_tools.passes.dispatch import (
     run_pass,
     run_passes_for_kind,
 )
+from doc_tools.utils.content_kind import PassStep
 
 DOORS_FIXTURE = (Path(__file__).parent / "fixtures" / "doors"
                  / "SRS-MRAD-001_baseline-2.1.csv")
@@ -229,8 +230,9 @@ def test_a_raising_pass_is_recorded_not_propagated(monkeypatch):
     def fn(text):
         raise ValueError("cannot read this document")
     _patch_resolver(monkeypatch, fn)
+    steps = (PassStep(id="first", uses="ns.fn"), PassStep(id="second", uses="ns.fn"))
     monkeypatch.setattr(dispatch, "_lookup", lambda k: type(
-        "E", (), {"passes": ("ns.fn", "ns.fn")})())
+        "E", (), {"pass_steps": lambda self: steps})())
     results = run_passes_for_kind("anything", PassContext())
     assert len(results) == 2
     assert all(r.status == "refused" and "cannot read" in r.error for r in results)
