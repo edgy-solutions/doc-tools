@@ -49,7 +49,8 @@ this file is a convention record, not a session file.
   `PATH` or another checkout's venv: this repo has already had a conclusion
   inverted by a stale interpreter reading a stale file successfully.
 
-  And run the suite **from PowerShell**, redirecting to a log:
+  And, **on the Windows laptop**, run the suite **from PowerShell**,
+  redirecting to a log:
   `& .\.venv\Scripts\python.exe -m pytest tests/ -q > pytest.log; Get-Content pytest.log -Tail 5`.
   A system interpreter loads a different `python-magic`/libmagic pairing and
   blocks for ever at import (`magic/compat.py`): no output, one core pegged,
@@ -83,16 +84,25 @@ this file is a convention record, not a session file.
   **non-Windows** bash — CI, a container — is not affected by this at all, so
   do not carry the rule into a Linux runner. A Bash-tool command that
   genuinely needs `doc_tools` **can** be made to work by dropping those entries
-  from `PATH` for that one command. And no local run gets a working libmagic —
-  Git Bash loads a DLL that hangs, PowerShell loads none — so **a local green
-  on a file-type-detection path proves nothing about where the real library is
-  present.** What is established about the other two, and on what basis — both
+  from `PATH` for that one command. And **on the laptop** no local run gets a
+  working libmagic — Git Bash loads a DLL that hangs, PowerShell loads none —
+  so **a laptop green on a file-type-detection path proves nothing about where
+  the real library is present.** What is established about the other two, and on what basis — both
   read out of the workflow, neither one a load observed in place: the **image**
   installs `libmagic1` (`.github/workflows/build-container.yml`), the library
   the Linux loader looks for. The **CI `tests` job** runs pytest on bare
   `ubuntu-latest` and installs no libmagic of its own, so what it loads is
   **not established at all**, and its green does not settle that in either
-  direction. None of the three consequences licenses abandoning the default:
-  **run the suite from PowerShell.** It is one line, it has no `PATH` to
-  negotiate, and a wrong guess here costs a pegged core and a process that
-  outlives the session.
+  direction. None of the three consequences licenses abandoning the laptop's
+  default: **on the Windows laptop, run the suite from PowerShell.** It is one
+  line, it has no `PATH` to negotiate, and a wrong guess here costs a pegged
+  core and a process that outlives the session.
+
+  **On the Linux workstation none of the above applies.** Observed there by the review lane on
+  2026-12-22: the real library loads (`libmagic.so.1`,
+  `LIBMAGIC_AVAILABLE True`, and a PDF buffer reads as `application/pdf`),
+  and the suite runs from bash in well under a minute. Every test run there,
+  a single file included, takes the shared test lock:
+  `flock -w 14400 -E 75 ~/.test-lock/linux.lock .venv/bin/python -m pytest -q > pytest.log 2>&1; tail -n 5 pytest.log`.
+  Exit 75 means the lock was not obtained and nothing ran: report it, do not
+  loop, and never delete or recreate the lock file.
