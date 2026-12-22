@@ -61,6 +61,7 @@ the caller is told every hit, so it can require exactly one.
 """
 from __future__ import annotations
 
+import copy
 import importlib
 import inspect
 from dataclasses import dataclass, fields
@@ -330,7 +331,7 @@ def run_passes_for_kind(kind: str, ctx: PassContext, *,
             done[step.id] = PassResult(name=step.uses, id=step.id,
                                        status="skipped", error=missing)
         else:
-            done[step.id] = run_pass(step.uses, ctx, params=dict(step.params),
+            done[step.id] = run_pass(step.uses, ctx, params=copy.deepcopy(dict(step.params)),
                                      inputs=inputs, id=step.id,
                                      elements_supplied=supplied)
     return tuple(done.values())

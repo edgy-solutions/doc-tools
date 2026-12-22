@@ -317,6 +317,26 @@ def test_the_parameters_read_from_source_are_the_signatures(pass_dir):
             read["strict"], read["names"]) == ("", "plain", 3, 0.5, False, None)
 
 
+def test_a_positional_only_parameter_does_not_shift_the_defaults_after_it(pass_dir):
+    """Python counts the defaults over the names before and after the slash
+    together, so the names before it must be counted too. Here only ``limit``
+    has a default; ``pages`` and ``text`` have none."""
+    (pass_dir / "sample.py").write_text(
+        "def p(pages, /, text, limit=3):\n    return limit\n", encoding="utf-8")
+    read = kind_files.python_pass_parameters("sample.p")
+    assert list(read) == ["pages", "text", "limit"]
+    assert read["pages"] is kind_files._NO_DEFAULT
+    assert read["text"] is kind_files._NO_DEFAULT
+    assert read["limit"] == 3
+
+
+def test_a_default_before_the_slash_is_not_read_as_the_default_after_it(pass_dir):
+    (pass_dir / "sample.py").write_text(
+        "def p(flag=False, /, label=''):\n    return label\n", encoding="utf-8")
+    read = kind_files.python_pass_parameters("sample.p")
+    assert (read["flag"], read["label"]) == (False, "")
+
+
 # ---- the dispatcher binds what was set --------------------------------------
 
 def _patch(monkeypatch, fn):
@@ -496,3 +516,35 @@ def test_a_changed_parameter_does_change_what_the_pass_returns(monkeypatch):
     monkeypatch.setattr(dispatch, "_lookup", lambda kind: other)
     ctx = PassContext(pages=PAGES, text="\n".join(PAGES), doc_id="syn-doc-1")
     assert run_passes_for_kind("document", ctx)[0].value.region == "preamble"
+
+
+# ---- a pass cannot change the kind table ------------------------------------
+
+def test_a_pass_that_changes_its_list_parameter_does_not_change_the_next_run(monkeypatch):
+    def fn(text, items=None, table=None):
+        items.append("added")
+        table["k"].append(1)
+        return (list(items), dict(table))
+    _patch(monkeypatch, fn)
+    steps = (PassStep(id="a", uses="ns.one",
+                      params=(("items", ["first"]), ("table", {"k": []}))),)
+    monkeypatch.setattr(dispatch, "_lookup", lambda kind: ContentKindEntry(
+        "k", "k", "", "", "http://example.invalid#K", None,
+        passes=("ns.one",), steps=steps))
+    first = run_passes_for_kind("k", PassContext(text="t"))
+    second = run_passes_for_kind("k", PassContext(text="t"))
+    assert first[0].value == (["first", "added"], {"k": [1]})
+    assert second[0].value == first[0].value
+    assert steps[0].params == (("items", ["first"]), ("table", {"k": []}))
+
+
+def test_a_step_with_a_list_or_mapping_value_can_be_hashed():
+    step = PassStep(id="a", uses="ns.one",
+                    params=(("items", ["x"]), ("table", {"k": 1})))
+    same = PassStep(id="a", uses="ns.one",
+                    params=(("items", ["x"]), ("table", {"k": 1})))
+    other = PassStep(id="b", uses="ns.one", params=step.params)
+    assert step == same and hash(step) == hash(same)
+    assert step != other
+    assert len({step, same}) == 1
+    assert dataclasses.asdict(step)["params"] == (("items", ["x"]), ("table", {"k": 1}))

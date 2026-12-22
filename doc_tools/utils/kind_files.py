@@ -261,7 +261,7 @@ def python_pass_parameters(dotted: str) -> Optional[dict[str, object]]:
     if len(found) != 1:
         return None
     args = found[0].args
-    positional = args.args
+    positional = args.posonlyargs + args.args
     defaults = [_NO_DEFAULT] * (len(positional) - len(args.defaults)) + list(args.defaults)
     pairs = list(zip(positional, defaults)) + [
         (arg, _NO_DEFAULT if default is None else default)
