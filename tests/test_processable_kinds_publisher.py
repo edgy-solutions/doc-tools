@@ -202,7 +202,7 @@ def test_the_skip_reason_distinguishes_published_from_refused():
     # a hold being added.
     held = ",".join(sorted(kinds_mod.HELD_OUT))
     assert f"held_out={held}" in ok_text
-    assert held == "playbook,xml"
+    assert held == "maintenance-procedure,playbook,xml"
 
 
 def test_the_sensor_launches_no_runs():

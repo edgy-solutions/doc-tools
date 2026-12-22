@@ -1,0 +1,48 @@
+# ── Maintenance procedures: the declaration for a pass that had no kind ──
+#
+# WHY THIS ROW EXISTS. The maintenance plugin
+# (``doc_tools/plugins/maintenance.py``) runs the model function
+# ``maintenance.baml::ExtractMaintenanceProcedures``, yet no kind declared it:
+# the only kind in the maintenance domain, ``s1000d-data-module``, declares
+# the XML parse. ADR-0104 step 4 gives the pass the declaration it was
+# missing. The platform lane agreed the row.
+#
+# RULED 2026-12-22 by the platform lane, and not keys in this file (the loader
+# has no such keys; the platform owns what a kind IS, this repo what it RUNS):
+#   label        "Maintenance procedure"
+#   review shape ``document``
+#
+# The drop arrives as a PDF or an office file, not XML. THE ROW GIVES IT NO
+# WAY IN: ``ingress_prefix: null`` and no ``file_suffixes``, so no user-drop
+# seam and no claimed suffix (the same expression ``work-instructions`` uses).
+#
+# HELD OUT of the kinds API (``HELD_OUT`` in ``doc_tools/api/kinds.py``), as
+# ``xml`` and ``playbook`` are: no sensor, job or asset delivers a drop as
+# this kind, so advertising it would advertise a path nothing has travelled.
+#
+# THE PLUGIN STILL MAKES THE MODEL CALL ITSELF. The passes dispatcher does not
+# yet run model passes; routing the plugin's call through the declaration is a
+# later PR. Until then this ``passes`` entry is a declaration, not the caller.
+#
+# NOT IN THE PLATFORM OVERLAY YET: the overlay row is the platform's to add
+# (``OURS_ONLY`` in tests/test_overlay_kind_drift.py). Registration needs the
+# owner's word before it merges.
+#
+# ``extractor_config`` is ``maintenance_default``, following ``manufacturing_default``
+# and ``s1000d_default``. No extractor config exists for maintenance and
+# nothing reads the string (a label, as the others are); it is non-empty only
+# because tests/test_content_kind.py requires a name on any row that declares
+# a BAML pass. ``baml_function`` is the function name.
+
+kind_source_value: maintenance-procedure
+kind: maintenance-procedure
+domain_type: maintenance
+passes:
+  - maintenance.baml::ExtractMaintenanceProcedures
+outputs:
+  - mro:Procedure
+  - mro:ProcedureStep
+target_ontology_class: https://spec.industrialontologies.org/ontology/maintenance/MaintenanceReferenceOntology/Procedure
+extractor_config: maintenance_default
+baml_function: ExtractMaintenanceProcedures
+ingress_prefix: null

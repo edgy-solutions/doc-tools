@@ -313,6 +313,13 @@ def test_the_phantom_outputs_are_exactly_the_two_owed_by_lane_1():
         # leaf besides PDF that Lane 1 already shipped, so the `cad` row owes
         # them nothing and must NOT appear in PHANTOM_OUTPUTS.
         "mesh:CADArtifact",
+        # Declared on the platform as `a owl:Class`, verified at both
+        # a26e895 and the pinned ref: mro:Procedure in
+        # setup/ontologies/maintenance_extension.ttl, mro:ProcedureStep in
+        # mro_extension.ttl. The `maintenance-procedure` row (2026-12-22)
+        # owes nobody anything: NOT phantoms.
+        "mro:Procedure",
+        "mro:ProcedureStep",
     }
     all_outputs = {o for e in KIND_MAPPING.values() for o in e.outputs}
     assert all_outputs - declared_curies == set(PHANTOM_OUTPUTS)

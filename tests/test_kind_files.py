@@ -2,7 +2,7 @@
 
 Three things are pinned here:
 
-- the 14 files under ``doc_tools/kinds/`` load, and the table built from them
+- the 15 files under ``doc_tools/kinds/`` load, and the table built from them
   is, row for row and field for field, the table the Python source held before
   the files replaced it (the snapshot was taken from that source at
   ``a03657d2``);
@@ -69,6 +69,10 @@ def test_the_table_is_the_table_the_python_source_held():
     old = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     new = json.loads(json.dumps(
         {key: dataclasses.asdict(entry) for key, entry in KIND_MAPPING.items()}))
+    # ``maintenance-procedure`` is a row added after the snapshot (ADR-0104
+    # step 4, 2026-12-22); the snapshot is history and is not edited, so the
+    # row is set aside here and pinned by tests/test_maintenance_procedure_kind.py.
+    new.pop("maintenance-procedure")
     assert sorted(new) == sorted(old)
     # Eleven rows have moved in one field since the snapshot: the namespace of
     # ``target_ontology_class`` for the mesh and pcn rows, which named IRIs no
@@ -93,7 +97,7 @@ def test_the_table_is_the_table_the_python_source_held():
 
 
 def test_there_is_one_file_per_row_and_one_row_per_file():
-    assert len(KIND_MAPPING) == 14
+    assert len(KIND_MAPPING) == 15
     assert sorted(p.stem for p in KINDS_DIR.iterdir()) == sorted(KIND_MAPPING)
 
 
