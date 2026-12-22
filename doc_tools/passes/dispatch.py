@@ -11,6 +11,17 @@ A pass declares what it consumes by naming parameters out of
 Those four names ARE the contract. They are deliberately format-neutral: no
 ``export_text``, no ``xml_bytes``. A pass joins the vocabulary or it is refused.
 
+NEEDS, AND THE FIFTH STATUS
+---------------------------
+A kind file may say a parameter of a pass receives the value of an EARLIER
+pass (``needs: {parameter: id}``). The dispatcher binds it by name after the
+vocabulary and the declared parameters. If the needed pass did not end
+``ok`` (it was refused, unbuilt, a model pass this dispatcher does not run, or
+itself skipped), the dependent pass is NOT called: there is no value to give
+it and none is invented. It is recorded ``skipped`` with the cause, and the
+run goes on. ``skipped`` is a document or build state, like ``refused``; a
+need that names no earlier pass is a registration defect and raises.
+
 DECLARED PARAMETERS
 -------------------
 A pass may have keyword parameters outside the vocabulary. A kind file sets
@@ -77,7 +88,7 @@ class PassContext:
 @dataclass(frozen=True)
 class PassResult:
     name: str          # the dotted name as declared
-    status: str        # "ok" | "refused" | "unbuilt" | "baml"
+    status: str        # "ok" | "refused" | "unbuilt" | "baml" | "skipped"
     value: object = None
     error: str = ""
     #: What the kind calls this use of the pass (its ``id`` in the kind file).
@@ -114,9 +125,10 @@ def resolve_python_pass(dotted: str) -> list[tuple[str, object]] | None:
 # ---------------------------------------------------------------------------
 
 def _bind(dotted: str, modname: str, fn, vocab: Mapping[str, object],
-          params: Mapping[str, object] | None = None) -> dict:
+          params: Mapping[str, object] | None = None,
+          inputs: Mapping[str, object] | None = None) -> dict:
     """Build the keyword arguments for ``fn``: the vocabulary, then the
-    parameters the kind file set.
+    parameters the kind file set, then the values of the passes it needs.
 
     The kind-file loader has already checked ``params`` against the pass's
     source. It is checked again here against the imported function, because
@@ -124,7 +136,22 @@ def _bind(dotted: str, modname: str, fn, vocab: Mapping[str, object],
     is silently dropped runs the pass with a default the kind did not ask for.
     """
     params = dict(params or {})
+    inputs = dict(inputs or {})
     signature = inspect.signature(fn).parameters
+    for pname in inputs:
+        if pname in vocab:
+            raise PassContractError(
+                f"pass {dotted!r} (module {modname}): parameter {pname!r} comes "
+                f"from the document, not from another pass")
+        if pname in params:
+            raise PassContractError(
+                f"pass {dotted!r} (module {modname}): parameter {pname!r} is both "
+                f"set and taken from another pass")
+        if pname not in signature or signature[pname].kind in (
+                inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.VAR_POSITIONAL,
+                inspect.Parameter.VAR_KEYWORD):
+            raise PassContractError(
+                f"pass {dotted!r} (module {modname}) has no parameter {pname!r}")
     for pname in params:
         if pname in vocab:
             raise PassContractError(
@@ -153,6 +180,8 @@ def _bind(dotted: str, modname: str, fn, vocab: Mapping[str, object],
             kwargs[pname] = vocab[pname]
         elif pname in params:
             kwargs[pname] = params[pname]
+        elif pname in inputs:
+            kwargs[pname] = inputs[pname]
         elif param.default is param.empty:
             raise PassContractError(
                 f"pass {dotted!r} (module {modname}) has required parameter "
@@ -163,20 +192,24 @@ def _bind(dotted: str, modname: str, fn, vocab: Mapping[str, object],
 
 def run_pass(dotted: str, ctx: PassContext, *,
              params: Mapping[str, object] | None = None,
+             inputs: Mapping[str, object] | None = None,
              id: str = "") -> PassResult:
     """Run one declared pass. Contract defects raise; document defects record.
 
     ``params`` are the parameters the kind file set for this use of the pass;
-    ``id`` is what the kind calls it, and defaults to the pass's name.
+    ``inputs`` are the values of the earlier passes it needs, by parameter
+    name; ``id`` is what the kind calls it, and defaults to the pass's name.
     """
     id = id or dotted
-    # Skipped, never resolved and never called. Parameters set on a pass that
-    # is not run are a registration defect: they would be dropped unseen.
+    # Not run: never resolved and never called. Parameters or inputs given to
+    # a pass that is not run are a registration defect: they would be dropped
+    # unseen.
     if dotted in UNBUILT_PASSES or "::" in dotted:
-        if params:
+        if params or inputs:
             raise PassContractError(
                 f"pass {dotted!r} is not run by this dispatcher, so the "
-                f"parameters {sorted(params)} set for it would be dropped")
+                f"parameters {sorted({**(params or {}), **(inputs or {})})} "
+                f"set for it would be dropped")
         # BAML: this dispatcher calls no model
         return PassResult(name=dotted, id=id,
                           status="unbuilt" if dotted in UNBUILT_PASSES else "baml")
@@ -203,7 +236,7 @@ def run_pass(dotted: str, ctx: PassContext, *,
         raise PassContractError(
             f"pass {dotted!r} (module {modname}) is not callable")
 
-    kwargs = _bind(dotted, modname, fn, ctx.bindings(), params)
+    kwargs = _bind(dotted, modname, fn, ctx.bindings(), params, inputs)
     try:
         value = fn(**kwargs)
     except PassContractError:
@@ -222,5 +255,28 @@ def run_passes_for_kind(kind: str, ctx: PassContext) -> tuple[PassResult, ...]:
     entry = _lookup(kind)
     if entry is None:
         raise PassContractError(f"unknown content kind {kind!r}; no default is invented")
-    return tuple(run_pass(step.uses, ctx, params=dict(step.params), id=step.id)
-                 for step in entry.pass_steps())
+    done: dict[str, PassResult] = {}
+    for step in entry.pass_steps():
+        inputs: dict[str, object] = {}
+        missing = ""
+        for pname, source in step.needs:
+            if source not in done:
+                raise PassContractError(
+                    f"pass {step.uses!r} of kind {kind!r} needs {source!r}, which "
+                    f"is not the id of an earlier pass")
+            if done[source].status != "ok":
+                missing = missing or (
+                    f"needs {source!r}, which was {done[source].status}")
+            inputs[pname] = done[source].value
+        if step.id in done:
+            raise PassContractError(
+                f"kind {kind!r} gives two passes the id {step.id!r}")
+        if missing:
+            # The needed value does not exist, so the pass is not called with
+            # a stand-in. The run goes on: a later pass may need nothing.
+            done[step.id] = PassResult(name=step.uses, id=step.id,
+                                       status="skipped", error=missing)
+        else:
+            done[step.id] = run_pass(step.uses, ctx, params=dict(step.params),
+                                     inputs=inputs, id=step.id)
+    return tuple(done.values())

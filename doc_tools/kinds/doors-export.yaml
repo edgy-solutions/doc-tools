@@ -12,6 +12,6 @@ passes:
   - doors.requirements_rows
 outputs:
   - mesh:DoorsExportArtifact
-target_ontology_class: http://edgy-solutions.com/ontology/mesh#DoorsExportArtifact
+target_ontology_class: http://invincible-agent/mesh#DoorsExportArtifact
 extractor_config: ''
 baml_function: ''

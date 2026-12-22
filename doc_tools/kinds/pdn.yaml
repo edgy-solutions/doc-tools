@@ -7,6 +7,6 @@ passes:
 outputs:
   - pcn:ProductDiscontinuationNotice
   - pcn:Component
-target_ontology_class: http://edgy-solutions.com/ontology/pcn#ProductDiscontinuationNotice
+target_ontology_class: http://internal/sustainment/pcn#ProductDiscontinuationNotice
 extractor_config: sustainment_default
 baml_function: ExtractHeader
