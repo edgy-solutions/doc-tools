@@ -138,8 +138,20 @@ how mechanisms 1 and 2 are enforced at load, and the dispatcher refuses the same
 when it binds. The `document` kind sets the identity pass's `region`; `playbook` names its pass
 by `id`. Both plugins find their results by `id`. A model pass takes no parameters yet.
 
-Not built yet: dependencies between passes (`needs`) and a declared condition (`when`); the
-loader refuses both keys. Mechanism 3 has no load-time check yet, because no kind file can yet
+Built next (step 2, first part): dependencies. A pass in a kind file may carry `needs`, a mapping
+of one of its parameters to the `id` of an EARLIER pass; the pass receives that pass's value. The
+written order stays the run order, so a need that points forward, or at the pass itself, is refused
+and a cycle cannot be written. The loader also refuses a need for a parameter the pass does not
+have, for a name the document supplies, or for a parameter `with` already sets. If the needed pass
+did not end `ok`, the dependent pass is not called and is recorded `skipped` with the cause: a
+fifth status beside `ok`, `refused`, `unbuilt` and `baml`. The run goes on. A model pass takes no
+`needs` yet. No shipped kind uses `needs` yet: course's passes take inputs (the parsed elements,
+a file path, store clients) that neither the four names nor an earlier pass supplies, and what
+supplies them is not ruled. The S1000D kind's move from the class to the function
+`s1000d.data_module_graph` is the second part of step 2; it waits on the platform overlay row,
+which mirrors `passes` and is sealed by `tests/test_overlay_kind_drift.py`.
+
+Not built yet: a declared condition (`when`); the loader refuses the key. Mechanism 3 has no load-time check yet, because no kind file can yet
 say which fields a model pass produces. `extends` is deferred.
 
 **Residue.** The plugins below still exist and still run through the switch. A plugin may be
@@ -149,7 +161,7 @@ the old code, and the table shrinks with each step. Line counts are at this amen
 | Step | Plugin | Lines | Notes |
 |---|---|---|---|
 | 1 | `playbook.py`, `document.py` | 132, 269 | Extraction already runs through the dispatcher; what is left in each is its graph writes, which stay code until extraction is on passes everywhere. |
-| 2 | (none: the S1000D and course passes) | | First dependency between passes. |
+| 2 | (none: the S1000D and course passes) | | First dependency between passes. `needs` and `skipped` are built; no kind uses them yet. |
 | 3 | `compliance.py` | 176 | No kind names it today. Its fallback that invents a value is removed here, on Chris's word. |
 | 4 | `maintenance.py` | 366 | No kind names its model pass today. Needs Chris's word. After this step the switch becomes a lookup by kind that raises on a miss. |
 | 5 | `manufacturing.py`, `manufacturing_overlay.py` | 443, 468 | |

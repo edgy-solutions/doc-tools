@@ -93,7 +93,7 @@ REFRESH_KEYS: dict[str, bool] = {"url_template": True, "method": False, "auth": 
 #: A pass is written as its name, or as a mapping of these keys. ``uses`` is
 #: the name. ``id`` is what the kind calls this use of the pass, and defaults
 #: to the name. ``with`` sets the pass's declared parameters.
-PASS_KEYS: dict[str, bool] = {"id": False, "uses": True, "with": False}
+PASS_KEYS: dict[str, bool] = {"id": False, "uses": True, "with": False, "needs": False}
 
 _PASS_ID = re.compile(r"[a-z][a-z0-9_]*")
 
@@ -304,8 +304,48 @@ def _check_with(file: str, uses: str, params: dict, unbuilt: frozenset[str]) -> 
                              f"default ({type(signature[name]).__name__})")
 
 
+def _check_needs(file: str, uses: str, needs: dict, params: dict,
+                 earlier: list[str], unbuilt: frozenset[str]) -> None:
+    """``needs`` maps a parameter of the pass to the id of an EARLIER pass.
+
+    Earlier, not merely other: the written order is the run order, so a need
+    that points forward (or at the pass itself) could never be met, and a
+    cycle cannot be written at all.
+    """
+    where = f"passes: {uses}: needs"
+    if not needs:
+        return
+    if _MODEL_PASS.match(uses):
+        raise KindFileError(file, where, "a model pass takes no input from another pass yet")
+    if uses in unbuilt:
+        raise KindFileError(
+            file, where, "the pass is unbuilt, so its parameters cannot be checked")
+    signature = python_pass_parameters(uses)
+    if signature is None:
+        raise KindFileError(
+            file, where, "the pass is not one plain function, so its "
+                         "parameters cannot be read")
+    for name, source in needs.items():
+        if not isinstance(name, str):
+            raise KindFileError(file, where, f"{name!r} is not a parameter name")
+        if name in pass_names.VOCABULARY:
+            raise KindFileError(
+                file, where, f"{name!r} comes from the document, not from another pass")
+        if name not in signature:
+            raise KindFileError(
+                file, where, f"{name!r} is not a parameter of the pass "
+                             f"(it has {sorted(n for n in signature if n not in pass_names.VOCABULARY)})")
+        if name in params:
+            raise KindFileError(
+                file, where, f"{name!r} is set by with and cannot also come from a pass")
+        if not isinstance(source, str) or source not in earlier:
+            raise KindFileError(
+                file, where, f"{name!r} needs {source!r}, which is not the id of "
+                             f"an earlier pass (earlier: {earlier})")
+
+
 def _pass_entries(file: str, value: list, unbuilt: frozenset[str]) -> list[dict]:
-    """Every pass of a kind as ``{id, uses, with}``, checked, in written order."""
+    """Every pass of a kind as ``{id, uses, with, needs}``, checked, in written order."""
     entries: list[dict] = []
     for item in value:
         if isinstance(item, dict):
@@ -315,21 +355,26 @@ def _pass_entries(file: str, value: list, unbuilt: frozenset[str]) -> list[dict]
             if "uses" not in item:
                 raise KindFileError(file, "passes", "a pass written as a mapping needs uses")
             uses, ident, params = item["uses"], item.get("id", item["uses"]), item.get("with", {})
+            needs = item.get("needs", {})
             if "id" in item and not (isinstance(ident, str) and _PASS_ID.fullmatch(ident)):
                 raise KindFileError(
                     file, "passes", f"id {ident!r} must be lowercase letters, "
                                     f"digits and underscores, starting with a letter")
             if not isinstance(params, dict):
                 raise KindFileError(file, "passes", "with must be a mapping")
+            if not isinstance(needs, dict):
+                raise KindFileError(file, "passes", "needs must be a mapping")
         else:
-            uses, ident, params = item, item, {}
+            uses, ident, params, needs = item, item, {}, {}
         if not _is_text(uses):
             raise KindFileError(
                 file, "passes", "a pass must be its name, or a mapping with uses; "
                                 "none blank or padded")
         _check_pass(file, uses, unbuilt)
         _check_with(file, uses, params, unbuilt)
-        entries.append({"id": ident, "uses": uses, "with": dict(params)})
+        _check_needs(file, uses, needs, params, [e["id"] for e in entries], unbuilt)
+        entries.append({"id": ident, "uses": uses, "with": dict(params),
+                        "needs": dict(needs)})
     for field, what in (("uses", "lists the same pass twice"),
                         ("id", "gives two passes the same id")):
         seen = [e[field] for e in entries]
