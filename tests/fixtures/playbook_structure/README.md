@@ -6,8 +6,8 @@ conservation counts, and what happens when two sources disagree. All content is
 invented. None of it is a real runbook, and none of it describes a real system.
 
 The rules come from `docs/contracts/playbook-structure.md` (doc-tools #259,
-merged at `b4f002a0`) and from the fixture rulings F1 to F9 of 2026-12-19,
-which its §9 records once doc-tools #262 lands. Every expected file was written
+merged at `b4f002a0`) and from the fixture rulings F1 to F12 of 2026-12-19,
+which its §9 records. Every expected file was written
 by hand, so a check of the extractor compares it against an expectation it did
 not produce.
 
@@ -20,7 +20,7 @@ pins them. Nothing here runs a model, an ingest or a store.
 | --- | --- |
 | `01_restore_cache` | the contract's §8 example, copied byte for byte: one term, a procedure of three steps, a warning block before the list and a caution line after it |
 | `02_rotate_signing_key` | steps written all as `1.`; a step with a continuation line; ordered sub-steps; the `1)` style; prose around a list; a bulleted checklist; a numbered line in a code fence |
-| `03_replace_storage_node` | all six listed markers; a warning on a section, on a procedure and inside a step; `> [!TIP]` (untyped); a bold label not on the list; a marker mid-paragraph; an alert in a code fence; a dangerous sentence with no marker |
+| `03_replace_storage_node` | all six listed markers; a warning on a section, on a procedure and inside a step; `> [!TIP]` and `**Danger:**` (untyped); a bold label not on the list (`**Owner:**`); a marker mid-paragraph; an alert in a code fence; a dangerous sentence with no marker |
 | `04_rebalance_message_bus` | a bulleted glossary; a term named `Note`; a definition list with a two-line definition; a term-shaped line outside any glossary |
 | `05_restart_report_scheduler` | two ordered lists in one section; a sub-section with a list of its own |
 
@@ -56,7 +56,7 @@ their own path.
 | `c7_same_file_new_commit` | `same_file_new_commit` | not a conflict: the new commit replaces the old |
 | `c8_unaligned` | `unaligned` | not detected: the known limit when no shared node is aligned |
 | `c9_aligned_agreeing` | `agreeing` | nothing to decide: two sources align and give the same value, so no edge is written and both are shown |
-| `c10_one_source_two_values` | `same_source` | nothing: one file gives the same aligned term two values; both shown, both marked, reported |
+| `c10_one_source_two_values` | `same_source` | nothing: one file gives the same aligned term two values; both shown, both marked, reported to the author |
 | `c11_structural_vs_unreviewed` | `review` | the structural piece ranks with approved, so it beats an unreviewed model-found piece that is newer and names a system |
 | `c12_structural_ties_approved` | `review_tie` | the structural piece ties an approved model-found piece at the review step, so recency decides |
 
@@ -65,7 +65,7 @@ their own path.
 | key | meaning |
 | --- | --- |
 | `sources` | file, sha256, `kind`, repo, path, `rank` (1 is highest), scope, commit and commit date |
-| `pieces` | the pieces compared: `kind` (`term`, `procedure`, `warning`), `found_by` (`structure` or `model`), the cited `lines`, `text` that must appear in them, `aligns_to` (the canonical node, or null), the `value` compared, and `names_system`. Alignment, value and specificity are labels here: how the build derives them is not ruled |
+| `pieces` | the pieces compared: `kind` (`term`, `procedure`, `warning`), `found_by` (`structure` or `model`), the cited `lines`, `text` that must appear in them, `aligns_to` (the canonical node, or null), the `value` compared, and `names_system`, which stands for the document declaring the systems it applies to (front matter `applies_to`, F10). Alignment and value are labels here: how the build derives them is not ruled |
 | `ledger` | review entries. A model-found piece with no entry is `unreviewed`; a structural piece ignores the ledger |
 | `expected` | `edges` (conflict pairs), `stored` (every piece kept) and `read`: `order`, `shown`, `hidden`, `disagreeing`, `decided_by`, `reported`, and `warnings_with_first` (warnings shown with the winner that it did not carry) |
 
@@ -73,15 +73,14 @@ their own path.
 
 `basis` is a contract section (`structure contract §N`), one of its fixture
 rulings (`structure contract §9 F<n>`), or `UNRULED: proposed by tr`. The
-rulings settled the points first written as proposals: the marker list (F1),
-unlisted bold labels (F2), a warning inside a step (F3), glossaries and
-definition lists (F4), step numbering (F5), two lists in one section (F6), the
-direction of rank (F7), edges to a rejected piece and between warnings (F8),
-and structural pieces at the review step (F9). Three remain proposals, listed
-so that a check reports them as open questions, not as defects: how
-specificity is judged (c3), the read order of two agreeing pieces (c9), and
-that one source giving an aligned item two values is compared like any other
-pair (c10).
+rulings settled every point first written as a proposal: the marker list (F1),
+`**Danger:**` as the one hazard word, stored untyped, with every other bold
+label prose (F2), a warning inside a step (F3), glossaries and definition lists
+(F4), step numbering (F5), two lists in one section (F6), the direction of rank
+(F7), edges to a rejected piece and between warnings (F8), structural pieces at
+the review step (F9) and specificity as a declaration (F10). The agreeing pair
+(c9) and the one-source pair (c10) follow §4. No basis is unruled now; a new
+proposal would carry `UNRULED: proposed by tr` until it is ruled.
 
 ## The self-check
 

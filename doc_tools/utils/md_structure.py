@@ -57,12 +57,16 @@ FOUND_BY_STRUCTURE = "structure"
 
 WARNING_TYPES = ("warning", "caution", "note")
 UNTYPED = "untyped"
-# The declared marker list. Nothing else is a marker: a bold label that is not
-# one of the three words (``**Owner:**``, ``**Danger:**``) is plain prose.
+# Bold labels that mark a warning but name no type. Ruled 2026-12-19: ``Danger``
+# alone. A hazard word is added here by a ruling, never by a guess.
+UNTYPED_BOLD_WORDS = ("danger",)
+# The declared marker list. Nothing else is a marker: any other bold label
+# (``**Owner:**``, ``**Important:**``) is plain prose.
 MARKERS = (
     "> [!WARNING] / > [!CAUTION] / > [!NOTE]   an alert block; any letter case",
     "> [!ANYTHING ELSE]                       an alert block; stored untyped",
     "**Warning:** / **Caution:** / **Note:**   at the start of a paragraph; any letter case",
+    "**Danger:**                              at the start of a paragraph; stored untyped",
 )
 GLOSSARY_HEADINGS = ("terms", "glossary")
 
@@ -170,8 +174,11 @@ def marker_at(scanned: list[_Line], i: int,
         return (word.lower() if word.lower() in WARNING_TYPES else UNTYPED,
                 f"> [!{word}]", (alert.group(2) or "").rstrip())
     bold = _BOLD.match(text)
-    if bold and bold.group(1).lower() in WARNING_TYPES and _starts_block(scanned, i, headings):
-        return (bold.group(1).lower(), f"**{bold.group(1)}:**", (bold.group(2) or "").rstrip())
+    if bold and _starts_block(scanned, i, headings):
+        word = bold.group(1).lower()
+        if word in WARNING_TYPES or word in UNTYPED_BOLD_WORDS:
+            return (word if word in WARNING_TYPES else UNTYPED,
+                    f"**{bold.group(1)}:**", (bold.group(2) or "").rstrip())
     return None
 
 
