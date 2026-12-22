@@ -43,3 +43,5 @@ Do not skip the burn-in; **Caution:** applies here too.
 ```
 
 **Owner:** the storage team keeps this runbook.
+
+**DANGER:** the old node's tray stays live until its breaker is off.
