@@ -87,8 +87,15 @@ domain_type: document
 # BAML pass, so nothing here samples -- a page citation that moved
 # between fires would be checkable and wrong.
 passes:
-  - identity.document_identity
-  - document.document_outline
+  # ``region`` is the label the identity pass records on every field it
+  # reads, so a reader can tell a title-block read from a preamble read. It
+  # is the pass's default, stated here because this kind is what chooses it.
+  - id: identity
+    uses: identity.document_identity
+    with:
+      region: title_block
+  - id: outline
+    uses: document.document_outline
 outputs:
   - mesh:GeneralDocumentArtifact
 target_ontology_class: http://edgy-solutions.com/ontology/mesh#GeneralDocumentArtifact
