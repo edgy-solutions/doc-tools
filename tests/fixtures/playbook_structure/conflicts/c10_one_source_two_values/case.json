@@ -1,0 +1,23 @@
+{
+  "schema": "playbook-conflict-fixture/1",
+  "case": "c10_one_source_two_values",
+  "type": "same_source",
+  "probes": "one file defines the same term twice with different values; one source, one commit, so no level can decide",
+  "sources": [
+    {"id": "hold", "file": "hold.md", "md_sha256": "0e0d2c3780bb3b50e8b63017104e1d731b3c016e16602fc1edbc8376973b9a57", "kind": "playbook", "repo": "example-playbooks", "path": "runbooks/hold-batch-queue.md", "rank": 2, "scope": "ops-internal", "commit": "0000101", "commit_date": "2026-11-20T09:00:00Z"}
+  ],
+  "pieces": [
+    {"id": "terms-term", "source": "hold", "kind": "term", "found_by": "structure", "lines": [5, 5], "text": "30 minutes.", "aligns_to": "term:hold-limit", "value": "30 minutes", "names_system": false},
+    {"id": "glossary-term", "source": "hold", "kind": "term", "found_by": "structure", "lines": [9, 9], "text": "45 minutes.", "aligns_to": "term:hold-limit", "value": "45 minutes", "names_system": false}
+  ],
+  "ledger": [],
+  "expected": {
+    "edges": [["glossary-term", "terms-term"]],
+    "stored": ["glossary-term", "terms-term"],
+    "read": {"order": null, "shown": ["glossary-term", "terms-term"], "hidden": [], "disagreeing": ["glossary-term", "terms-term"], "decided_by": null, "reported": true, "warnings_with_first": []}
+  },
+  "rulings": [
+    {"case": "one source gives one aligned item two different values", "expected": "both stored, both marked as disagreeing, and the conflict reported to the author; the edge within one source stands", "basis": "structure contract §4"},
+    {"case": "both pieces from one file are stored", "expected": "yes: the ingest never picks a winner, inside one source either", "basis": "structure contract §4"}
+  ]
+}

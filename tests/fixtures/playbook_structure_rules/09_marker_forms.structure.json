@@ -1,0 +1,216 @@
+{
+  "schema": "playbook-structure-golden/1",
+  "md": "playbook_structure_rules/09_marker_forms.md",
+  "md_sha256": "7e0b72866ee0a6b36191040dd9a1d0ae9b2f27ec5cf5d4e32fb5075f36d23de2",
+  "doc_id": "playbooks.09_marker_forms",
+  "outcome": "pieces",
+  "counts": {
+    "section": 4,
+    "warning": 6,
+    "procedure": 1,
+    "step": 3
+  },
+  "pieces": [
+    {
+      "kind": "section",
+      "id": "playbooks.09_marker_forms_09-marker-forms",
+      "parent": "playbooks.09_marker_forms",
+      "lines": [
+        1,
+        1
+      ],
+      "attrs": {
+        "heading": ""
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.09_marker_forms_drain-the-relay-pool",
+      "parent": "playbooks.09_marker_forms",
+      "lines": [
+        3,
+        5
+      ],
+      "attrs": {
+        "heading": "Drain the relay pool"
+      }
+    },
+    {
+      "kind": "warning",
+      "id": "playbooks.09_marker_forms_drain-the-relay-pool__warning-001",
+      "parent": "playbooks.09_marker_forms_drain-the-relay-pool",
+      "lines": [
+        5,
+        5
+      ],
+      "attrs": {
+        "type": "note",
+        "marker": "**NOTE:**",
+        "attached_to": "section"
+      },
+      "text": "The pool refills on its own after ten minutes."
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.09_marker_forms_drain-the-relay-pool__drain",
+      "parent": "playbooks.09_marker_forms_drain-the-relay-pool",
+      "lines": [
+        7,
+        24
+      ],
+      "attrs": {
+        "heading": "Drain"
+      }
+    },
+    {
+      "kind": "procedure",
+      "id": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure",
+      "parent": "playbooks.09_marker_forms_drain-the-relay-pool__drain",
+      "lines": [
+        7,
+        24
+      ],
+      "attrs": {
+        "step_count": 3
+      }
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure__step-001",
+      "parent": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure",
+      "lines": [
+        9,
+        9
+      ],
+      "attrs": {
+        "ordinal": 1,
+        "path": [
+          1
+        ],
+        "marker": "1."
+      },
+      "text": "Mark the pool as draining."
+    },
+    {
+      "kind": "warning",
+      "id": "playbooks.09_marker_forms_drain-the-relay-pool__drain__warning-001",
+      "parent": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure__step-001",
+      "lines": [
+        11,
+        12
+      ],
+      "attrs": {
+        "type": "warning",
+        "marker": "**Warning:**",
+        "attached_to": "step"
+      },
+      "text": "Marking twice drops live sessions.\nThis line continues the warning."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure__step-002",
+      "parent": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure",
+      "lines": [
+        13,
+        13
+      ],
+      "attrs": {
+        "ordinal": 2,
+        "path": [
+          2
+        ],
+        "marker": "2."
+      },
+      "text": "Wait for the session count to reach zero."
+    },
+    {
+      "kind": "warning",
+      "id": "playbooks.09_marker_forms_drain-the-relay-pool__drain__warning-002",
+      "parent": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure__step-002",
+      "lines": [
+        14,
+        15
+      ],
+      "attrs": {
+        "type": "caution",
+        "marker": "> [!caution]",
+        "attached_to": "step"
+      },
+      "text": "Do not restart a relay while it holds sessions."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure__step-003",
+      "parent": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure",
+      "lines": [
+        16,
+        16
+      ],
+      "attrs": {
+        "ordinal": 3,
+        "path": [
+          3
+        ],
+        "marker": "3."
+      },
+      "text": "Stop the relays."
+    },
+    {
+      "kind": "warning",
+      "id": "playbooks.09_marker_forms_drain-the-relay-pool__drain__warning-003",
+      "parent": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure",
+      "lines": [
+        18,
+        19
+      ],
+      "attrs": {
+        "type": "caution",
+        "marker": "**Caution:**",
+        "attached_to": "procedure"
+      },
+      "text": "The label stands alone on its line."
+    },
+    {
+      "kind": "warning",
+      "id": "playbooks.09_marker_forms_drain-the-relay-pool__drain__warning-004",
+      "parent": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure",
+      "lines": [
+        21,
+        22
+      ],
+      "attrs": {
+        "type": "untyped",
+        "marker": "> [!IMPORTANT]",
+        "attached_to": "procedure"
+      },
+      "text": "A dry run prints the same plan.\nIt changes nothing."
+    },
+    {
+      "kind": "warning",
+      "id": "playbooks.09_marker_forms_drain-the-relay-pool__drain__warning-005",
+      "parent": "playbooks.09_marker_forms_drain-the-relay-pool__drain__procedure",
+      "lines": [
+        24,
+        24
+      ],
+      "attrs": {
+        "type": "note",
+        "marker": "> [!NOTE]",
+        "attached_to": "procedure"
+      },
+      "text": ""
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.09_marker_forms_drain-the-relay-pool__not-markers",
+      "parent": "playbooks.09_marker_forms_drain-the-relay-pool",
+      "lines": [
+        26,
+        48
+      ],
+      "attrs": {
+        "heading": "Not markers"
+      }
+    }
+  ]
+}

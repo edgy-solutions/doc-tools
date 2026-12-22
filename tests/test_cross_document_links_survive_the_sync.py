@@ -233,6 +233,18 @@ class FakeNeo4j:
             for r in self.rels
         )
 
+    # ELEMENT IDS. This store holds at most one node per uri, so the uri IS the
+    # element id here and the two are interchangeable. That is a property of the
+    # fake, not of Neo4j: the case where a uri carries TWO nodes is the whole
+    # subject of tests/test_the_wipe_deletes_only_what_doc_tools_owns.py, which
+    # brings its own identity-aware store because this one cannot express it.
+    def _element_id(self, uri):
+        return uri
+
+    def _node_props(self, uri):
+        """Property KEYS of a node. n10s writes `uri` and nothing else here."""
+        return ["uri"]
+
     def _import(self, url):
         """n10s.rdf.import.fetch over the CONSTRUCT the asset encoded into the URL."""
         graph = _graph_in(urllib.parse.unquote(url))
@@ -258,37 +270,69 @@ class FakeNeo4j:
         self.queries.append(query)
         if self.on_query:
             self.on_query(self, query)
-        if "DETACH DELETE" in query:
-            self.detach_delete(p["uri_list"])
-            return []
-        if "MATCH (other)-[r]->(n {uri: u})" in query:
-            doc = set(p["uri_list"])
+        if "OPTIONAL MATCH (n)-[c:CITES]-()" in query:
+            # The wipe plan: one row per NODE behind each uri, with the facts
+            # the refusal arms read. This store has no :Source nodes and no
+            # CITES edges, so every row clears — which is the point: the plan
+            # must not change what this module's cases already pin.
             return [
                 {
+                    "node_id": self._element_id(u),
+                    "labels": sorted(self.nodes[u]),
+                    "keys": self._node_props(u),
+                    "cites": sum(
+                        1
+                        for r in self.rels
+                        if r["type"] == "CITES" and u in (r["start"], r["end"])
+                    ),
+                }
+                for u in p["uri_list"]
+                if u in self.nodes
+            ]
+        if "DETACH DELETE" in query:
+            self.detach_delete(p["node_ids"])
+            return []
+        if "RETURN count(n) AS c" in query and "elementId(n) = nid" in query:
+            # The guard's read-back: how many of these nodes are still here.
+            return [{"c": sum(1 for nid in p["node_ids"] if nid in self.nodes)}]
+        if "MATCH (other)-[r]->(n)" in query:
+            doomed = set(p["node_ids"])
+            return [
+                {
+                    "start_id": self._element_id(r["start"]),
                     "start_uri": r["start"],
+                    "start_labels": sorted(self.nodes.get(r["start"], ())),
                     "rel_type": r["type"],
                     "rel_props": dict(r["props"]),
                     "end_uri": r["end"],
                 }
                 for r in self.rels
-                if r["end"] in doc and r["start"] not in doc and r["start"] in self.nodes
+                if r["end"] in doomed
+                and r["start"] not in doomed
+                and r["start"] in self.nodes
             ]
         if "n10s.rdf.import.fetch" in query:
             return self._import(p["url"])
         if "MERGE (a)-[r:" in query:
             rel_type = re.search(r"MERGE \(a\)-\[r:`([^`]+)`\]", query).group(1)
+            refused = set(p.get("refused_ids") or ())
             rows = 0
             for e in p["edges"]:
-                # Both MATCHes must bind or the row never reaches the MERGE.
-                if e["start_uri"] not in self.nodes or e["end_uri"] not in self.nodes:
+                # Both MATCHes must bind or the row never reaches the MERGE. The
+                # start node is bound by element id, the end node by uri with
+                # every refused node excluded.
+                if e["start_id"] not in self.nodes or e["end_uri"] not in self.nodes:
                     continue
-                self._merge_rel(e["start_uri"], rel_type, e["end_uri"], e["rel_props"])
+                if self._element_id(e["end_uri"]) in refused:
+                    continue
+                self._merge_rel(e["start_id"], rel_type, e["end_uri"], e["rel_props"])
                 rows += 1
             return [{"c": rows}]
         if "SET n:" in query:
             label = query.split("SET n:")[1].strip()
+            refused = set(p.get("refused_ids") or ())
             for uri in p["uri_list"]:
-                if uri in self.nodes:
+                if uri in self.nodes and self._element_id(uri) not in refused:
                     self.nodes[uri].add(label)
             return []
         if "type(r) IN $rel_types" in query:

@@ -87,7 +87,12 @@ hides the defect it exists to find.
   Then assert the distinct digest count is 1 rather than assuming it. The pod-count form is only valid for a single-replica Deployment; with more replicas, count **distinct digests** and require exactly one.
 
 ## Extension Patterns
-- **Adding a New Domain**: Do not write raw litellm or langchain logic in the assets. 
+- **Adding a New Kind** (ADR-0104 as amended 2026-12-20): a new kind is a kind file and its passes, not a plugin.
+  1. Write `doc_tools/kinds/<kind_source_value>.yaml`. The kind files are the source of `KIND_MAPPING`; a bad file stops the package importing, with an error naming the file and the key.
+  2. Put rule passes under `doc_tools/passes/` and name them in the file's `passes`. A model pass is named `<file>.baml::<Function>` and follows steps 1 to 3 below. A pass may be written as a mapping of `id`, `uses` and `with`; `with` sets the pass's keyword parameters to literals. A rule pass may also carry `needs`, a mapping of one of its parameters to the `id` of an earlier pass in the same file, and receives that pass's value; if the needed pass did not end `ok`, the pass is not called and is recorded `skipped`. A parameter name holding a reserved word (geometry, a tolerance, the evidence crop) is refused: see `doc_tools/utils/pass_names.py`.
+  3. Run `scripts/generate_kind_registrations.py` and commit `registry/`.
+  4. Do not add a plugin class or a branch in the Dispatcher switch. The existing plugins are residue, listed in ADR-0104 with the step that removes each.
+- **Adding a New Domain** (the existing plugins; steps 1 to 3 also apply to any model pass): Do not write raw litellm or langchain logic in the assets. 
   1. Define the parsing schema in `baml_src/{domain}.baml`.
   2. **BAML Prompt Layout**: Always follow the optimal layout to mitigate recency bias:
      - Role/Task Definition

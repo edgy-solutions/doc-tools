@@ -1,0 +1,154 @@
+{
+  "schema": "playbook-quality-fixture/1",
+  "fixture": "01_flush_cache.md",
+  "md_sha256": "551c5b9a5f3a03f7a1ae2b9a49f14cea501c680c0f50a1e571ef3ad16a883922",
+  "repo_path": "runbooks/01_flush_cache.md",
+  "doc_id": "playbooks.runbooks/01_flush_cache",
+  "title": "01_flush_cache",
+  "probes": [
+    "a two-line preamble",
+    "two H1s with H2 children",
+    "numbered list, table and bullets kept inside their section",
+    "an H2 whose text equals part of its parent's (Flush under Flush the widget cache)"
+  ],
+  "outcome": "chunks",
+  "headings": [
+    {
+      "line": 4,
+      "level": 1,
+      "heading": "Flush the widget cache",
+      "path": [
+        "Flush the widget cache"
+      ],
+      "own_prose": true
+    },
+    {
+      "line": 8,
+      "level": 2,
+      "heading": "Before you start",
+      "path": [
+        "Flush the widget cache",
+        "Before you start"
+      ],
+      "own_prose": true
+    },
+    {
+      "line": 13,
+      "level": 2,
+      "heading": "Flush",
+      "path": [
+        "Flush the widget cache",
+        "Flush"
+      ],
+      "own_prose": true
+    },
+    {
+      "line": 20,
+      "level": 2,
+      "heading": "Verify",
+      "path": [
+        "Flush the widget cache",
+        "Verify"
+      ],
+      "own_prose": true
+    },
+    {
+      "line": 25,
+      "level": 1,
+      "heading": "Escalate",
+      "path": [
+        "Escalate"
+      ],
+      "own_prose": true
+    }
+  ],
+  "chunks": [
+    {
+      "kind": "preamble",
+      "lines": [
+        1,
+        2
+      ],
+      "heading": "01_flush_cache",
+      "heading_path": [
+        "01_flush_cache"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        4,
+        6
+      ],
+      "heading": "Flush the widget cache",
+      "heading_path": [
+        "Flush the widget cache"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        8,
+        11
+      ],
+      "heading": "Before you start",
+      "heading_path": [
+        "Flush the widget cache",
+        "Before you start"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        13,
+        18
+      ],
+      "heading": "Flush",
+      "heading_path": [
+        "Flush the widget cache",
+        "Flush"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        20,
+        23
+      ],
+      "heading": "Verify",
+      "heading_path": [
+        "Flush the widget cache",
+        "Verify"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        25,
+        27
+      ],
+      "heading": "Escalate",
+      "heading_path": [
+        "Escalate"
+      ]
+    }
+  ],
+  "not_headings": [],
+  "rulings": [
+    {
+      "case": "text before the first heading",
+      "expected": "one chunk titled with the file stem, not the first H1",
+      "basis": "contract §3"
+    },
+    {
+      "case": "a non-leaf heading with prose of its own",
+      "expected": "its own chunk, ending at the next heading of any level",
+      "basis": "contract §3"
+    },
+    {
+      "case": "a chunk's text",
+      "expected": "its heading line through the line before the next heading, stripped",
+      "basis": "md_chunks module docstring (code, not the contract)"
+    }
+  ]
+}

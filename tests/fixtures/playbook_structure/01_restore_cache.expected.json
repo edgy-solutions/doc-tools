@@ -1,0 +1,51 @@
+{
+  "schema": "playbook-structure-fixture/1",
+  "fixture": "01_restore_cache",
+  "md_sha256": "c9e256c805cb9689c4a0b278b59c23c5675143486de1696a9e604b31e00e9152",
+  "repo": "example-playbooks",
+  "path": "ops/restore-cache.md",
+  "scope": "ops-internal",
+  "probes": "the contract's own section 8 example, copied byte for byte: one term, one procedure of three steps, a warning block before the list and a caution line after it",
+  "procedures": [
+    {
+      "heading_line": 9,
+      "heading": "Procedure",
+      "heading_path": ["Restore the build cache", "Procedure"],
+      "steps": [
+        {"path": [1], "lines": [14, 14], "text": "Pause the build queue with `queuectl pause`."},
+        {"path": [2], "lines": [15, 15], "text": "Format the cache volume."},
+        {"path": [3], "lines": [16, 16], "text": "Copy the warm copy back with `cachesync restore`."}
+      ]
+    }
+  ],
+  "not_procedures": [
+    {"heading_line": 1, "why": "opening prose only, no ordered list"},
+    {"heading_line": 5, "why": "a term, no ordered list"}
+  ],
+  "not_steps": [],
+  "warnings": [
+    {"type": "warning", "marker": "> [!WARNING]", "lines": [11, 12],
+     "text": "Step 2 erases the volume. Confirm the warm copy is less than one hour old first.",
+     "attached_to": {"kind": "procedure", "heading_line": 9}},
+    {"type": "caution", "marker": "**Caution:**", "lines": [18, 18],
+     "text": "Do not resume the queue until the copy reports complete.",
+     "attached_to": {"kind": "procedure", "heading_line": 9}}
+  ],
+  "not_warnings": [],
+  "terms": [
+    {"term": "Warm copy", "definition": "the replica that is refreshed every hour.", "lines": [7, 7], "form": "bold-colon", "heading_line": 5}
+  ],
+  "not_terms": [],
+  "conservation": {
+    "markers": {"warning": 1, "caution": 1, "note": 0, "untyped": 0},
+    "warning_pieces": 2,
+    "procedure_list_items": 3,
+    "steps": 3,
+    "terms": 1
+  },
+  "rulings": [
+    {"case": "pieces, lines and warning types of the section 8 example", "expected": "as the section 8 table lists them", "basis": "structure contract §8"},
+    {"case": "a warning block before the list and a caution line after it, both outside any list item", "expected": "both attach to the procedure", "basis": "structure contract §8"},
+    {"case": "what a step's or warning's text holds", "expected": "the text after the list number or the marker; the cited lines include the marker line", "basis": "structure contract §8"}
+  ]
+}

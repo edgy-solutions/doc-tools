@@ -1,0 +1,48 @@
+# ``xml`` is the generic XML drop: an XML document that is NOT an S1000D
+# data module. It exists because without it such a drop HALTS. The S1000D
+# 3xx planning types are the measured case -- they carry 320 types under
+# the bare root, so the row that classifies a data module cannot classify
+# them, and invincible-agent ADR-0021 §3 then (correctly) refuses the drop entirely.
+#
+# IT DOES NOT WEAKEN THE HALT for an undeclared drop. A kind is reached
+# only by an explicit ``metadata.content_kind: xml`` or by a path whose
+# segment after the domain IS ``xml`` (``_derive_from_path`` requires
+# ``parts[0] == domain_type``). A file that declares nothing and sits at no
+# such path still halts, which is the behaviour invincible-agent ADR-0021 is protecting.
+#
+# It also does not shadow ``s1000d-data-module``: precedence is metadata
+# first, and a drop that declares ``s1000d-data-module`` gets that row. A
+# data module DECLARED as ``xml`` would take the generic path -- that is a
+# mis-declaration at the seam, not something this table can detect, and the
+# resolver deliberately never second-guesses a declaration by sniffing the
+# file.
+#
+# NO DOMAIN, under the same 2026-10-02 ruling as pdf/engineering-document/
+# doors-export: a file format is not an origin. "XML" says even less about
+# provenance than "PDF" does -- S1000D, DITA, IADS, MIL-STD-40051 and a
+# DOORS export are all XML and belong to different systems of record. If
+# the format-level kinds were ever going to assert a domain, this is the row
+# that shows why they cannot.
+
+kind_source_value: xml
+kind: xml
+domain_type: null
+# NOT ``identity.document_identity``, and the difference matters.
+# That pass takes PAGE TEXTS and is anchored on title-block labels
+# (``Document No.:`` and the aliases beside it). An XML document has
+# neither pages nor title-block lines: its identity is in elements and
+# attributes. Declaring the title-block pass here would not fail --
+# it would run and find nothing, which is the failure mode this repo
+# keeps re-learning (a stubbed call and a missing prompt file both read
+# as a near-pass). So the row declares the pass it ACTUALLY needs,
+# which is not built, and admits that in UNBUILT_PASSES.
+passes:
+  - xml.xml_document_identity
+outputs:
+  - mesh:XMLArtifact
+target_ontology_class: http://invincible-agent/mesh#XMLArtifact
+extractor_config: ''
+baml_function: ''
+ingress_prefix: xml
+file_suffixes:
+  - .xml

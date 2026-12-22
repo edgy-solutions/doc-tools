@@ -71,7 +71,7 @@ def test_the_row_matches_the_golden_and_the_spec():
     assert list(row.file_suffixes) == [".md"]
     assert row.extractor_config == "" and row.baml_function == ""
     assert row.target_ontology_class == (
-        "http://edgy-solutions.com/ontology/mesh#PlaybookArtifact")
+        "http://invincible-agent/mesh#PlaybookArtifact")
     assert row.branch == "document"
 
 
@@ -100,14 +100,14 @@ def test_the_pass_signature_stays_inside_the_dispatcher_vocabulary():
     assert set(inspect.signature(playbook_outline).parameters) <= vocabulary
 
 
-def test_the_door_advertises_it_and_there_is_no_drop_seam():
-    """RULED 2026-11-07: advertised, and still no drop seam. Both at once.
+def test_the_door_holds_it_and_there_is_no_drop_seam():
+    """RULED 2026-12-12: held again, and still no drop seam.
 
-    The kind is offered to Lane 1's door while `ingress_prefix` is None, so
-    there is no prefix, no sensor and no key pattern -- a playbook arrives by
-    git clone. That pairing is the ruling, not an oversight: it was held out
-    for one day (see the comment in `doc_tools.api.kinds.HELD_OUT`) and the
-    hold was lifted with the splitter fix.
+    The pass resolves, so arm 1 claims the kind, but nothing delivers a
+    playbook: `ingress_prefix` is None and the clone asset that is meant to
+    replace a drop seam is not built. The door therefore does not offer it.
+    It was advertised from 2026-11-07 until this ruling (see the comment in
+    `doc_tools.api.kinds.HELD_OUT`).
     """
     from doc_tools.api.kinds import HELD_OUT, ingestable_kinds
     from doc_tools.utils.content_kind import (KIND_MAPPING, ingress_user_key_pattern,
@@ -115,8 +115,8 @@ def test_the_door_advertises_it_and_there_is_no_drop_seam():
                                                processable_kinds)
 
     assert "playbook" in processable_kinds()
-    assert "playbook" in ingestable_kinds()
-    assert "playbook" not in HELD_OUT
+    assert "playbook" not in ingestable_kinds()
+    assert "playbook" in HELD_OUT
     assert "playbook" not in ingress_user_prefixes()
     with pytest.raises(ValueError):
         ingress_user_key_pattern(KIND_MAPPING["playbook"])

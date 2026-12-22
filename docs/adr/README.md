@@ -142,7 +142,7 @@ component records, one flow record, and this repo's half of the not-established 
 | [ADR-0101 — processable kinds are published by PUT from inside the pod](ADR-0101-processable-kinds-are-published-not-served.md) | built |
 | [ADR-0102 — every ingestion step is an asset, wired as a declarative component](ADR-0102-assets-and-declarative-components.md) | built |
 | [ADR-0103 — substrate priming lives in the platform chart, not here](ADR-0103-substrate-priming-is-the-platforms.md) | built |
-| [ADR-0104 — a new domain is a BAML schema and a plugin, never raw litellm](ADR-0104-a-new-domain-is-a-schema-and-a-plugin.md) | accepted + built |
+| [ADR-0104 — a new domain is a BAML schema and a plugin, never raw litellm](ADR-0104-a-new-domain-is-a-schema-and-a-plugin.md) | accepted; partially built (amended 2026-12-20) |
 | [ADR-0105 — the AITool binding plane travels as a unit if the repo splits](ADR-0105-the-aitool-binding-plane-travels-as-a-unit.md) | accepted |
 | [ADR-0106 — `doc_tools/batch/` is an operator CLI, not the pipeline](ADR-0106-batch-is-an-operator-cli-not-the-pipeline.md) | built |
 | [ADR-0107 — no fetch mode, and the scorer never normalises](ADR-0107-no-fetch-mode-and-the-scorer-never-normalises.md) | accepted + built |
@@ -157,7 +157,7 @@ component records, one flow record, and this repo's half of the not-established 
 | [ADR-0112 — a kind may declare no domain, and origin is resolved by evidence](ADR-0112-a-kind-may-declare-no-domain.md) | built |
 | [ADR-0113 — where the manifest and the kind disagree on domain, the kind wins](ADR-0113-the-kind-wins-over-the-manifest.md) | built |
 | [ADR-0114 — `xml` is held out of the door until a drop proves the path](ADR-0114-xml-is-held-out-until-a-drop-proves-it.md) | accepted + measured |
-| [ADR-0115 — the hold on `playbook` is lifted](ADR-0115-the-playbook-hold-is-lifted.md) | accepted + built |
+| [ADR-0115 — the hold on `playbook` is lifted](ADR-0115-the-playbook-hold-is-lifted.md) | accepted + built; superseded in part 2026-12-12 (held again) |
 | [ADR-0116 — a sensor cannot declare a content kind; the drop path carries it](ADR-0116-a-sensor-cannot-declare-a-kind.md) | accepted + built |
 | [ADR-0117 — one general manufacturing kind, not a kind per step class](ADR-0117-one-general-manufacturing-kind.md) | accepted + built |
 

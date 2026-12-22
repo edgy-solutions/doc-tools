@@ -1,0 +1,48 @@
+{
+  "schema": "playbook-structure-golden/1",
+  "md": "playbook_quality/07_warteschlange_crlf.md",
+  "md_sha256": "9b3f76cec308271c51cc5ff5739cd399e6a7cf46a45097a4eccaefb1eccf3e36",
+  "doc_id": "playbooks.07_warteschlange_crlf",
+  "outcome": "pieces",
+  "counts": {
+    "section": 3
+  },
+  "pieces": [
+    {
+      "kind": "section",
+      "id": "playbooks.07_warteschlange_crlf_07-warteschlange-crlf",
+      "parent": "playbooks.07_warteschlange_crlf",
+      "lines": [
+        1,
+        1
+      ],
+      "attrs": {
+        "heading": ""
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.07_warteschlange_crlf_berpr-fung-der-warteschlange",
+      "parent": "playbooks.07_warteschlange_crlf",
+      "lines": [
+        3,
+        5
+      ],
+      "attrs": {
+        "heading": "Überprüfung der Warteschlange"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.07_warteschlange_crlf_berpr-fung-der-warteschlange__schritt-2-neustart",
+      "parent": "playbooks.07_warteschlange_crlf_berpr-fung-der-warteschlange",
+      "lines": [
+        7,
+        9
+      ],
+      "attrs": {
+        "heading": "Schritt 2 — Neustart"
+      }
+    }
+  ]
+}

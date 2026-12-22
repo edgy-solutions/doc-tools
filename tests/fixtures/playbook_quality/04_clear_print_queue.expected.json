@@ -1,0 +1,32 @@
+{
+  "schema": "playbook-quality-fixture/1",
+  "fixture": "04_clear_print_queue.md",
+  "md_sha256": "9dcd198a4cbebdaf685ab1c659ad0ee6293f49618d5c1d80ff0b7d4efb20a0d0",
+  "repo_path": "runbooks/04_clear_print_queue.md",
+  "doc_id": "playbooks.runbooks/04_clear_print_queue",
+  "title": "04_clear_print_queue",
+  "probes": [
+    "a file with no heading at all"
+  ],
+  "outcome": "chunks",
+  "headings": [],
+  "chunks": [
+    {
+      "kind": "synthetic",
+      "lines": [
+        1,
+        7
+      ],
+      "heading": "",
+      "heading_path": []
+    }
+  ],
+  "not_headings": [],
+  "rulings": [
+    {
+      "case": "a heading-less file",
+      "expected": "exactly one chunk, marked synthetic, with an empty heading",
+      "basis": "contract §3"
+    }
+  ]
+}

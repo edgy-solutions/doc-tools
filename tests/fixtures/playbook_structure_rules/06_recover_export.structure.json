@@ -1,0 +1,36 @@
+{
+  "schema": "playbook-structure-golden/1",
+  "md": "playbook_quality/06_recover_export.md",
+  "md_sha256": "88378edab305a62297f235a30379fd00e008ad12b1fc47ad2ea5ce25ffe84c3f",
+  "doc_id": "playbooks.06_recover_export",
+  "outcome": "pieces",
+  "counts": {
+    "section": 2
+  },
+  "pieces": [
+    {
+      "kind": "section",
+      "id": "playbooks.06_recover_export_06-recover-export",
+      "parent": "playbooks.06_recover_export",
+      "lines": [
+        7,
+        15
+      ],
+      "attrs": {
+        "heading": ""
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.06_recover_export_cancel-the-job",
+      "parent": "playbooks.06_recover_export",
+      "lines": [
+        17,
+        19
+      ],
+      "attrs": {
+        "heading": "Cancel the job"
+      }
+    }
+  ]
+}

@@ -11,7 +11,7 @@ from doc_tools.components.ingest_retry_sensor import build_ingest_retry_sensor
 from doc_tools.components.processable_kinds_publisher import (
     build_processable_kinds_publisher_sensor,
 )
-from doc_tools.assets import semantic_assets, xml_ingestion, ontology_assets, semantic_linker, dds_ingestion, rabbitmq_ingestion, global_semantic_ingestion, aitool_linker, global_aitool_ingestion, iads_ingestion, doors_ingestion
+from doc_tools.assets import semantic_assets, xml_ingestion, ontology_assets, semantic_linker, dds_ingestion, playbook_ingestion, rabbitmq_ingestion, global_semantic_ingestion, aitool_linker, global_aitool_ingestion, iads_ingestion, doors_ingestion
 from doc_tools.utils.dagster_resources import Neo4jResource, WeaviateResource, LLMExtractorResource, JenaResource
 from doc_tools.concept_alignment_job import normalise_concepts_job
 from doc_tools.partitions import ontology_partitions, design_files_partition, iads_files_partition, xml_files_partition
@@ -427,7 +427,6 @@ _design_parser_defs = design_parser.build_defs(None)
 datahub_sensor = DataHubSensorComponent(
     name="datahub_approval_sensor",
     datahub_gms_url=os.getenv("DATAHUB_GMS_URL", "http://datahub-gms:8080/api/graphql"),
-    datahub_token=os.getenv("DATAHUB_TOKEN", "")
 )
 _datahub_sensor_defs = datahub_sensor.build_defs(None)
 
@@ -465,12 +464,11 @@ _datahub_sensor_defs = datahub_sensor.build_defs(None)
 # aitool_sensor = AIToolSensorComponent(
 #     name="aitool_registration_sensor",
 #     datahub_gms_url=os.getenv("DATAHUB_GMS_URL", "http://datahub-gms:8080/api/graphql"),
-#     datahub_token=os.getenv("DATAHUB_TOKEN", "")
 # )
 # _aitool_sensor_defs = aitool_sensor.build_defs(None)
 
 # 3. Assets & Jobs
-all_assets = load_assets_from_modules([semantic_assets, xml_ingestion, ontology_assets, semantic_linker, dds_ingestion, rabbitmq_ingestion, global_semantic_ingestion, aitool_linker, global_aitool_ingestion, iads_ingestion, doors_ingestion])
+all_assets = load_assets_from_modules([semantic_assets, xml_ingestion, ontology_assets, semantic_linker, dds_ingestion, playbook_ingestion, rabbitmq_ingestion, global_semantic_ingestion, aitool_linker, global_aitool_ingestion, iads_ingestion, doors_ingestion])
 
 sqlserver_extractor = SqlServerExtractorComponent(
     name="extract_sqlserver_metadata",
@@ -578,7 +576,7 @@ defs = Definitions(
     # one-off manual syncs through the Dagster launchpad. The SENSOR
     # is what's gone — no automatic polling of DataHub for mlModel MCPs.
     assets=list(_document_parser_defs.assets) + list(_user_document_parser_defs.assets) + list(_sqlserver_extractor_defs.assets) + list(_oracle_extractor_defs.assets) + list(_design_parser_defs.assets) + list(_datahub_sensor_defs.assets) + all_assets,
-    jobs=list(_document_parser_defs.jobs) + list(_user_document_parser_defs.jobs) + list(_datahub_sensor_defs.jobs) + [xml_graph_sync_job, ingest_ontology_job, ontology_readiness_job, design_metadata_job, iads_ingest_job, doors_ingest_job, normalise_concepts_job],
+    jobs=list(_document_parser_defs.jobs) + list(_user_document_parser_defs.jobs) + list(_datahub_sensor_defs.jobs) + [xml_graph_sync_job, ingest_ontology_job, ontology_readiness_job, design_metadata_job, iads_ingest_job, doors_ingest_job, normalise_concepts_job, playbook_ingestion.playbook_ingest_job],
     sensors=list(_pdf_sensor_defs.sensors) + list(_sustainment_sensor_defs.sensors) + list(_training_sensor_defs.sensors) + list(_ingress_user_sensor_defs.sensors) + list(_ingress_user_xml_sensor_defs.sensors) + list(_ontology_sensor_defs.sensors) + list(_design_sensor_defs.sensors) + list(_datahub_sensor_defs.sensors) + list(_iads_sensor_defs.sensors) + list(_xml_sensor_defs.sensors) + list(_doors_sensor_defs.sensors) + [ingest_retry_sensor, ingest_retry_sensor_xml, processable_kinds_publisher_sensor],
     resources={
         "io_manager": s3_io_manager,

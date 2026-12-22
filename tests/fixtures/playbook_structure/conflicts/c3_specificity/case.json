@@ -1,0 +1,24 @@
+{
+  "schema": "playbook-conflict-fixture/1",
+  "case": "c3_specificity",
+  "type": "specificity",
+  "probes": "two structural procedures in one repository; the general one is newer, so specificity must decide before recency",
+  "sources": [
+    {"id": "general", "file": "general.md", "md_sha256": "ea98f909e645866a1e4e66f0b5756f50395e8e93c4eb5068b93c377aba35a454", "kind": "playbook", "repo": "example-playbooks", "path": "runbooks/flush-edge-cache.md", "rank": 2, "scope": "ops-internal", "commit": "0000032", "commit_date": "2026-12-01T09:00:00Z"},
+    {"id": "specific", "file": "specific.md", "md_sha256": "0bf490b3714872ea8532d8fb76b6068bf00d40565475702f83f12a002f8707bb", "kind": "playbook", "repo": "example-playbooks", "path": "runbooks/flush-edge-cache-west.md", "rank": 2, "scope": "ops-internal", "commit": "0000031", "commit_date": "2026-10-01T09:00:00Z"}
+  ],
+  "pieces": [
+    {"id": "general-proc", "source": "general", "kind": "procedure", "found_by": "structure", "lines": [3, 6], "text": "Wait 10 minutes before you check the hit rate.", "aligns_to": "procedure:flush-edge-cache", "value": "wait 10 minutes", "names_system": false},
+    {"id": "specific-proc", "source": "specific", "kind": "procedure", "found_by": "structure", "lines": [3, 6], "text": "Wait 30 minutes before you check the hit rate on `west-edge`.", "aligns_to": "procedure:flush-edge-cache", "value": "wait 30 minutes", "names_system": true}
+  ],
+  "ledger": [],
+  "expected": {
+    "edges": [["general-proc", "specific-proc"]],
+    "stored": ["general-proc", "specific-proc"],
+    "read": {"order": ["specific-proc", "general-proc"], "shown": ["general-proc", "specific-proc"], "hidden": [], "disagreeing": ["general-proc"], "decided_by": "specificity", "reported": false, "warnings_with_first": []}
+  },
+  "rulings": [
+    {"case": "a piece that names the exact system against a general one", "expected": "the one that names the system first", "basis": "structure contract §4"},
+    {"case": "how specificity is judged", "expected": "declared in the document's front matter under applies_to, never read from a piece's text; names_system stands for that declaration, and two specific pieces tie", "basis": "structure contract §9 F10"}
+  ]
+}

@@ -8,16 +8,20 @@ from dagster.components.resolved.base import Resolvable
 from dagster.components.resolved.model import Model
 from doc_tools.assets.semantic_linker import ApprovedTagConfig, sync_approved_tags_to_neo4j
 
+DATAHUB_TOKEN_ENV = "DATAHUB_TOKEN"
+
+
 class DataHubSensorComponent(Component, Resolvable, Model):
     name: str = Field(default="datahub_approval_sensor", description="Name of the sensor.")
     datahub_gms_url: str = Field(description="DataHub GraphQL URL")
-    datahub_token: str = Field(description="DataHub API Token")
+    # NO token field (ruled 2026-12-15): a field is held on the component from
+    # import and shows in its repr and dump. The token is read from the
+    # environment on each tick.
     
     def build_defs(self, context: ComponentLoadContext) -> Definitions:
         sync_job = define_asset_job(name=f"{self.name}_sync_job", selection=[sync_approved_tags_to_neo4j])
         
         gms_url = self.datahub_gms_url
-        token = self.datahub_token
         
         @sensor(name=self.name, job=sync_job)
         def datahub_sensor(sensor_context: SensorEvaluationContext):
@@ -44,7 +48,7 @@ class DataHubSensorComponent(Component, Resolvable, Model):
             variables = {
                 "input": {"type": "DATASET", "query": "*", "start": 0, "count": 50, "sortFilters": [{"field": "lastModified", "sortDirection": "DESCENDING"}]}
             }
-            headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+            headers = {"Authorization": f"Bearer {os.environ.get(DATAHUB_TOKEN_ENV, '')}", "Content-Type": "application/json"}
             
             try:
                 resp = requests.post(gms_url, json={"query": query, "variables": variables}, headers=headers)

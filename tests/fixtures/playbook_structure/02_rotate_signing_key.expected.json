@@ -1,0 +1,62 @@
+{
+  "schema": "playbook-structure-fixture/1",
+  "fixture": "02_rotate_signing_key",
+  "md_sha256": "fa26903cc58abfce35922ebb0e0e4e4b5bb6d2a9eec279ae6c275bc4f1dbc9d3",
+  "repo": "example-playbooks",
+  "path": "runbooks/rotate-signing-key.md",
+  "scope": "ops-internal",
+  "probes": "steps written all as 1.; a step with a continuation line; ordered sub-steps under a step; the 1) list style; prose before and after a list; a bulleted checklist; a numbered line inside a code fence",
+  "procedures": [
+    {
+      "heading_line": 10,
+      "heading": "Rotate",
+      "heading_path": ["Rotate the signing key", "Rotate"],
+      "steps": [
+        {"path": [1], "lines": [12, 12], "text": "Generate the new key pair with `keyforge new --bits 4096`."},
+        {"path": [2], "lines": [13, 14], "text": "Upload the public half to the trust store.\nThe upload takes about two minutes and prints a receipt number."},
+        {"path": [3], "lines": [15, 15], "text": "Switch the signer to the new key:"},
+        {"path": [3, 1], "lines": [16, 16], "text": "Drain the signer with `signctl drain`."},
+        {"path": [3, 2], "lines": [17, 17], "text": "Load the new key with `signctl load`."},
+        {"path": [4], "lines": [18, 18], "text": "Record the receipt number in the change log."}
+      ]
+    },
+    {
+      "heading_line": 20,
+      "heading": "Roll back",
+      "heading_path": ["Rotate the signing key", "Roll back"],
+      "steps": [
+        {"path": [1], "lines": [24, 24], "text": "Load the previous key with `signctl load --previous`."},
+        {"path": [2], "lines": [25, 25], "text": "Revoke the new public half in the trust store."}
+      ]
+    }
+  ],
+  "not_procedures": [
+    {"heading_line": 1, "why": "opening prose only"},
+    {"heading_line": 5, "why": "a bulleted list is not an ordered list of actions"},
+    {"heading_line": 29, "why": "its only numbered line is inside a code fence"}
+  ],
+  "not_steps": [
+    {"line": 32, "why": "inside a code fence"}
+  ],
+  "warnings": [],
+  "not_warnings": [],
+  "terms": [],
+  "not_terms": [],
+  "conservation": {
+    "markers": {"warning": 0, "caution": 0, "note": 0, "untyped": 0},
+    "warning_pieces": 0,
+    "procedure_list_items": 8,
+    "steps": 8,
+    "terms": 0
+  },
+  "rulings": [
+    {"case": "a section whose body holds an ordered list", "expected": "a procedure", "basis": "structure contract §2"},
+    {"case": "a bulleted list", "expected": "not a procedure", "basis": "structure contract §2"},
+    {"case": "ordered sub-items under a step", "expected": "each is a step, so the count of steps equals the count of ordered-list items", "basis": "structure contract §6"},
+    {"case": "how a sub-step is numbered and what its parent's text holds", "expected": "path [parent, n]; the parent's text stops before its first sub-step", "basis": "structure contract §9 F5"},
+    {"case": "a list written 1. 1. 1. 1.", "expected": "steps are numbered by position, not by the number written", "basis": "structure contract §9 F5"},
+    {"case": "a continuation line inside a list item", "expected": "part of that step; joined to it with a newline, its indent removed", "basis": "structure contract §9 F5"},
+    {"case": "prose before or after the list in a procedure section", "expected": "kept in the section chunk; not a step", "basis": "structure contract §9 F5"},
+    {"case": "a numbered line inside a code fence", "expected": "not a step, and does not make its section a procedure", "basis": "structure contract §9 F5"}
+  ]
+}

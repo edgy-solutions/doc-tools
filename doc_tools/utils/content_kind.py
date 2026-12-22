@@ -1,8 +1,8 @@
 """invincible-agent ADR-0021 deterministic content-kind selection at ingest.
 
 Single source of truth for "what kinds exist and what each maps to."
-Adding a kind = one row in ``KIND_MAPPING`` + the target ``OntologyClass``
-declared in the matching TTL.
+Adding a kind = one file under ``doc_tools/kinds/`` (which becomes one row of
+``KIND_MAPPING``) + the target ``OntologyClass`` declared in the matching TTL.
 
 Precedence (per invincible-agent ADR-0021 §Decision):
 
@@ -34,8 +34,8 @@ path implements that as an early return; see ``semantic_assets.py``'s
 ``OriginUnresolved`` short-circuit.
 
 ── UPPERCASE IN THE RULING, LOWERCASE IN THE ROW ──────────────────────────────
-The ruling writes the domains as ``SUSTAINMENT``/``MAINTENANCE``; the rows
-below carry ``"sustainment"``/``"maintenance"``. Same value, two spellings that
+The ruling writes the domains as ``SUSTAINMENT``/``MAINTENANCE``; the kind
+files carry ``"sustainment"``/``"maintenance"``. Same value, two spellings that
 already existed in this codebase: ``domain_type`` is the lowercase pipeline
 value (``if domain_type == "sustainment"`` selects the plugin) and
 ``domain_label`` is ``domain_type.upper()``, the Neo4j label and the
@@ -55,6 +55,8 @@ position on domain), so the declared domain rides beside the rows in
 
 from dataclasses import dataclass
 from typing import Optional
+
+from doc_tools.utils.kind_files import load_kind_files
 
 
 class UnclassifiableContentKindError(Exception):
@@ -84,11 +86,23 @@ class RefreshDecl:
 
 
 @dataclass(frozen=True)
+class PassStep:
+    """One use of a pass by a kind: what the kind calls it, the pass's name,
+    the parameters the kind file sets, as ``(name, value)`` pairs, and the
+    parameters that receive an earlier pass's value, as ``(name, id)`` pairs."""
+
+    id: str
+    uses: str
+    params: tuple[tuple[str, object], ...] = ()
+    needs: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
 class ContentKindEntry:
     """A single row of the invincible-agent ADR-0021 mapping table.
 
-    The row IS the contract: adding a content kind = adding an entry to
-    ``KIND_MAPPING`` whose ``target_ontology_class`` is declared in the
+    The row IS the contract: adding a content kind = adding a kind file under
+    ``doc_tools/kinds/`` whose ``target_ontology_class`` is declared in the
     matching domain TTL (e.g. ``mfg_extension.ttl`` for manufacturing).
     """
     kind_source_value: str
@@ -162,6 +176,18 @@ class ContentKindEntry:
     #: of the row does; ``kind_registrations.registration_for`` projects it into
     #: the SDK's ``RefreshSpec``.
     refresh: Optional[RefreshDecl] = None
+
+    #: The same passes as ``passes``, in the same order, each with the id the
+    #: kind gives it and the parameters its kind file sets (``with``). The
+    #: dispatcher runs from this. It is not published: the registration
+    #: carries pass names only, and the SDK model forbids extra keys. A row
+    #: built without it (a test's) runs each pass under its own name with no
+    #: parameters set.
+    steps: tuple[PassStep, ...] = ()
+
+    def pass_steps(self) -> tuple[PassStep, ...]:
+        """The steps to run: as declared, or one per pass name if none were."""
+        return self.steps or tuple(PassStep(id=n, uses=n) for n in self.passes)
 
 
 #: Passes and output classes that are DECLARED HERE but not yet reachable —
@@ -300,399 +326,36 @@ PHANTOM_OUTPUTS = (
 # Rows 2-7 land the 2026-10-02 ruling: the shipping kinds, registered with
 # their domains, as the rows the picker derives from. New rows remain the
 # architect's call.
+def _entry_from_file(row: dict) -> ContentKindEntry:
+    """One checked kind file as a table row. Lists become tuples; the row is frozen."""
+    fields = dict(row)
+    for key in ("passes", "outputs", "file_suffixes"):
+        if key in fields:
+            fields[key] = tuple(fields[key])
+    if fields.get("refresh") is not None:
+        fields["refresh"] = RefreshDecl(**fields["refresh"])
+    fields["steps"] = tuple(
+        PassStep(id=step["id"], uses=step["uses"], params=tuple(step["with"].items()),
+                 needs=tuple(step["needs"].items()))
+        for step in fields.pop("steps"))
+    return ContentKindEntry(**fields)
+
+
+#: THE TABLE IS READ FROM ``doc_tools/kinds/*.yaml``. One file is one kind, and
+#: the file is the source: this dict is built from the files at import and has
+#: no rows of its own. Each file carries the reasoning that used to sit beside
+#: its row here.
+#:
+#: A file that fails any check in ``kind_files`` raises ``KindFileError`` HERE,
+#: at import, so the code location does not load with a kind half-declared
+#: (architect ruling 2026-12-20). ``tests/test_kind_files.py`` runs the same
+#: load in CI, and pins that these rows are exactly the rows the Python table
+#: held before the files replaced it.
+#:
+#: Keyed by ``kind_source_value``, in file-name order.
 KIND_MAPPING: dict[str, ContentKindEntry] = {
-    "work-instructions": ContentKindEntry(
-        kind_source_value="work-instructions",
-        kind="work-instruction",
-        extractor_config="manufacturing_default",
-        baml_function="ExtractWorkInstructions",
-        target_ontology_class="http://edgy-solutions.com/ontology/mfg#WorkInstruction",
-        domain_type="manufacturing",
-        passes=("manufacturing.baml::ExtractWorkInstructions",),
-        outputs=("mfg:WorkInstruction",),
-    ),
-    # ── Domain-declaring kinds ────────────────────────────────────────────
-    "pcn": ContentKindEntry(
-        kind_source_value="pcn",
-        kind="pcn",
-        extractor_config="sustainment_default",
-        baml_function="ExtractHeader",
-        target_ontology_class="http://edgy-solutions.com/ontology/pcn#ProcessChangeNotification",
-        domain_type="sustainment",
-        # Two passes, in the order SustainmentPlugin runs them: the header
-        # (doc-level identity/dates) then the parts grid.
-        passes=(
-            "sustainment.baml::ExtractHeader",
-            "sustainment.baml::ExtractParts",
-        ),
-        outputs=("pcn:ProcessChangeNotification", "pcn:Component"),
-    ),
-    "pdn": ContentKindEntry(
-        kind_source_value="pdn",
-        kind="pdn",
-        extractor_config="sustainment_default",
-        baml_function="ExtractHeader",
-        target_ontology_class="http://edgy-solutions.com/ontology/pcn#ProductDiscontinuationNotice",
-        domain_type="sustainment",
-        passes=(
-            "sustainment.baml::ExtractHeader",
-            "sustainment.baml::ExtractParts",
-        ),
-        outputs=("pcn:ProductDiscontinuationNotice", "pcn:Component"),
-    ),
-    "s1000d-data-module": ContentKindEntry(
-        kind_source_value="s1000d-data-module",
-        kind="s1000d-data-module",
-        # Not a BAML extractor: the S1000D path is a deterministic XML→RDF
-        # parse (doc_tools/parsers/s1000d_rdf.py's S1000dGraphBuilder), so
-        # baml_function is empty rather than invented.
-        extractor_config="s1000d_default",
-        baml_function="",
-        target_ontology_class="http://edgy-solutions.com/ontology/mil#DataModule",
-        domain_type="maintenance",
-        # STILL THE CLASS, deliberately, and the passes dispatcher REFUSES it
-        # for that reason: a class takes config only, so "call the declared
-        # pass" would construct an empty builder, parse nothing, and succeed.
-        # The conforming entry point now exists -- s1000d_rdf.data_module_graph
-        # -- but this kind is SHARED with the platform overlay and sealed by
-        # tests/test_overlay_kind_drift.py, so the declaration moves on both
-        # sides at once or not at all. Packet dated 2026-10-08 asks for that.
-        passes=("s1000d.S1000dGraphBuilder",),
-        outputs=("mil:DataModule",),
-    ),
-    # The training-domain course kind (2026-10-23 restore-training directive,
-    # lane tr). Reached by PATH: training/course/<folder>/<deck> (invincible-agent ADR-0021).
-    "course": ContentKindEntry(
-        kind_source_value="course",
-        kind="course",
-        extractor_config="training_default",
-        baml_function="ExtractSectionConcepts",
-        target_ontology_class="http://edgy-solutions.com/ontology/training#Course",
-        domain_type="training",
-        passes=("structural.outline", "core.baml::ExtractOutline",
-                "training.baml::ExtractSectionConcepts",
-                "concepts.normalise",
-                "render.pages"),
-        outputs=("training:Course",),
-        file_suffixes=(".pptx", ".pdf", ".docx"),
-        ingress_prefix=None,
-    ),
-    # ── "Our own documents" ──────────────────────────────────────
-    #
-    # ARCHITECT ORDER 2026-10-25: *"a drop of a general document (manual,
-    # procedure, spec) that is not a PCN/PDN/S1000D should ingest as kind
-    # `document` with review_shape `document`, chunk to Weaviate with page refs,
-    # and land in the graph as Document -> Section -> Chunk so ask-the-manual can
-    # cite page + heading."*
-    #
-    # IT DECLARES A DOMAIN, AND THAT IS THE ONE DECISION IN THIS ROW.
-    #
-    # Measured, not assumed: a row with ``domain_type=None`` reaches the
-    # ORIGIN UNRESOLVED return in ``semantic_assets.py`` (the branch at
-    # ``if kind_entry is not None and kind_entry.domain_type is None``), which
-    # writes *"no domain graph, no Neo4j label, no chunks, no triples"* and
-    # returns before any resource client is fetched. A domain-less ``document``
-    # row could therefore not chunk to Weaviate and could not land a Document
-    # node -- it would satisfy the registry half of the order and silently drop
-    # the half the order is actually for.
-    #
-    # This does NOT reopen the 2026-10-02 ruling (*"engineering-document,
-    # doors-export, pdf -> none (origin resolved by evidence, not kind)"*). That
-    # ruling is about FILE FORMATS: a PDF can arrive from a supplier, a customer
-    # or a program office, so its format asserts nothing about where it came
-    # from. ``document`` is not a format -- it is the declaration *"this is one
-    # of OUR documents"*, which is a statement about origin, made by whoever
-    # declares the leaf. The format rows below keep ``None`` and nothing about
-    # them changes.
-    #
-    # ``domain_type="document"`` rather than a vetted domain (manufacturing,
-    # maintenance, sustainment) for the reason the ruling gives: choosing a
-    # vetted domain for a general manual would be asserting an origin the
-    # document has not evidenced. Our own documentation gets its own graph.
-    # NOTE FOR THE ARCHITECT: this mints a new domain, so it needs an explicit
-    # plugin branch -- ``semantic_assets.py``'s plugin selection ends in
-    # ``else: plugin = TrainingPlugin(domain_type)``, so an unbranched new domain
-    # is handed to the TRAINING plugin and extracts course concepts from a
-    # procedure. The branch is added in this same change; it is recorded here
-    # because the fallback is silent and the next new domain will meet it too.
-    #
-    # NO ``ingress_prefix``, deliberately. A prefix is a user-drop seam, and a
-    # seam needs a retry sensor behind it: ``ingress_user_prefixes()`` builds
-    # one pattern per declaring row and ``definitions.py`` wires sensors for
-    # ``pdf`` and ``xml`` only. Declaring ``ingress-user/document/`` would
-    # advertise a drop path that nothing drains -- the same defect the standing
-    # order holds ``xml`` out of ``ingestable_kinds()`` for.
-    #
-    # The route in is the one that already exists: a PDF lands at
-    # ``ingress-user/pdf/<sha256>/<name>``, its format-level row resolves no
-    # origin, and the LEAF GRANT branch asks Lane 1's door, which may answer
-    # ``content_kind="document"``. That branch adopts a granted kind only
-    # ``if granted is not None and granted.domain_type`` -- so a domain-less
-    # ``document`` row would have been refused by the very door that is meant to
-    # route to it. Hence the packet to Lane 1: ``document`` as a kind candidate
-    # in ``allowed_leaves``, with a label.
-    #
-    # ``review_shape`` is NOT here, and not because it was forgotten. The order
-    # names it. It used to be unemittable: at the v0.9.8 pin
-    # ``ContentKindRegistration`` was ``extra="forbid"`` with no such field, so
-    # a generated row carrying it RAISED at load. THAT REASON EXPIRED on
-    # 2026-10-29 -- the pin is v0.9.11 and the field exists. The field is still
-    # not here, on the reason that was always the stronger one: under #161's
-    # split, affirmed by the architect's 2026-10-24 ruling and again on
-    # 2026-10-30 ("your decline + test stay"), the platform owns
-    # what a kind IS (``kind``, ``domain``, ``arrives_as``, ``review_shape``,
-    # ``label``) and this repo owns what it RUNS, which puts
-    # ``review_shape: document`` in the overlay. A decline on ownership, pinned
-    # by ``tests/test_kind_registry.py``, not a deferral on shape.
-    #
-    # ``.pdf`` ONLY in this slice. A manual can be a .docx and ``course``
-    # declares one, but the outline pass reads PAGE text and a .docx has no
-    # pages until something paginates it; claiming the suffix would register a
-    # drop that produces one synthetic section for a whole manual. Widening it
-    # is a measured change, not a tuple edit.
-    #
-    # The output is a PHANTOM, listed in PHANTOM_OUTPUTS below and owed by
-    # Lane 1: ``mesh:GeneralDocumentArtifact``, a leaf under ``mesh:PDFArtifact``
-    # beside ``EngineeringDocumentArtifact`` and ``DoorsExportArtifact``, which
-    # is where the ContentKind tree puts a PDF-shaped drop. NOT
-    # ``mesh:KnowledgeDocument``: that is a presentation ARCHETYPE whose own
-    # comment says *"never a payload shape itself"*.
-    "document": ContentKindEntry(
-        kind_source_value="document",
-        kind="document",
-        extractor_config="",
-        baml_function="",
-        target_ontology_class=(
-            "http://edgy-solutions.com/ontology/mesh#GeneralDocumentArtifact"
-        ),
-        domain_type="document",
-        # Deterministic, LLM-free, and in the order they run: the title block
-        # names the document, then the outline reads its sections. Neither is a
-        # BAML pass, so nothing here samples -- a page citation that moved
-        # between fires would be checkable and wrong.
-        passes=("identity.document_identity", "document.document_outline"),
-        outputs=("mesh:GeneralDocumentArtifact",),
-        ingress_prefix=None,
-        file_suffixes=(".pdf",),
-    ),
-    # ── Markdown playbooks, arriving by git clone ─────────────────────────
-    # Contract: docs/contracts/playbook-kind.md. A new content kind on the path
-    # that already ingests from git, not a new source mechanism.
-    #
-    # ``domain_type="playbook"`` MUST NOT be None (a domain-less row writes no
-    # graph and no chunks), and it needs its OWN branch in the plugin selector in
-    # ``semantic_assets.py``: that chain's ``else`` is TrainingPlugin, so an
-    # unbranched domain gets course-concept extraction run over a runbook and
-    # looks like it worked. The row and the branch land together.
-    #
-    # ``ingress_prefix=None``: there is no user-drop seam, a playbook arrives by
-    # clone, so there is no sensor and nothing to advertise a drop path for.
-    # ``file_suffixes`` is the repo-scan filter here, not a seam gate. ``.md``
-    # only; widening is a measured change, not a tuple edit.
-    #
-    # The pass is BUILT in the same change, so it is not in UNBUILT_PASSES (the
-    # contract's section 1.2 anticipated listing it; tests/test_passes_registry
-    # forbids listing a pass that resolves). Nothing here samples.
-    #
-    # ``review_shape`` is platform-owned and not emitted. The output is a
-    # PHANTOM (see PHANTOM_OUTPUTS).
-    "playbook": ContentKindEntry(
-        kind_source_value="playbook",
-        kind="playbook",
-        extractor_config="",
-        baml_function="",
-        target_ontology_class=(
-            "http://edgy-solutions.com/ontology/mesh#PlaybookArtifact"
-        ),
-        domain_type="playbook",
-        passes=("playbook.playbook_outline",),
-        outputs=("mesh:PlaybookArtifact",),
-        ingress_prefix=None,
-        file_suffixes=(".md",),
-    ),
-    # ── Format-level kinds: NO DOMAIN (origin resolved by evidence) ────────
-    "pdf": ContentKindEntry(
-        kind_source_value="pdf",
-        kind="pdf",
-        extractor_config="",
-        baml_function="",
-        # mesh:PDFArtifact is already declared in mesh_system.ttl's ContentKind
-        # tree — this is the one format-level row whose output is NOT a phantom.
-        target_ontology_class="http://edgy-solutions.com/ontology/mesh#PDFArtifact",
-        domain_type=None,
-        passes=("identity.document_identity",),
-        outputs=("mesh:PDFArtifact",),
-        ingress_prefix="pdf",
-        file_suffixes=(".pdf",),
-    ),
-    # ``cad`` — the CAD drop. ARCHITECT AUTHORISATION 2026-10-13: "add the cad
-    # format row to KIND_MAPPING (architect authorisation, cite this)". Placed
-    # beside ``pdf`` rather than with the other format rows because the
-    # ontology pairs them: ``mesh:CADArtifact`` is "the drop-box's SECOND case,
-    # alongside PDF (invincible-agent ADR-0041 §8's `ContentKind` pairing)".
-    #
-    # THE OUTPUT CLASS IS NOT A PHANTOM, and that is the one thing worth
-    # checking before adding a row. ``mesh:CADArtifact`` is declared —
-    # ``invincible-agent/setup/ontologies/mesh_system.ttl:808``, ``a owl:Class ;
-    # rdfs:subClassOf mesh:Artifact ; rdfs:label "CAD Artifact"`` — so unlike
-    # ``mesh:EngineeringDocumentArtifact`` and its two siblings this row owes
-    # Lane 1 nothing and goes nowhere near ``PHANTOM_OUTPUTS``.
-    #
-    # The same TTL comment prescribes this row's shape rather than leaving it
-    # to taste: "Same selection rule as the PDF kind: declared via
-    # `manifest.metadata.content_kind`, resolved to this class, never
-    # LLM-classified." So: declaration-only selection, and the class as the
-    # target the declared string resolves to.
-    #
-    # NO DOMAIN, under the 2026-10-02 ruling that governs every format row
-    # here: a file format is not an origin. A STEP or DWG reaches this repo
-    # from design, manufacturing and sustainment alike, and the geometry says
-    # nothing about which.
-    #
-    # NOT ALIASED TO ``engineering-document``, in either direction. The
-    # architect's 2026-10-02 words were "Don't alias it to CAD; an engineering
-    # document is not a CAD artifact" — said of the engineering-document leaf,
-    # and the asymmetry does not exist, so a CAD drop does not borrow that
-    # leaf either. Each takes its own.
-    #
-    # WHAT THIS ROW UNBLOCKS, AND WHAT IT DOES NOT. It closes the halt: a drop
-    # declaring ``content_kind: cad`` now resolves to a row instead of raising
-    # ``UnclassifiableContentKindError`` at the invincible-agent ADR-0041 kind guard. It does
-    # NOT make a CAD drop ingest. ``ingress_user_sensor``'s ``s3_filter`` is
-    # ``^ingress-user/pdf/[0-9a-f]{64}/[^/]+\.pdf$``, which rejects
-    # ``ingress-user/cad/<64hex>/part.step`` BY DESIGN (the D2 fix — a CAD drop
-    # must never reach the PDF parser), so no run launches for one today. A
-    # CAD-side sensor and extractor are separate work and are not ordered.
-    #
-    # The format guard at ``document_parser.py:221`` stays exactly as it is: it
-    # refuses ``domain_type in ("pdf", "cad")`` as a SEMANTIC domain. This row
-    # is the other half of that same statement — ``cad`` is a legitimate
-    # CONTENT KIND and an illegitimate DOMAIN — and the two halves live in the
-    # two places that enforce them.
-    "cad": ContentKindEntry(
-        kind_source_value="cad",
-        kind="cad",
-        extractor_config="",
-        baml_function="",
-        target_ontology_class="http://edgy-solutions.com/ontology/mesh#CADArtifact",
-        domain_type=None,
-        # NOT ``identity.document_identity``, and the reason is the input, not
-        # the intent. That pass takes PAGE TEXTS and anchors on title-block
-        # labels; a STEP/DWG payload has no page text at all, so declaring it
-        # would register a pass that cannot run on this kind's own input and
-        # would resolve to a callable, hiding that fact from
-        # ``tests/test_passes_registry.py``. Same resolution as the ``xml``
-        # row: declare the pass this kind needs and list it UNBUILT until it
-        # exists.
-        passes=("cad.cad_document_identity",),
-        outputs=("mesh:CADArtifact",),
-    ),
-    "engineering-document": ContentKindEntry(
-        kind_source_value="engineering-document",
-        kind="engineering-document",
-        extractor_config="",
-        baml_function="",
-        target_ontology_class=(
-            "http://edgy-solutions.com/ontology/mesh#EngineeringDocumentArtifact"
-        ),
-        domain_type=None,
-        passes=("identity.document_identity",),
-        outputs=("mesh:EngineeringDocumentArtifact",),
-    ),
-    "doors-export": ContentKindEntry(
-        kind_source_value="doors-export",
-        kind="doors-export",
-        extractor_config="",
-        baml_function="",
-        target_ontology_class=(
-            "http://edgy-solutions.com/ontology/mesh#DoorsExportArtifact"
-        ),
-        domain_type=None,
-        # NOT ``identity.document_identity``: that pass scans everything it is
-        # given for title-block labels, so a requirement whose OBJECT TEXT
-        # reads "Contract No: ..." would be read as the module's identity.
-        # ``identity_from_doors_text`` scopes the read to the preamble above
-        # the column-header row. Sealed by
-        # tests/test_passes_dispatch.py::test_doors_object_text_contract_line_is_not_the_identity
-        passes=("identity.identity_from_doors_text", "doors.requirements_rows"),
-        outputs=("mesh:DoorsExportArtifact",),
-    ),
-    # STEP AP242 and DXF: CAD file formats, identity pass only (no extraction).
-    # domain_type=None is deliberate: under the 2026-10-02 ruling a FILE FORMAT
-    # IS NOT AN ORIGIN. A STEP or DXF file can come from any system of record,
-    # exactly as the pdf / xml / doors-export rows argue. Reached only by an
-    # explicit declaration; an unregistered CAD format (iges, sldprt, ...) still
-    # HALTS as UnclassifiableContentKindError.
-    "step-ap242": ContentKindEntry(
-        kind_source_value="step-ap242",
-        kind="step-ap242",
-        extractor_config="",
-        baml_function="",
-        target_ontology_class=(
-            "http://edgy-solutions.com/ontology/mesh#StepAp242Artifact"
-        ),
-        domain_type=None,
-        passes=("cad.step_ap242_identity",),
-        outputs=("mesh:StepAp242Artifact",),
-    ),
-    "dxf": ContentKindEntry(
-        kind_source_value="dxf",
-        kind="dxf",
-        extractor_config="",
-        baml_function="",
-        target_ontology_class=(
-            "http://edgy-solutions.com/ontology/mesh#DxfArtifact"
-        ),
-        domain_type=None,
-        passes=("cad.dxf_identity",),
-        outputs=("mesh:DxfArtifact",),
-    ),
-    # ``xml`` is the generic XML drop: an XML document that is NOT an S1000D
-    # data module. It exists because without it such a drop HALTS. The S1000D
-    # 3xx planning types are the measured case -- they carry 320 types under
-    # the bare root, so the row that classifies a data module cannot classify
-    # them, and invincible-agent ADR-0021 §3 then (correctly) refuses the drop entirely.
-    #
-    # IT DOES NOT WEAKEN THE HALT for an undeclared drop. A kind is reached
-    # only by an explicit ``metadata.content_kind: xml`` or by a path whose
-    # segment after the domain IS ``xml`` (``_derive_from_path`` requires
-    # ``parts[0] == domain_type``). A file that declares nothing and sits at no
-    # such path still halts, which is the behaviour invincible-agent ADR-0021 is protecting.
-    #
-    # It also does not shadow ``s1000d-data-module``: precedence is metadata
-    # first, and a drop that declares ``s1000d-data-module`` gets that row. A
-    # data module DECLARED as ``xml`` would take the generic path -- that is a
-    # mis-declaration at the seam, not something this table can detect, and the
-    # resolver deliberately never second-guesses a declaration by sniffing the
-    # file.
-    #
-    # NO DOMAIN, under the same 2026-10-02 ruling as pdf/engineering-document/
-    # doors-export: a file format is not an origin. "XML" says even less about
-    # provenance than "PDF" does -- S1000D, DITA, IADS, MIL-STD-40051 and a
-    # DOORS export are all XML and belong to different systems of record. If
-    # the format-level kinds were ever going to assert a domain, this is the row
-    # that shows why they cannot.
-    "xml": ContentKindEntry(
-        kind_source_value="xml",
-        kind="xml",
-        extractor_config="",
-        baml_function="",
-        target_ontology_class="http://edgy-solutions.com/ontology/mesh#XMLArtifact",
-        domain_type=None,
-        # NOT ``identity.document_identity``, and the difference matters.
-        # That pass takes PAGE TEXTS and is anchored on title-block labels
-        # (``Document No.:`` and the aliases beside it). An XML document has
-        # neither pages nor title-block lines: its identity is in elements and
-        # attributes. Declaring the title-block pass here would not fail --
-        # it would run and find nothing, which is the failure mode this repo
-        # keeps re-learning (a stubbed call and a missing prompt file both read
-        # as a near-pass). So the row declares the pass it ACTUALLY needs,
-        # which is not built, and admits that in UNBUILT_PASSES.
-        passes=("xml.xml_document_identity",),
-        outputs=("mesh:XMLArtifact",),
-        ingress_prefix="xml",
-        file_suffixes=(".xml",),
-    ),
+    key: _entry_from_file(row)
+    for key, row in load_kind_files(unbuilt=UNBUILT_PASSES).items()
 }
 
 

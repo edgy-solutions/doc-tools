@@ -1,0 +1,49 @@
+{
+  "schema": "playbook-structure-fixture/1",
+  "fixture": "05_restart_report_scheduler",
+  "md_sha256": "34a24386349dca04e9d456173cb5ba77041fc60b9d78afd6a43e916b0a6e62ac",
+  "repo": "example-playbooks",
+  "path": "runbooks/restart-report-scheduler.md",
+  "scope": "ops-internal",
+  "probes": "two ordered lists in one section, split by a paragraph; a sub-section with a list of its own",
+  "procedures": [
+    {
+      "heading_line": 3,
+      "heading": "Restart",
+      "heading_path": ["Restart the report scheduler", "Restart"],
+      "steps": [
+        {"path": [1], "lines": [5, 5], "text": "Stop the scheduler with `schedctl stop`."},
+        {"path": [2], "lines": [6, 6], "text": "Clear the lock file."},
+        {"path": [3], "lines": [10, 10], "text": "Start the scheduler with `schedctl start`."},
+        {"path": [4], "lines": [11, 11], "text": "Confirm the next run time on the status page."}
+      ]
+    },
+    {
+      "heading_line": 13,
+      "heading": "Check",
+      "heading_path": ["Restart the report scheduler", "Restart", "Check"],
+      "steps": [
+        {"path": [1], "lines": [15, 15], "text": "Open the last report and confirm it is dated today."}
+      ]
+    }
+  ],
+  "not_procedures": [
+    {"heading_line": 1, "why": "a heading with no body of its own"}
+  ],
+  "not_steps": [],
+  "warnings": [],
+  "not_warnings": [],
+  "terms": [],
+  "not_terms": [],
+  "conservation": {
+    "markers": {"warning": 0, "caution": 0, "note": 0, "untyped": 0},
+    "warning_pieces": 0,
+    "procedure_list_items": 5,
+    "steps": 5,
+    "terms": 0
+  },
+  "rulings": [
+    {"case": "two ordered lists in one section's own body", "expected": "one procedure for the section; its steps run 1 to 4 across both lists", "basis": "structure contract §9 F6"},
+    {"case": "a sub-section with a list of its own", "expected": "a procedure of its own; the parent's procedure holds only its own body's items", "basis": "structure contract §9 F6"}
+  ]
+}

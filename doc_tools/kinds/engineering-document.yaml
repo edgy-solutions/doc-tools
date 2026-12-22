@@ -1,0 +1,10 @@
+kind_source_value: engineering-document
+kind: engineering-document
+domain_type: null
+passes:
+  - identity.document_identity
+outputs:
+  - mesh:EngineeringDocumentArtifact
+target_ontology_class: http://invincible-agent/mesh#EngineeringDocumentArtifact
+extractor_config: ''
+baml_function: ''

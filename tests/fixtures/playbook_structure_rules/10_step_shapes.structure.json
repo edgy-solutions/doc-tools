@@ -1,0 +1,399 @@
+{
+  "schema": "playbook-structure-golden/1",
+  "md": "playbook_structure_rules/10_step_shapes.md",
+  "md_sha256": "643ef781d6c491ac28515f8a36f66de5d84df96904d241ac8f25856d4a4b51fc",
+  "doc_id": "playbooks.10_step_shapes",
+  "outcome": "pieces",
+  "counts": {
+    "section": 6,
+    "procedure": 3,
+    "step": 15,
+    "warning": 1
+  },
+  "pieces": [
+    {
+      "kind": "section",
+      "id": "playbooks.10_step_shapes_10-step-shapes",
+      "parent": "playbooks.10_step_shapes",
+      "lines": [
+        1,
+        1
+      ],
+      "attrs": {
+        "heading": ""
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror",
+      "parent": "playbooks.10_step_shapes",
+      "lines": [
+        3,
+        3
+      ],
+      "attrs": {
+        "heading": "Reseed the ledger mirror"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror",
+      "lines": [
+        5,
+        25
+      ],
+      "attrs": {
+        "heading": "Reseed"
+      }
+    },
+    {
+      "kind": "procedure",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed",
+      "lines": [
+        5,
+        25
+      ],
+      "attrs": {
+        "step_count": 7
+      }
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure__step-001",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure",
+      "lines": [
+        7,
+        8
+      ],
+      "attrs": {
+        "ordinal": 1,
+        "path": [
+          1
+        ],
+        "marker": "1."
+      },
+      "text": "Stop the mirror\nand wait for it to report stopped."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure__step-002",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure",
+      "lines": [
+        9,
+        17
+      ],
+      "attrs": {
+        "ordinal": 2,
+        "path": [
+          2
+        ],
+        "marker": "2."
+      },
+      "text": "Clear the staging area:\n\n```sh\nmirrorctl clear --stage\n  1. this line is code\n```\n\n- Old snapshots go too.\n- The live area is untouched."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure__step-003",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure",
+      "lines": [
+        18,
+        18
+      ],
+      "attrs": {
+        "ordinal": 3,
+        "path": [
+          3
+        ],
+        "marker": "3)"
+      },
+      "text": "Start the reseed."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure__step-003-001",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure__step-003",
+      "lines": [
+        19,
+        19
+      ],
+      "attrs": {
+        "ordinal": 1,
+        "path": [
+          3,
+          1
+        ],
+        "marker": "1."
+      },
+      "text": "Pick the newest snapshot."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure__step-003-002",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure__step-003",
+      "lines": [
+        20,
+        20
+      ],
+      "attrs": {
+        "ordinal": 2,
+        "path": [
+          3,
+          2
+        ],
+        "marker": "2."
+      },
+      "text": "Confirm its checksum."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure__step-004",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure",
+      "lines": [
+        24,
+        24
+      ],
+      "attrs": {
+        "ordinal": 4,
+        "path": [
+          4
+        ],
+        "marker": "10."
+      },
+      "text": "Check the row count."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure__step-005",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__reseed__procedure",
+      "lines": [
+        25,
+        25
+      ],
+      "attrs": {
+        "ordinal": 5,
+        "path": [
+          5
+        ],
+        "marker": "11."
+      },
+      "text": "Reopen the mirror."
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror",
+      "lines": [
+        27,
+        44
+      ],
+      "attrs": {
+        "heading": "Nested"
+      }
+    },
+    {
+      "kind": "procedure",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested__procedure",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested",
+      "lines": [
+        27,
+        44
+      ],
+      "attrs": {
+        "step_count": 6
+      }
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested__procedure__step-001",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested__procedure",
+      "lines": [
+        29,
+        29
+      ],
+      "attrs": {
+        "ordinal": 1,
+        "path": [
+          1
+        ],
+        "marker": "1."
+      },
+      "text": "Open the panel."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested__procedure__step-001-001",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested__procedure__step-001",
+      "lines": [
+        30,
+        30
+      ],
+      "attrs": {
+        "ordinal": 1,
+        "path": [
+          1,
+          1
+        ],
+        "marker": "1."
+      },
+      "text": "Unlock it."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested__procedure__step-001-001-001",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested__procedure__step-001-001",
+      "lines": [
+        31,
+        31
+      ],
+      "attrs": {
+        "ordinal": 1,
+        "path": [
+          1,
+          1,
+          1
+        ],
+        "marker": "1."
+      },
+      "text": "Enter the code."
+    },
+    {
+      "kind": "warning",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested__warning-001",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested__procedure__step-001-001",
+      "lines": [
+        33,
+        33
+      ],
+      "attrs": {
+        "type": "caution",
+        "marker": "**Caution:**",
+        "attached_to": "step"
+      },
+      "text": "Three wrong codes lock the panel."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested__procedure__step-001-002",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested__procedure__step-001",
+      "lines": [
+        34,
+        34
+      ],
+      "attrs": {
+        "ordinal": 2,
+        "path": [
+          1,
+          2
+        ],
+        "marker": "2."
+      },
+      "text": "Lift the cover."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested__procedure__step-002",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested__procedure",
+      "lines": [
+        37,
+        38
+      ],
+      "attrs": {
+        "ordinal": 2,
+        "path": [
+          2
+        ],
+        "marker": "2."
+      },
+      "text": "Close the panel.\nand latch it."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested__procedure__step-003",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__nested__procedure",
+      "lines": [
+        44,
+        44
+      ],
+      "attrs": {
+        "ordinal": 3,
+        "path": [
+          3
+        ],
+        "marker": "3."
+      },
+      "text": "Log the visit."
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__check-twice",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror",
+      "lines": [
+        46,
+        52
+      ],
+      "attrs": {
+        "heading": "Check twice"
+      }
+    },
+    {
+      "kind": "procedure",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__check-twice__procedure",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__check-twice",
+      "lines": [
+        46,
+        52
+      ],
+      "attrs": {
+        "step_count": 2
+      }
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__check-twice__procedure__step-001",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__check-twice__procedure",
+      "lines": [
+        48,
+        48
+      ],
+      "attrs": {
+        "ordinal": 1,
+        "path": [
+          1
+        ],
+        "marker": "1."
+      },
+      "text": "Read the count."
+    },
+    {
+      "kind": "step",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__check-twice__procedure__step-002",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror__check-twice__procedure",
+      "lines": [
+        52,
+        52
+      ],
+      "attrs": {
+        "ordinal": 2,
+        "path": [
+          2
+        ],
+        "marker": "1."
+      },
+      "text": "Read it again."
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.10_step_shapes_reseed-the-ledger-mirror__no-list-here",
+      "parent": "playbooks.10_step_shapes_reseed-the-ledger-mirror",
+      "lines": [
+        54,
+        58
+      ],
+      "attrs": {
+        "heading": "No list here"
+      }
+    }
+  ]
+}

@@ -185,7 +185,7 @@ include = ["doc_tools*"]
 
 [tool.setuptools.package-data]
 # ship the telemetry mapping (read at runtime by doc_tools/telemetry.py) in the wheel
-doc_tools = ["config/*.yaml"]
+doc_tools = ["config/*.yaml", "kinds/*.yaml"]
 
 [tool.dagster]
 module_name = "doc_tools.definitions"

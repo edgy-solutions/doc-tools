@@ -182,7 +182,10 @@ def test_a_failed_rollup_raises_link_write_error_and_posts_link_write():
     assert len(posts) == 1
     kw = posts[0].kwargs
     assert kw["reason_code"] == "link_write"
-    assert kw["detail"].strip() and "rollup boom" in kw["detail"]
+    # A code and the type name, never the exception's text (ruling 2026-11-18).
+    # The roll-up only writes to a store, so the code is the store's (2026-12-15).
+    assert kw["detail"].startswith("store_write_failed") and "(RuntimeError)" in kw["detail"]
+    assert "rollup boom" not in kw["detail"]
 
 
 def test_a_failed_rollup_still_fails_the_run_without_an_ingest_id():

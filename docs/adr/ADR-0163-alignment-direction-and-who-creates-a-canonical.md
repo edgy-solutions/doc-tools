@@ -77,8 +77,14 @@ DRAFT, and `concepts.normalise` is built.**
   and **anything else falls through to a writing run** (`semantic_assets.py:466-473`:
   `status = mode if mode in ("dry", "propose") else "ok"`). A typo is not inert; it is `on`.
 - A failure of the per-course run **does not fail the ingest**: it is recorded as
-  `concept_alignment = "failed:<ExcType>: <msg>"` (`semantic_assets.py:474-476`) and the run is
-  green, so an alignment that never ran looks like one that found nothing.
+  `concept_alignment = "failed:<code> — <fixed sentence> (<ExcType>)"` (`semantic_assets.py:474-482`)
+  and the run is green, so an alignment that never ran looks like one that found nothing.
+  *Corrected 2026-12-14 (doc-tools #251, the architect via Chris):* this text was
+  `"failed:<ExcType>: <msg>"`, which carried up to 200 characters of the exception's message. A
+  message can hold a concept name, which is slide text, and a BAML error carries the model's prompt
+  and reply. Under the 2026-11-18 ruling a failure a person reads is a code and a bounded message,
+  so the entry now comes from `pass_failure.reason_phrase` and the message goes to the log only.
+  The decision above is unchanged; only the recorded wording is.
 - The cost of one writer is that unification is **deterministic and lexical**: no LLM, so a synonym
   with no shared token and no related term is never proposed (§10). wb's harmonizer could have
   guessed those; it also guessed wrong unauditably.

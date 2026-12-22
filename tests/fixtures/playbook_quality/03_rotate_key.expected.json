@@ -1,0 +1,203 @@
+{
+  "schema": "playbook-quality-fixture/1",
+  "fixture": "03_rotate_key.md",
+  "md_sha256": "81317776044b3efa722df63f4f8d53ba228591efde166a730b4f32ce200654bb",
+  "repo_path": "runbooks/03_rotate_key.md",
+  "doc_id": "playbooks.runbooks/03_rotate_key",
+  "title": "03_rotate_key",
+  "probes": [
+    "an H1 followed directly by an H3 (a skipped level)",
+    "the same heading text under two parents",
+    "the same heading text twice under one parent",
+    "closing hashes on a heading",
+    "inline code and emphasis in a heading",
+    "headings with no prose: a parent, and a trailing leaf"
+  ],
+  "outcome": "chunks",
+  "headings": [
+    {
+      "line": 3,
+      "level": 1,
+      "heading": "Rotate the signing key",
+      "path": [
+        "Rotate the signing key"
+      ],
+      "own_prose": false
+    },
+    {
+      "line": 5,
+      "level": 3,
+      "heading": "Find the current key",
+      "path": [
+        "Rotate the signing key",
+        "Find the current key"
+      ],
+      "own_prose": true
+    },
+    {
+      "line": 9,
+      "level": 2,
+      "heading": "Rollback",
+      "path": [
+        "Rotate the signing key",
+        "Rollback"
+      ],
+      "own_prose": true
+    },
+    {
+      "line": 13,
+      "level": 2,
+      "heading": "Rotate",
+      "path": [
+        "Rotate the signing key",
+        "Rotate"
+      ],
+      "own_prose": false
+    },
+    {
+      "line": 15,
+      "level": 3,
+      "heading": "Rollback",
+      "path": [
+        "Rotate the signing key",
+        "Rotate",
+        "Rollback"
+      ],
+      "own_prose": true
+    },
+    {
+      "line": 19,
+      "level": 3,
+      "heading": "Rollback",
+      "path": [
+        "Rotate the signing key",
+        "Rotate",
+        "Rollback"
+      ],
+      "own_prose": true
+    },
+    {
+      "line": 23,
+      "level": 2,
+      "heading": "Check `keyctl status` **twice**",
+      "path": [
+        "Rotate the signing key",
+        "Check `keyctl status` **twice**"
+      ],
+      "own_prose": true
+    },
+    {
+      "line": 27,
+      "level": 2,
+      "heading": "Notes",
+      "path": [
+        "Rotate the signing key",
+        "Notes"
+      ],
+      "own_prose": false
+    }
+  ],
+  "chunks": [
+    {
+      "kind": "preamble",
+      "lines": [
+        1,
+        1
+      ],
+      "heading": "03_rotate_key",
+      "heading_path": [
+        "03_rotate_key"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        5,
+        7
+      ],
+      "heading": "Find the current key",
+      "heading_path": [
+        "Rotate the signing key",
+        "Find the current key"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        9,
+        11
+      ],
+      "heading": "Rollback",
+      "heading_path": [
+        "Rotate the signing key",
+        "Rollback"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        15,
+        17
+      ],
+      "heading": "Rollback",
+      "heading_path": [
+        "Rotate the signing key",
+        "Rotate",
+        "Rollback"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        19,
+        21
+      ],
+      "heading": "Rollback",
+      "heading_path": [
+        "Rotate the signing key",
+        "Rotate",
+        "Rollback"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        23,
+        25
+      ],
+      "heading": "Check `keyctl status` **twice**",
+      "heading_path": [
+        "Rotate the signing key",
+        "Check `keyctl status` **twice**"
+      ]
+    }
+  ],
+  "not_headings": [],
+  "rulings": [
+    {
+      "case": "a heading with no prose of its own, leaf or not",
+      "expected": "no chunk; still a section in the outline",
+      "basis": "contract §3"
+    },
+    {
+      "case": "a skipped level",
+      "expected": "nests under the deepest open heading; no ancestor is invented",
+      "basis": "md_chunks module docstring (code, not the contract)"
+    },
+    {
+      "case": "closing hashes",
+      "expected": "stripped from the heading text (CommonMark)",
+      "basis": "md_chunks module docstring (code, not the contract)"
+    },
+    {
+      "case": "markup in a heading",
+      "expected": "kept verbatim: a heading must be a verbatim substring of the file",
+      "basis": "contract §3"
+    },
+    {
+      "case": "two sibling headings with the same text",
+      "expected": "two distinct sections and, with different prose, two chunks",
+      "basis": "md_chunks module docstring (code, not the contract)"
+    }
+  ]
+}

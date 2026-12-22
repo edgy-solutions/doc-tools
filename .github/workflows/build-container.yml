@@ -919,8 +919,9 @@ jobs:
     #
     # THE FIRES DO NOT RUN HERE, AND CANNOT. Every runner in this file is
     # `ubuntu-latest` on GitHub-hosted infrastructure. The corpus harness needs
-    # the header LLM at 192.168.1.126 and the vision model at
-    # 192.168.1.169:11434 (both RFC1918, one model at a time) and reads the
+    # the header LLM and the vision model on the LAN (both RFC1918, one model
+    # at a time; the address a fire actually dials is the sandbox override in
+    # charts/doc-tools/values-sandbox.yaml) and reads the
     # notices from `iagent-minio:9000`, an in-cluster DNS name. None of the
     # three is reachable from here, and a fire set is ~22 minutes x3. So the run
     # lives in an opt-in CronJob

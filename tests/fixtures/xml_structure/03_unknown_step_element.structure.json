@@ -1,0 +1,18 @@
+{
+ "schema": "xml-structure-golden/1",
+ "xml": "xml_structure/03_unknown_step_element.xml",
+ "xml_sha256": "842ab061f3ed604659f18a7b57abdc09a89fd9f48c3ab208a4bb4aa936e6d858",
+ "doc_id": "manuals.03_unknown_step_element",
+ "source_counts": {
+  "step": 1,
+  "not_read_step": 0,
+  "unknown_step": 1,
+  "warning": 0,
+  "caution": 0,
+  "note": 0
+ },
+ "outcome": "refused",
+ "checks": [
+  "unknown_step"
+ ]
+}

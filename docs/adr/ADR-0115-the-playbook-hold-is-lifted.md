@@ -1,6 +1,11 @@
 # ADR-0115 — the hold on `playbook` is lifted
 
-**Status:** accepted + built
+**Status:** accepted + built; **superseded in part, 2026-12-12** — the hold is back. Ruled by
+the architect: retrieval is the kind's purpose and nothing delivers a playbook, so `playbook`
+is in `HELD_OUT` again until a clone source with a recorded revision exists and one measured
+run shows chunks retrievable. The decision below is the record of 2026-11-07, not the current
+state. The pinning test is now `test_playbook_is_held_and_is_not_advertised`, and the hold is
+an entry in `doc_tools/api/kinds.py`, no longer a comment.
 **Date:** 2026-11-07 (held, ratified and lifted, the same day) · recorded 2026-11-18
 **Deciders:** Chris — the hold was this lane's, ratified and lifted in one ruling
 **Pin:** `2b9e6cbc61178f7086cceade8614dca4d736150a`
