@@ -245,3 +245,10 @@ def test_normalise_newlines_turns_crlf_and_lone_cr_into_lf():
     from doc_tools.utils.md_chunks import normalise_newlines
     assert normalise_newlines("a\r\nb\rc\nd\r\r\ne") == "a\nb\nc\nd\n\ne"
     assert "\r" not in normalise_newlines("\r\n\r\r\n")
+
+
+@pytest.mark.parametrize("rule", ["***", "___", "* * *", " _ _ _ ", "*****"])
+def test_a_rule_across_the_page_is_not_a_heading_line(rule):
+    """``***`` over ``---`` is two rules, not a title made of asterisks."""
+    text = f"# Top\n\nwords\n\n{rule}\n---\n\nmore words\n"
+    assert [h.heading for h in read_headings(text)] == ["Top"]

@@ -17,7 +17,8 @@ RULED 2026-12-22: a setext title (a line underlined with ``=`` or ``-``) is a
 title, the same as its ATX form: ``=`` is level 1, ``-`` is level 2. The
 heading is the ONE line directly above the underline, and that line must be
 paragraph text (not blank, indented at most three spaces, not an ATX heading,
-not an underline, not a list item or block quote, not in a fence, comment or
+not an underline, not a list item, block quote or rule across the page
+(``***``), not in a fence, comment or
 front matter, and still holding text once comments are cut). THIS BUILD'S
 CHOICE, NOT RULED: the line above the heading line must not be paragraph text
 either, so a paragraph of two or more lines followed by ``---`` stays prose
@@ -110,6 +111,8 @@ _CLOSING_HASHES = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
 _UNDERLINE = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
 _PARA_TEXT = re.compile(r"^ {0,3}\S")
 _LIST_OR_QUOTE = re.compile(r"^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)|^ {0,3}>")
+# A rule across the page: three or more of one of * _ - with only spaces between.
+_THEMATIC_BREAK = re.compile(r"^ {0,3}([*_-])[ \t]*(?:\1[ \t]*){2,}$")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _CODE_SPAN = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
 _COMMENT_OPEN = "<!--"
@@ -343,7 +346,7 @@ def _is_paragraph_text(line: _Line) -> bool:
         return False
     for seen in (line.raw, line.visible):
         if (_ATX.match(seen) or _UNDERLINE.match(seen)
-                or _LIST_OR_QUOTE.match(seen)):
+                or _LIST_OR_QUOTE.match(seen) or _THEMATIC_BREAK.match(seen)):
             return False
     return _PARA_TEXT.match(line.visible) is not None
 

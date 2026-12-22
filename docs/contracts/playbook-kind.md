@@ -253,7 +253,9 @@ The only chunker in the tree is `doc_tools/utils/xml_chunks.py` (graph → chunk
   * The heading is the **one line directly above the underline**. It must be
     paragraph text: not blank; indented at most three spaces; not an ATX
     heading; not itself an underline; not a list item (`-`, `*`, `+`, or `1.`
-    / `1)` then a space) or a block quote (`>`); not inside a fenced block, an
+    / `1)` then a space) or a block quote (`>`); not a rule across the page
+    (three or more of one of `*`, `_`, `-`, spaces allowed between, so `***`
+    over `---` is two rules); not inside a fenced block, an
     open HTML comment or front matter; and still holding text once comments
     are cut (a line holding only a comment is not a heading, as for ATX).
   * **This build's choice, not ruled:** the line above the heading line must
