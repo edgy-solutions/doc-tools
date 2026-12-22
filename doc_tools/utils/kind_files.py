@@ -221,6 +221,31 @@ def model_pass_exists(dotted: str) -> bool:
                           _text(BAML_CLIENT), re.MULTILINE))
 
 
+def model_pass_parameters(dotted: str) -> Optional[dict[str, object]]:
+    """The parameters of a model pass's generated function, read with ``ast``.
+
+    From the same text ``model_pass_exists`` reads, for the same reason: the
+    client is not imported at load. Only the sync client's method counts (the
+    stream and request classes repeat the names). ``self`` is left out and
+    ``baml_options`` stays in, so a caller can refuse it. None if the class or
+    the method cannot be found.
+    """
+    function = dotted.rpartition("::")[2]
+    if not BAML_CLIENT.is_file():
+        return None
+    for node in ast.parse(_text(BAML_CLIENT)).body:
+        if isinstance(node, ast.ClassDef) and node.name == "BamlSyncClient":
+            for item in node.body:
+                if isinstance(item, ast.FunctionDef) and item.name == function:
+                    args = item.args
+                    positional = args.posonlyargs + args.args
+                    defaults = ([_NO_DEFAULT] * (len(positional) - len(args.defaults))
+                                + list(args.defaults))
+                    return {a.arg: d for a, d in zip(positional, defaults)
+                            if a.arg != "self"}
+    return None
+
+
 def _check_pass(file: str, name: str, unbuilt: frozenset[str]) -> None:
     if _MODEL_PASS.match(name):
         exists = model_pass_exists
@@ -352,12 +377,11 @@ def _check_needs(file: str, uses: str, needs: dict, params: dict,
     where = f"passes: {uses}: needs"
     if not needs:
         return
-    if _MODEL_PASS.match(uses):
-        raise KindFileError(file, where, "a model pass takes no input from another pass yet")
     if uses in unbuilt:
         raise KindFileError(
             file, where, "the pass is unbuilt, so its parameters cannot be checked")
-    signature = python_pass_parameters(uses)
+    model_pass = bool(_MODEL_PASS.match(uses))
+    signature = model_pass_parameters(uses) if model_pass else python_pass_parameters(uses)
     if signature is None:
         raise KindFileError(
             file, where, "the pass is not one plain function, so its "
@@ -368,6 +392,10 @@ def _check_needs(file: str, uses: str, needs: dict, params: dict,
         if name in _document_names(supplies):
             raise KindFileError(
                 file, where, f"{name!r} comes from the document, not from another pass")
+        if model_pass and name == "baml_options":
+            raise KindFileError(
+                file, where, "baml_options belongs to the caller and cannot come "
+                             "from another pass")
         if name not in signature:
             raise KindFileError(
                 file, where, f"{name!r} is not a parameter of the pass "

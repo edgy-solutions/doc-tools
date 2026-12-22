@@ -213,7 +213,8 @@ def _bind(dotted: str, modname: str, fn, vocab: Mapping[str, object],
 def run_pass(dotted: str, ctx: PassContext, *,
              params: Mapping[str, object] | None = None,
              inputs: Mapping[str, object] | None = None,
-             id: str = "", elements_supplied: bool | None = None) -> PassResult:
+             id: str = "", elements_supplied: bool | None = None,
+             model=None) -> PassResult:
     """Run one declared pass. Contract defects raise; document defects record.
 
     ``params`` are the parameters the kind file set for this use of the pass;
@@ -221,8 +222,24 @@ def run_pass(dotted: str, ctx: PassContext, *,
     name; ``id`` is what the kind calls it, and defaults to the pass's name.
     ``elements_supplied`` is whether the kind supplies ``elements``; None (no
     kind) means it is bound when the context carries it.
+
+    ``model`` is the opt-in to run a model pass (``<file>.baml::<Function>``):
+    a callable ``model(function_name) -> ModelCallSetup`` the CALLER supplies,
+    which owns the prompt and the type builder (``doc_tools/passes/model.py``).
+    With None a model pass is not called and is recorded ``baml``, as always.
     """
     id = id or dotted
+    if "::" in dotted and dotted not in UNBUILT_PASSES and model is not None:
+        if params:
+            raise PassContractError(
+                f"pass {dotted!r} is a model pass and takes no parameters, so "
+                f"the parameters {sorted(params)} set for it would be dropped")
+        from doc_tools.passes.model import call_model_pass
+        # The caller's runner is NOT inside a try: if it raises (a missing
+        # prompt), that is a configuration failure and propagates.
+        setup = model(dotted.rpartition("::")[2])
+        return call_model_pass(dotted, _vocabulary(ctx, elements_supplied),
+                               inputs or {}, setup, id=id)
     # Not run: never resolved and never called. Parameters or inputs given to
     # a pass that is not run are a registration defect: they would be dropped
     # unseen.
@@ -270,7 +287,8 @@ def run_pass(dotted: str, ctx: PassContext, *,
 
 
 def run_passes_for_kind(kind: str, ctx: PassContext, *,
-                        only: Collection[str] | None = None) -> tuple[PassResult, ...]:
+                        only: Collection[str] | None = None,
+                        model=None) -> tuple[PassResult, ...]:
     """Run every pass the kind's row declares, in declared order.
 
     The row documents its order as meaningful, so it is preserved. An unknown
@@ -285,6 +303,10 @@ def run_passes_for_kind(kind: str, ctx: PassContext, *,
     It exists because course's render and normalise passes take inputs no
     vocabulary name supplies yet and wait for step 6 of the declared-passes plan;
     remove it then.
+
+    ``model`` runs the kind's model passes (see ``run_pass``). With None they
+    are recorded ``baml`` and never called, and a ``needs`` on one is not
+    evaluated (it is not ``skipped``): nothing about the run changes.
     """
     entry = _lookup(kind)
     if entry is None:
@@ -325,7 +347,9 @@ def run_passes_for_kind(kind: str, ctx: PassContext, *,
         if step.id in done:
             raise PassContractError(
                 f"kind {kind!r} gives two passes the id {step.id!r}")
-        if missing:
+        if model is None and "::" in step.uses and step.uses not in UNBUILT_PASSES:
+            done[step.id] = run_pass(step.uses, ctx, id=step.id)
+        elif missing:
             # The needed value does not exist, so the pass is not called with
             # a stand-in. The run goes on: a later pass may need nothing.
             done[step.id] = PassResult(name=step.uses, id=step.id,
@@ -333,5 +357,5 @@ def run_passes_for_kind(kind: str, ctx: PassContext, *,
         else:
             done[step.id] = run_pass(step.uses, ctx, params=copy.deepcopy(dict(step.params)),
                                      inputs=inputs, id=step.id,
-                                     elements_supplied=supplied)
+                                     elements_supplied=supplied, model=model)
     return tuple(done.values())
