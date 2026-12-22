@@ -1,7 +1,7 @@
 {
   "schema": "playbook-structure-golden/1",
   "md": "playbook_structure_rules/09_marker_forms.md",
-  "md_sha256": "31904a6399f02190c528b5345adb1e04561db1da626be51a83313114972d4765",
+  "md_sha256": "7e0b72866ee0a6b36191040dd9a1d0ae9b2f27ec5cf5d4e32fb5075f36d23de2",
   "doc_id": "playbooks.09_marker_forms",
   "outcome": "pieces",
   "counts": {
