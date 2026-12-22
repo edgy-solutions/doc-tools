@@ -5,6 +5,6 @@ passes:
   - cad.dxf_identity
 outputs:
   - mesh:DxfArtifact
-target_ontology_class: http://edgy-solutions.com/ontology/mesh#DxfArtifact
+target_ontology_class: http://invincible-agent/mesh#DxfArtifact
 extractor_config: ''
 baml_function: ''

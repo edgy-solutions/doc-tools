@@ -12,6 +12,6 @@ passes:
   - cad.step_ap242_identity
 outputs:
   - mesh:StepAp242Artifact
-target_ontology_class: http://edgy-solutions.com/ontology/mesh#StepAp242Artifact
+target_ontology_class: http://invincible-agent/mesh#StepAp242Artifact
 extractor_config: ''
 baml_function: ''

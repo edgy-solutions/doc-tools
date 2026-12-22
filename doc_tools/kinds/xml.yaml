@@ -40,7 +40,7 @@ passes:
   - xml.xml_document_identity
 outputs:
   - mesh:XMLArtifact
-target_ontology_class: http://edgy-solutions.com/ontology/mesh#XMLArtifact
+target_ontology_class: http://invincible-agent/mesh#XMLArtifact
 extractor_config: ''
 baml_function: ''
 ingress_prefix: xml
