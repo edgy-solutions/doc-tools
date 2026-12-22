@@ -1,0 +1,10 @@
+{
+ "calls": [],
+ "case": "c7_no_elements",
+ "describe": "elements empty: [] and no call",
+ "generated_from_commit": "8f454268dad8d275c0e4a1aad97c07932fdcf710",
+ "misses": [],
+ "output": [],
+ "printed": [],
+ "unused": 0
+}

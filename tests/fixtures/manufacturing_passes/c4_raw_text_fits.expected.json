@@ -1,0 +1,61 @@
+{
+ "calls": [
+  [
+   "ExtractWorkInstructions",
+   "d1562a503083cdbfb719ef7087aa3bc3f6a9f5885893a89df9c3183d68629150"
+  ]
+ ],
+ "case": "c4_raw_text_fits",
+ "describe": "global pass raises once (prompt lookup), the document fits: one call on full_text",
+ "generated_from_commit": "8f454268dad8d275c0e4a1aad97c07932fdcf710",
+ "misses": [],
+ "output": [
+  {
+   "base_extraction": {
+    "content": "",
+    "level": 0,
+    "node_id": "toy-doc-1",
+    "page_start": 0,
+    "title": "Full Manufacturing Plan"
+   },
+   "domain_augmentation": {
+    "assessment": {
+     "outsourceable": true,
+     "proprietary_score": 0.5
+    },
+    "steps": [
+     {
+      "action_verb": "Wipe",
+      "consumables": [
+       "Solvent Q"
+      ],
+      "estimated_duration_minutes": null,
+      "figure_references": [],
+      "hazard_class": null,
+      "instruction_text": "Wipe the toy housing with a lint-free cloth (2.1).",
+      "internal_part_numbers": [],
+      "is_safety_critical": false,
+      "is_value_added": false,
+      "justification": "Cleaning only.",
+      "material_and_hardware_slang": [],
+      "military_and_industry_standards": [],
+      "procedure_id": "1000",
+      "process_category": "Transformation",
+      "required_cert": null,
+      "standard_ref": null,
+      "step_id": "2.1",
+      "tooling": [
+       "Cloth Gripper"
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "printed": [
+  "[ManufacturingPlugin] Using Markdown pre-processor on 1 elements",
+  "[ManufacturingPlugin] Global pass failed, falling back to raw text chunking: synthetic prompt lookup failure",
+  "[ManufacturingPlugin] Document fits in context (900 chars)"
+ ],
+ "unused": 0
+}
