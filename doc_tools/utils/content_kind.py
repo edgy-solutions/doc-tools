@@ -96,6 +96,11 @@ class PassStep:
     params: tuple[tuple[str, object], ...] = ()
     needs: tuple[tuple[str, str], ...] = ()
 
+    def __hash__(self) -> int:
+        # A parameter value may be a list or a mapping, which cannot be hashed,
+        # so the hash leaves the values out. Equal steps still hash equal.
+        return hash((self.id, self.uses, tuple(n for n, _ in self.params), self.needs))
+
 
 @dataclass(frozen=True)
 class ContentKindEntry:
