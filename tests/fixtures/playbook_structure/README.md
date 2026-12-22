@@ -20,7 +20,7 @@ pins them. Nothing here runs a model, an ingest or a store.
 | --- | --- |
 | `01_restore_cache` | the contract's §8 example, copied byte for byte: one term, a procedure of three steps, a warning block before the list and a caution line after it |
 | `02_rotate_signing_key` | steps written all as `1.`; a step with a continuation line; ordered sub-steps; the `1)` style; prose around a list; a bulleted checklist; a numbered line in a code fence |
-| `03_replace_storage_node` | all six listed markers; a warning on a section, on a procedure and inside a step; `> [!TIP]` and `**Danger:**` (untyped); a bold label not on the list (`**Owner:**`); a marker mid-paragraph; an alert in a code fence; a dangerous sentence with no marker |
+| `03_replace_storage_node` | all six listed markers; a warning on a section, on a procedure and inside a step; `> [!TIP]`, `**Danger:**` and `**DANGER:**` (untyped); a bold label not on the list (`**Owner:**`); a marker mid-paragraph; an alert in a code fence; a dangerous sentence with no marker |
 | `04_rebalance_message_bus` | a bulleted glossary; a term named `Note`; a definition list with a two-line definition; a term-shaped line outside any glossary |
 | `05_restart_report_scheduler` | two ordered lists in one section; a sub-section with a list of its own |
 

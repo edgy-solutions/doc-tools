@@ -1,11 +1,11 @@
 {
   "schema": "playbook-structure-fixture/1",
   "fixture": "03_replace_storage_node",
-  "md_sha256": "1283609256c232649bf51e7c2215927511643369f0e577a467d91abefb16344b",
+  "md_sha256": "3cfd8b5f220a62a950387a2d312347d22dc67ac832c825dd06253b36544a8bb6",
   "repo": "example-playbooks",
   "path": "runbooks/replace-storage-node.md",
   "scope": "ops-internal",
-  "probes": "all six listed markers; a warning on a section, on a procedure and inside a step; an alert with an unlisted word; **Danger:** (untyped); a bold label not on the list; a marker in the middle of a paragraph; an alert inside a code fence; a dangerous sentence with no marker",
+  "probes": "all six listed markers; a warning on a section, on a procedure and inside a step; an alert with an unlisted word; **Danger:** and **DANGER:** (untyped); a bold label not on the list; a marker in the middle of a paragraph; an alert inside a code fence; a dangerous sentence with no marker",
   "procedures": [
     {
       "heading_line": 5,
@@ -53,6 +53,9 @@
      "attached_to": {"kind": "procedure", "heading_line": 18}},
     {"type": "untyped", "marker": "**Danger:**", "lines": [34, 34],
      "text": "the replacement node draws power as soon as it is seated.",
+     "attached_to": {"kind": "section", "heading_line": 32}},
+    {"type": "untyped", "marker": "**DANGER:**", "lines": [47, 47],
+     "text": "the old node's tray stays live until its breaker is off.",
      "attached_to": {"kind": "section", "heading_line": 32}}
   ],
   "not_warnings": [
@@ -64,8 +67,8 @@
   "terms": [],
   "not_terms": [],
   "conservation": {
-    "markers": {"warning": 2, "caution": 1, "note": 2, "untyped": 2},
-    "warning_pieces": 7,
+    "markers": {"warning": 2, "caution": 1, "note": 2, "untyped": 3},
+    "warning_pieces": 8,
     "procedure_list_items": 5,
     "steps": 5,
     "terms": 0
@@ -75,6 +78,7 @@
     {"case": "an alert block whose word is not on the list (> [!TIP])", "expected": "a warning piece of type untyped, counted", "basis": "structure contract §5"},
     {"case": "the declared marker list", "expected": "> [!WARNING], > [!CAUTION], > [!NOTE], and a paragraph starting **Warning:**, **Caution:** or **Note:**", "basis": "structure contract §9 F1"},
     {"case": "a paragraph starting **Danger:**, in any letter case", "expected": "a warning piece of type untyped, counted", "basis": "structure contract §9 F2"},
+    {"case": "**DANGER:** in capitals", "expected": "an untyped warning, its letter case folded to decide the type and its marker kept as written", "basis": "structure contract §9 F2"},
     {"case": "a bold label at the start of a paragraph that is not on the list (**Owner:**)", "expected": "plain prose: Danger is the only bold word added beyond the listed three", "basis": "structure contract §9 F2"},
     {"case": "a dangerous sentence with no marker", "expected": "no structural warning; a model may propose one", "basis": "structure contract §5"},
     {"case": "**Caution:** in the middle of a paragraph", "expected": "not a marker", "basis": "structure contract §5"},
