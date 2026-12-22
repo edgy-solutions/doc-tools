@@ -88,11 +88,13 @@ class RefreshDecl:
 @dataclass(frozen=True)
 class PassStep:
     """One use of a pass by a kind: what the kind calls it, the pass's name,
-    and the parameters the kind file sets, as ``(name, value)`` pairs."""
+    the parameters the kind file sets, as ``(name, value)`` pairs, and the
+    parameters that receive an earlier pass's value, as ``(name, id)`` pairs."""
 
     id: str
     uses: str
     params: tuple[tuple[str, object], ...] = ()
+    needs: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -333,7 +335,8 @@ def _entry_from_file(row: dict) -> ContentKindEntry:
     if fields.get("refresh") is not None:
         fields["refresh"] = RefreshDecl(**fields["refresh"])
     fields["steps"] = tuple(
-        PassStep(id=step["id"], uses=step["uses"], params=tuple(step["with"].items()))
+        PassStep(id=step["id"], uses=step["uses"], params=tuple(step["with"].items()),
+                 needs=tuple(step["needs"].items()))
         for step in fields.pop("steps"))
     return ContentKindEntry(**fields)
 
