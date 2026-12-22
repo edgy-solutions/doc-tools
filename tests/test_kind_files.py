@@ -140,11 +140,43 @@ def test_a_model_pass_that_exists_loads(tmp_path):
     assert load_kind_file(_write(tmp_path, passes=[MODEL_PASS]))["passes"] == [MODEL_PASS]
 
 
-def test_an_extractor_config_and_function_may_be_empty_or_named(tmp_path):
-    row = load_kind_file(_write(tmp_path))
-    assert (row["extractor_config"], row["baml_function"]) == ("", "")
-    row = load_kind_file(_write(tmp_path, extractor_config="x_default", baml_function="Fn"))
-    assert (row["extractor_config"], row["baml_function"]) == ("x_default", "Fn")
+def test_a_function_may_be_empty_or_named(tmp_path):
+    assert load_kind_file(_write(tmp_path))["baml_function"] == ""
+    assert load_kind_file(_write(tmp_path, baml_function="Fn"))["baml_function"] == "Fn"
+
+
+# ---- extractor_config: absent, or a name the loader can resolve --------------
+
+def test_an_extractor_config_may_be_left_out_or_empty(tmp_path):
+    assert load_kind_file(_write(tmp_path))["extractor_config"] == ""
+    assert load_kind_file(_write(tmp_path, extractor_config=...))["extractor_config"] == ""
+
+
+def test_an_extractor_config_the_loader_cannot_resolve_is_refused(tmp_path):
+    err = _refused(_write(tmp_path, extractor_config="x_default"))
+    assert err.key == "extractor_config"
+    assert "'x_default'" in err.message and "cannot resolve" in err.message
+
+
+def test_a_resolvable_extractor_config_loads(tmp_path, monkeypatch):
+    monkeypatch.setattr(kind_files, "EXTRACTOR_CONFIGS", frozenset({"x_default"}))
+    row = load_kind_file(_write(tmp_path, extractor_config="x_default"))
+    assert row["extractor_config"] == "x_default"
+
+
+def test_a_legacy_name_is_tolerated_on_its_own_row_only(tmp_path):
+    # "sample" is not the row "manufacturing_default" was written on.
+    err = _refused(_write(tmp_path, extractor_config="manufacturing_default"))
+    assert err.key == "extractor_config"
+
+
+def test_no_extractor_config_resolves_today_and_the_legacy_names_are_these_five():
+    assert kind_files.EXTRACTOR_CONFIGS == frozenset()
+    named = {key: row["extractor_config"]
+             for key, row in load_kind_files(unbuilt=UNBUILT_PASSES).items()
+             if row["extractor_config"]}
+    assert named == kind_files.LEGACY_EXTRACTOR_CONFIGS
+    assert len(named) == 5
 
 
 def test_an_empty_pass_list_is_left_to_the_registration_model(tmp_path):
@@ -203,10 +235,10 @@ def test_a_missing_required_key_is_refused(tmp_path, key):
     assert (err.key, err.message) == (key, "is missing")
 
 
-def test_the_required_keys_are_these_eight():
+def test_the_required_keys_are_these_seven():
     assert [k for k, (required, _) in kind_files.KEYS.items() if required] == [
         "kind_source_value", "kind", "domain_type", "passes", "outputs",
-        "target_ontology_class", "extractor_config", "baml_function"]
+        "target_ontology_class", "baml_function"]
 
 
 def test_every_field_of_a_row_is_a_key_a_file_may_carry():

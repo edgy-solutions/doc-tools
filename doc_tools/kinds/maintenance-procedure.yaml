@@ -28,11 +28,9 @@
 # (``OURS_ONLY`` in tests/test_overlay_kind_drift.py). Registration needs the
 # owner's word before it merges.
 #
-# ``extractor_config`` is ``maintenance_default``, following ``manufacturing_default``
-# and ``s1000d_default``. No extractor config exists for maintenance and
-# nothing reads the string (a label, as the others are); it is non-empty only
-# because tests/test_content_kind.py requires a name on any row that declares
-# a BAML pass. ``baml_function`` is the function name.
+# ``extractor_config`` is left out: no extractor config exists for maintenance,
+# and a row never names one that does not exist (ruled 2026-12-22; the loader
+# refuses a name it cannot resolve). ``baml_function`` is the function name.
 
 kind_source_value: maintenance-procedure
 kind: maintenance-procedure
@@ -43,6 +41,5 @@ outputs:
   - mro:Procedure
   - mro:ProcedureStep
 target_ontology_class: https://spec.industrialontologies.org/ontology/maintenance/MaintenanceReferenceOntology/Procedure
-extractor_config: maintenance_default
 baml_function: ExtractMaintenanceProcedures
 ingress_prefix: null
