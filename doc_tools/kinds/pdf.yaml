@@ -9,7 +9,7 @@ outputs:
   - mesh:PDFArtifact
 # mesh:PDFArtifact is already declared in mesh_system.ttl's ContentKind
 # tree — this is the one format-level row whose output is NOT a phantom.
-target_ontology_class: http://edgy-solutions.com/ontology/mesh#PDFArtifact
+target_ontology_class: http://invincible-agent/mesh#PDFArtifact
 extractor_config: ''
 baml_function: ''
 ingress_prefix: pdf
