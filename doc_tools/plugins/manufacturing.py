@@ -63,11 +63,60 @@ class ManufacturingPlugin(AugmentationPlugin):
         "http://edgy-solutions.com/ontology/mfg#WorkInstruction"
     )
 
+    #: The model pass the kind file declares for this plugin's one kind.
+    _MODEL_PASS = "manufacturing.baml::ExtractWorkInstructions"
+
     def __init__(self, domain_type: str, target_ontology_class: Optional[str] = None):
         super().__init__(domain_type)
         self.target_ontology_class = (
             target_ontology_class or self._DEFAULT_TARGET_ONTOLOGY_CLASS_URI
         )
+
+    def _type_builder(self, config: Any) -> Any:
+        """The type builder for one call: enum values from ``config`` plus the overlay."""
+        from doc_tools.baml_client.type_builder import TypeBuilder
+
+        tb = TypeBuilder()
+        roles = [r.strip() for r in getattr(config, "valid_personnel_roles", "QC Inspector, Journeyman, Safety Officer").split(",")]
+        hazards = [h.strip() for h in getattr(config, "valid_hazard_classes", "1.1D, 1.3C, Hazmat 3, Biohazard").split(",")]
+        categories = [c.strip() for c in getattr(config, "valid_process_categories", "Transformation, Inspection, Movement, Rework, Critical Safety Hold").split(",")]
+        for r in roles: tb.PersonnelRole.add_value(r)
+        for h in hazards: tb.HazardClass.add_value(h)
+        for c in categories: tb.ProcessCategory.add_value(c)
+        # Inject proprietary overlay fields (from the MANUFACTURING_OVERLAY_SPEC
+        # secret) onto the @@dynamic ManufacturingStep; no-op when unset.
+        overlay.inject_proprietary_properties(tb, overlay.active_overlay())
+        return tb
+
+    def _extract(self, chunk_text: str, dynamic_instructions: str, tb: Any) -> Any:
+        """One ``ExtractWorkInstructions`` call, made by the dispatcher (ADR-0104 step 5).
+
+        The kind file declares the model pass; this plugin supplies what is its
+        own: the prompt (``dynamic_instructions``) and the type builder ``tb``.
+        A refused result is raised with the call's own error text, so each
+        caller's ``except`` prints and behaves exactly as it did when the call
+        was made here.
+        """
+        from doc_tools.passes.dispatch import PassContext, run_passes_for_kind
+        from doc_tools.passes.model import ModelCallSetup
+
+        results = run_passes_for_kind(
+            "work-instruction", PassContext(text=chunk_text),
+            model=lambda function: ModelCallSetup(
+                arguments={"system_instructions": dynamic_instructions},
+                options={"tb": tb}))
+        result = next((r for r in results if r.name == self._MODEL_PASS), None)
+        if result is None:
+            raise RuntimeError(
+                f"the kind 'work-instruction' declares no pass {self._MODEL_PASS!r}; "
+                f"the kind file and the plugin disagree")
+        if result.status == "ok":
+            return result.value
+        if result.status == "refused":
+            raise Exception(result.error)
+        raise RuntimeError(
+            f"{self._MODEL_PASS} was {result.status!r}, not run; "
+            f"the kind file and the plugin disagree")
 
     def execute_global_pass(self, all_chunks: List[Dict[str, Any]], max_chars: int, config: Any) -> List[Any]:
         """
@@ -100,32 +149,15 @@ class ManufacturingPlugin(AugmentationPlugin):
         if current_chunk:
             safe_chunks.append(current_chunk)
 
-        # 3. Process each safe chunk through BAML
-        from doc_tools.baml_client.sync_client import b
-        from doc_tools.baml_client.type_builder import TypeBuilder
-        
+        # 3. Process each safe chunk through the dispatcher
         baml_responses = []
         for i, chunk_text in enumerate(safe_chunks):
             print(f"[ManufacturingPlugin] Processing Markdown chunk {i+1}/{len(safe_chunks)}")
-            
-            tb = TypeBuilder()
-            roles = [r.strip() for r in getattr(config, "valid_personnel_roles", "QC Inspector, Journeyman, Safety Officer").split(",")]
-            hazards = [h.strip() for h in getattr(config, "valid_hazard_classes", "1.1D, 1.3C, Hazmat 3, Biohazard").split(",")]
-            categories = [c.strip() for c in getattr(config, "valid_process_categories", "Transformation, Inspection, Movement, Rework, Critical Safety Hold").split(",")]
-            for r in roles: tb.PersonnelRole.add_value(r)
-            for h in hazards: tb.HazardClass.add_value(h)
-            for c in categories: tb.ProcessCategory.add_value(c)
-            # Inject proprietary overlay fields (from the MANUFACTURING_OVERLAY_SPEC
-            # secret) onto the @@dynamic ManufacturingStep; no-op when unset.
-            overlay.inject_proprietary_properties(tb, overlay.active_overlay())
-
+            # Built outside the try, as before: a failure to build it is not a
+            # failed chunk, it reaches process_fulltext's global-pass handler.
+            tb = self._type_builder(config)
             try:
-                partial = b.ExtractWorkInstructions(
-                    text=chunk_text,
-                    system_instructions=dynamic_instructions,
-                    baml_options={"tb": tb}
-                )
-                baml_responses.append(partial)
+                baml_responses.append(self._extract(chunk_text, dynamic_instructions, tb))
             except Exception as e:
                 print(f"[ManufacturingPlugin] Extraction failed on chunk {i+1}: {e}")
                 
@@ -180,24 +212,8 @@ class ManufacturingPlugin(AugmentationPlugin):
                     step_id_format=config.step_id_format
                 )
 
-                from doc_tools.baml_client.sync_client import b
-                from doc_tools.baml_client.type_builder import TypeBuilder
-                
                 def run_baml(txt):
-                    tb = TypeBuilder()
-                    roles = [r.strip() for r in config.valid_personnel_roles.split(",")]
-                    hazards = [h.strip() for h in config.valid_hazard_classes.split(",")]
-                    categories = [c.strip() for c in config.valid_process_categories.split(",")]
-                    for r in roles: tb.PersonnelRole.add_value(r)
-                    for h in hazards: tb.HazardClass.add_value(h)
-                    for c in categories: tb.ProcessCategory.add_value(c)
-                    overlay.inject_proprietary_properties(tb, overlay.active_overlay())
-
-                    return b.ExtractWorkInstructions(
-                        text=txt,
-                        system_instructions=dynamic_instructions,
-                        baml_options={"tb": tb}
-                    )
+                    return self._extract(txt, dynamic_instructions, self._type_builder(config))
 
                 if len(full_text) <= max_chars:
                     print(f"[ManufacturingPlugin] Document fits in context ({len(full_text)} chars)")
