@@ -313,6 +313,12 @@ def test_the_phantom_outputs_are_exactly_the_two_owed_by_lane_1():
         # leaf besides PDF that Lane 1 already shipped, so the `cad` row owes
         # them nothing and must NOT appear in PHANTOM_OUTPUTS.
         "mesh:CADArtifact",
+        # Declared by the platform on 2026-12-22, at the commit pinned in
+        # tests/pins/invincible-agent.ref: the document leaf under
+        # mesh:PDFArtifact, the two CAD formats under mesh:CADArtifact.
+        "mesh:GeneralDocumentArtifact",
+        "mesh:StepAp242Artifact",
+        "mesh:DxfArtifact",
     }
     all_outputs = {o for e in KIND_MAPPING.values() for o in e.outputs}
     assert all_outputs - declared_curies == set(PHANTOM_OUTPUTS)
