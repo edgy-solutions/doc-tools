@@ -9,10 +9,26 @@ runs on the same bytes is worse than none, because it is checkable and wrong.
 
 What is split, and what is a chunk
 ----------------------------------
-ATX headings (``#`` .. ``######``) are the structure. A heading inside a fenced
-code block (three backticks or three tildes) is NOT one: a shell comment in a
-runbook step is not a section. Setext headings (underlined) are not recognized;
-the contract says ATX.
+ATX headings (``#`` .. ``######``) and setext titles are the structure. A
+heading inside a fenced code block (three backticks or three tildes) is NOT
+one: a shell comment in a runbook step is not a section.
+
+RULED 2026-12-22: a setext title (a line underlined with ``=`` or ``-``) is a
+title, the same as its ATX form: ``=`` is level 1, ``-`` is level 2. The
+heading is the ONE line directly above the underline, and that line must be
+paragraph text (not blank, indented at most three spaces, not an ATX heading,
+not an underline, not a list item or block quote, not in a fence, comment or
+front matter, and still holding text once comments are cut). THIS BUILD'S
+CHOICE, NOT RULED: the line above the heading line must not be paragraph text
+either, so a paragraph of two or more lines followed by ``---`` stays prose
+(CommonMark would read the whole paragraph as the heading; the verbatim rule
+reads a heading from one line). The underline belongs to the heading: it is in
+the chunk's text, and it is not the heading's own prose, so a setext heading
+followed by nothing but its underline gets no chunk.
+
+RULED 2026-12-22: line endings are normalised to LF before chunking
+(``\\r\\n`` and a lone ``\\r`` both become ``\\n``), and spans count on the
+normalised text. No heading, chunk text or id carries a carriage return.
 
 RULED 2026-12-17, two more places a ``#`` line is never a heading:
 
@@ -86,11 +102,14 @@ from __future__ import annotations
 import hashlib
 import posixpath
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 _ATX = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$")
 _CLOSING_HASHES = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
+_UNDERLINE = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
+_PARA_TEXT = re.compile(r"^ {0,3}\S")
+_LIST_OR_QUOTE = re.compile(r"^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)|^ {0,3}>")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _CODE_SPAN = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
 _COMMENT_OPEN = "<!--"
@@ -121,12 +140,19 @@ class UnclosedCommentError(MarkdownChunkError):
 
 @dataclass(frozen=True)
 class MdHeading:
-    """One ATX heading as read, with enough to verify it against the source."""
+    """One heading, ATX or setext, as read, with enough to verify it against the source."""
 
     level: int
     heading: str           # the text after the hashes, closing hashes removed
     heading_source: str    # the whole printed line, verbatim
     line: int              # 0-based line index in the source
+    setext: bool = False   # read from a line plus an underline on the next line
+
+    @property
+    def body_start(self) -> int:
+        """The first line that can be the heading's own prose: the underline
+        of a setext heading belongs to the heading."""
+        return self.line + (2 if self.setext else 1)
 
 
 @dataclass(frozen=True)
@@ -204,6 +230,15 @@ class _Line:
     structural: bool        # may be a heading: not front matter, fence or comment
     dropped: bool           # front matter, or emptied by cutting a comment
     fence: str = ""         # "open", "in" or "close" for a fenced code block line
+    setext: int = 0         # level, on the text line of a setext heading
+    underline: bool = False  # the underline line of a setext heading
+
+
+def normalise_newlines(text: str) -> str:
+    """``\\r\\n`` and a lone ``\\r`` become ``\\n``. RULED 2026-12-22: every
+    reader of the text starts here, so spans count on the same lines for LF
+    and CRLF files and no carriage return reaches a heading or a chunk."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _cut_pieces(raw: str, inside: bool) -> tuple[list[str], bool]:
@@ -259,7 +294,7 @@ def _scan(text: str) -> list[_Line]:
     (open to the end of the file) would cut every later line out of every
     chunk and report nothing.
     """
-    lines = text.splitlines()
+    lines = normalise_newlines(text).splitlines()
     front = front_matter_lines(lines)
     out: list[_Line] = []
     fence: Optional[str] = None
@@ -299,6 +334,38 @@ def _scan(text: str) -> list[_Line]:
         out.append(_Line(raw, raw, False, False, where))
     if in_comment:
         raise UnclosedCommentError(opened_on + 1)
+    return _mark_setext(out)
+
+
+def _is_paragraph_text(line: _Line) -> bool:
+    """A line a paragraph, and so a setext heading, can be made of."""
+    if not line.structural or line.dropped:
+        return False
+    for seen in (line.raw, line.visible):
+        if (_ATX.match(seen) or _UNDERLINE.match(seen)
+                or _LIST_OR_QUOTE.match(seen)):
+            return False
+    return _PARA_TEXT.match(line.visible) is not None
+
+
+def _mark_setext(lines: list[_Line]) -> list[_Line]:
+    """Tag each setext heading's text line and underline line.
+
+    The text line must be paragraph text and the line above it must not be:
+    this build reads a heading from one line, so a longer paragraph followed
+    by an underline stays prose.
+    """
+    out = list(lines)
+    for i in range(1, len(lines)):
+        under = _UNDERLINE.match(lines[i].raw)
+        if under is None or not lines[i].structural or lines[i].dropped:
+            continue
+        if not _is_paragraph_text(lines[i - 1]):
+            continue
+        if i >= 2 and _is_paragraph_text(lines[i - 2]):
+            continue
+        out[i - 1] = replace(lines[i - 1], setext=1 if under.group(1)[0] == "=" else 2)
+        out[i] = replace(lines[i], underline=True)
     return out
 
 
@@ -307,7 +374,7 @@ def _joined(scanned: list[_Line], start: int, end: int) -> str:
 
 
 def read_headings(text: str) -> list[MdHeading]:
-    """Every ATX heading in ``text``, in order.
+    """Every ATX and setext heading in ``text``, in order.
 
     Not a heading: a ``#`` line inside a fenced code block, inside an HTML
     comment, or inside YAML front matter (the last two RULED 2026-12-17).
@@ -318,12 +385,24 @@ def read_headings(text: str) -> list[MdHeading]:
         if not line.structural:
             continue
         raw = line.raw
+        if line.setext:
+            found.append(MdHeading(level=line.setext, heading=_setext_text(raw),
+                                   heading_source=raw.rstrip(), line=index,
+                                   setext=True))
+            continue
         read = _heading_of(raw)
         if read is None:
             continue
         found.append(MdHeading(level=read[0], heading=read[1],
                                heading_source=raw.rstrip(), line=index))
     return found
+
+
+def _setext_text(raw: str) -> str:
+    """The text of a setext heading line: comments cut as an ATX heading's
+    are (same pieces, same gap closing), then stripped."""
+    pieces, _ = _cut_pieces(raw, False)
+    return (_close_gaps(pieces) if len(pieces) > 1 else pieces[0]).strip()
 
 
 def _heading_of(raw: str) -> Optional[tuple[int, str]]:
@@ -347,8 +426,11 @@ def _verify(heading: MdHeading, text: str) -> None:
         # A comment may have been cut from the line, so the heading is not a
         # substring of it. It must be exactly what the line reads as: a
         # heading that still held the comment's text fails here.
-        read = _heading_of(source)
-        found = read is not None and read[1] == heading.heading
+        if heading.setext:
+            found = _setext_text(source) == heading.heading
+        else:
+            read = _heading_of(source)
+            found = read is not None and read[1] == heading.heading
     else:
         found = heading.heading in source
     if source not in text or not found:
@@ -365,6 +447,7 @@ def layout(text: str, doc_id: str) -> list[MdNode]:
     they cannot disagree. A level that skips a depth nests under the deepest open
     heading rather than inventing an ancestor.
     """
+    text = normalise_newlines(text)
     headings = read_headings(text)
     for h in headings:
         _verify(h, text)
@@ -417,6 +500,7 @@ def split_markdown(text: str, doc_id: str, title: str = "") -> list[dict]:
     if not text.strip():
         raise MarkdownChunkError(f"{doc_id}: no text to chunk")
 
+    text = normalise_newlines(text)
     nodes = layout(text, doc_id)
     scanned = _scan(text)
     if not nodes:
@@ -459,7 +543,7 @@ def split_markdown(text: str, doc_id: str, title: str = "") -> list[dict]:
     for i, node in enumerate(nodes):
         h = node.heading
         end = nodes[i + 1].heading.line if i + 1 < len(nodes) else len(scanned)
-        own = _joined(scanned, h.line + 1, end)
+        own = _joined(scanned, h.body_start, end)
         if not own:
             continue            # no prose of its own, so nothing to retrieve
         body = _joined(scanned, h.line, end)

@@ -162,7 +162,8 @@ pattern from the row's `file_suffixes` (§1.3).
 The only chunker in the tree is `doc_tools/utils/xml_chunks.py` (graph → chunks).
 **There is no markdown chunker and no heading splitter.** The build adds one:
 
-* Split on **ATX headings** (`#`…`######`); one chunk per heading **that has
+* Split on **ATX headings** (`#`…`######`) and **setext titles** (see the
+  setext rule below); one chunk per heading **that has
   prose of its own**, with the ancestor headings carried as the heading path.
   **REVISED 2026-11-07** — this said "one chunk per *leaf* heading", which left
   text under a non-leaf heading in no chunk at all. See the two rules below.
@@ -245,6 +246,38 @@ The only chunker in the tree is `doc_tools/utils/xml_chunks.py` (graph → chunk
   * A file that is front matter and nothing else **raises**: there is nothing
     to cite.
   * Nothing reads the front matter's values. That is not ruled here.
+* **A setext title is a title. RULED 2026-12-22.** A line underlined with `=`
+  or `-` is a heading, the same as its ATX form: `=` is level 1, `-` is level 2.
+  An underline is up to three leading spaces, then only `=` or only `-`
+  (one or more), then optional trailing spaces and tabs.
+  * The heading is the **one line directly above the underline**. It must be
+    paragraph text: not blank; indented at most three spaces; not an ATX
+    heading; not itself an underline; not a list item (`-`, `*`, `+`, or `1.`
+    / `1)` then a space) or a block quote (`>`); not inside a fenced block, an
+    open HTML comment or front matter; and still holding text once comments
+    are cut (a line holding only a comment is not a heading, as for ATX).
+  * **This build's choice, not ruled:** the line above the heading line must
+    not be paragraph text either (it is absent, blank, the end of front
+    matter, a heading, an underline, a fence close, or a line that is not
+    paragraph text by the list above). So a paragraph of two or more lines
+    followed by `---` is **not** a heading; it and its `---` stay prose.
+    CommonMark would read the whole paragraph as the heading; the verbatim
+    rule here reads a heading from one line.
+  * A `---` that opens or closes front matter is front matter, never an
+    underline: front matter is decided first.
+  * The heading is the line, stripped, with comments cut exactly as an ATX
+    heading's are. Its line number is the text line's, and the chunk's span
+    starts there. The underline belongs to the heading: it is in the chunk's
+    text verbatim, and it is **not** the heading's own prose, so a setext
+    heading followed by nothing but its underline gets no chunk. The verbatim
+    invariant holds unchanged for the text line.
+* **Line endings are normalised to LF before chunking, and spans count on the
+  normalised text. RULED 2026-12-22.** `\r\n` and a lone `\r` both become `\n`
+  at the entry of the chunker and of the structure extractor. An LF file, a
+  CRLF file and a lone-CR file of the same content give the same headings, line
+  numbers, chunk texts and chunk ids, and no output carries a `\r`. (Lines
+  are still split with Python's `str.splitlines()`, which also splits on form
+  feed, U+2028 and other separators; that is not ruled here.)
 
 `doc_id`: the existing convention on this very path is the DDS asset's
 `f"{repo_name}.{repo_path}"`. A playbook `doc_id` should be built the same way,
