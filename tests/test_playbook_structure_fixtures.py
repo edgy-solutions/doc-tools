@@ -61,7 +61,7 @@ DECIDED = {
 }
 BASES = (
     {f"structure contract §{n}" for n in (2, 3, 4, 5, 6, 8)}
-    | {f"structure contract §9 F{n}" for n in range(1, 10)}
+    | {f"structure contract §9 F{n}" for n in range(1, 13)}
     | {"UNRULED: proposed by tr"}
 )
 
@@ -74,7 +74,8 @@ LOOSE_MARKER = re.compile(r"\[![A-Za-z]+\]|\*\*[A-Za-z]+:\*\*|\*\*(?:Warning|Cau
 GLOSS = re.compile(r"^(?:[-*+] +)?\*\*(?P<term>[^*]+)\*\*: +(?P<def>\S.*)$")
 DEFINITION = re.compile(r"^: +(?P<def>\S.*)$")
 LISTED_ALERT = {"WARNING": "warning", "CAUTION": "caution", "NOTE": "note"}
-LISTED_BOLD = {"Warning": "warning", "Caution": "caution", "Note": "note"}
+# Danger is the one hazard word added; it carries no type of its own (contract §9 F2).
+LISTED_BOLD = {"Warning": "warning", "Caution": "caution", "Note": "note", "Danger": "untyped"}
 GLOSSARY_HEADINGS = {"terms", "glossary"}
 WARNING_TYPES = ("warning", "caution", "note", "untyped")
 
@@ -227,15 +228,15 @@ def derive_warnings(doc: Doc, procedures: dict[int, list[dict]]) -> list[dict]:
                 parts.append(body[1:] if body.startswith(" ") else body)
                 last = j
                 j += 1
-            wtype = LISTED_ALERT.get(a.group("word"), "untyped")
+            wtype = LISTED_ALERT.get(a.group("word").upper(), "untyped")
             marker = f"> [!{a.group('word')}]"
-        elif b and b.group("word") in LISTED_BOLD and (i == 1 or doc.blank(i - 1) or ATX.match(doc.line(i - 1))):
+        elif b and b.group("word").capitalize() in LISTED_BOLD and (i == 1 or doc.blank(i - 1) or ATX.match(doc.line(i - 1))):
             parts, last, j = [b.group("rest")], i, i + 1
             while j <= doc.n and not doc.blank(j) and not ATX.match(doc.line(j)):
                 parts.append(doc.line(j).strip())
                 last = j
                 j += 1
-            wtype = LISTED_BOLD[b.group("word")]
+            wtype = LISTED_BOLD[b.group("word").capitalize()]
             marker = f"**{b.group('word')}:**"
         else:
             continue

@@ -19,6 +19,6 @@
   },
   "rulings": [
     {"case": "two aligned pieces whose values agree", "expected": "no conflict edge; both shown; neither marked as disagreeing", "basis": "structure contract §4"},
-    {"case": "the read order of two agreeing pieces", "expected": "none: precedence orders a disagreement, and there is none", "basis": "UNRULED: proposed by tr"}
+    {"case": "the read order of two agreeing pieces", "expected": "none: nothing is ordered, and neither piece is marked as disagreeing", "basis": "structure contract §4"}
   ]
 }

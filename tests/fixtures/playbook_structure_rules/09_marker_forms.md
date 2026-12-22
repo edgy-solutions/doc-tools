@@ -30,7 +30,7 @@ A sentence that mentions a **Warning:** in the middle is not a marker.
 **Owner:** the relay team. A bold label that is not on the list.
 **Warning:** not at the start of a paragraph.
 
-**Danger:** not on the list.
+**Important:** not on the list.
 
 WARNING: bare capitals are not on the list.
 
