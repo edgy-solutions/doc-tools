@@ -1,12 +1,13 @@
 # ADR-0212 — dynamic Cypher is bounded to a label name; every value is a parameter
 
-**Status:** accepted
+**Status:** accepted; partially built — every dynamic Cypher site is found and accounted for by
+`tests/test_dynamic_cypher_sites.py`; 24 interpolation keys are listed there as known unbounded
 **Date:** not recorded; in force as a standing guardrail · recorded 2026-11-18
 **Deciders:** not recorded; stated in `AGENTS.md` §Safety Guardrails (`AGENTS.md:60`)
 **Pin:** `2b9e6cbc61178f7086cceade8614dca4d736150a`
 **Source:** `AGENTS.md:61` — a one-line guardrail, which was the **only** written statement of
-this ruling; its one enforcement is the docstring and assertions at
-`tests/test_provenance_invariant.py:96-107`
+this ruling; enforced for one fragment at `tests/test_provenance_invariant.py:96-107` and, for
+every dynamic Cypher site in `doc_tools/`, by `tests/test_dynamic_cypher_sites.py`
 **Related:** [ADR-0104](ADR-0104-a-new-domain-is-a-schema-and-a-plugin.md) (where a domain label
 comes from), [ADR-0121](ADR-0121-a-null-domain-type-is-not-a-defect.md)
 
@@ -40,7 +41,7 @@ parameterised natively** (`AGENTS.md:61`).
   `Document`/`Chunk` rather than `None` in the query text.
 - **Every value is a `$`-parameter.** Ids, titles, dates, text — all of it, including values that
   look safe.
-- The invariant is asserted, for the one fragment that has a test:
+- The invariant is asserted, for the fragment with its own test (the repo-wide site test is described under Consequences):
   `test_the_fragment_parameterises_every_value` checks that the generated Cypher contains **no
   quote character at all**, on the reasoning that a literal value could not be written without
   one, and that each field appears as `$`-parameter
@@ -50,8 +51,20 @@ parameterised natively** (`AGENTS.md:61`).
 
 - The quote-character assertion is the useful trick to copy: it is a one-line, whole-fragment
   check that needs no parser and cannot be satisfied by a query that inlines a value.
-- It covers **one** fragment. The 65 label interpolations counted above have no equivalent test;
-  the rule holds there by review only.
+- It covered **one** fragment when this ADR was recorded; it is now tested repo-wide by
+  `tests/test_dynamic_cypher_sites.py`. That test parses every `.py` under `doc_tools/` with
+  `ast`, finds every dynamic Cypher site (f-string, `.format`, `%`, or `+` with a non-literal
+  operand, whose literal text is Cypher and not SPARQL), and requires each interpolated
+  expression to have an entry saying why it is bounded. At this change it finds **150**
+  interpolations (149 f-string, 1 `%`; no `.format` or `+` site exists) in **55** distinct
+  (file, function, expression) keys. **31** are in the `BOUNDED` table, **28** verified
+  mechanically (module constant, declared `IngestionConfig` label field, or a name bound from a
+  named validator before use) and **3** marked `reviewed`, justifiable only by reading. **24** are
+  in `KNOWN_UNBOUNDED`: `domain_label` (the next bullet) and the names of the proprietary overlay
+  loaded from `MANUFACTURING_OVERLAY_SPEC`, which no validator checks. A new unlisted site, a
+  stale entry, a mechanical reason that stops holding, or any change to the `KNOWN_UNBOUNDED`
+  count fails the test. The test finds the sites and pins what they interpolate; it does not
+  fix the unbounded ones.
 - **Where the rule as written and the tree disagree — a row for [DEBT.md](DEBT.md).** The
   guardrail names `config.graph_node_label` ("etc"). The widest interpolated name is not a
   config field at all: `self.domain_label` is a property derived at runtime from the plugin's

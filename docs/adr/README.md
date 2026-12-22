@@ -254,7 +254,7 @@ component records, one flow record, and this repo's half of the not-established 
 | [ADR-0209 — session files are placed, never committed](ADR-0209-session-files-are-placed-never-committed.md) | accepted |
 | [ADR-0210 — worktrees live outside the scratchpad](ADR-0210-worktrees-live-outside-the-scratchpad.md) | accepted |
 | [ADR-0211 — the Dockerfile is generated inside the workflow](ADR-0211-the-dockerfile-is-generated-in-the-workflow.md) | built |
-| [ADR-0212 — dynamic Cypher is bounded to one interpolated name](ADR-0212-dynamic-cypher-is-bounded-to-one-name.md) | accepted |
+| [ADR-0212 — dynamic Cypher is bounded to one interpolated name](ADR-0212-dynamic-cypher-is-bounded-to-one-name.md) | accepted; partially built |
 
 ### Retractions and standing cautions
 
