@@ -141,13 +141,14 @@ class DocumentPlugin(AugmentationPlugin):
     # ------------------------------------------------------------------
     def to_graph_queries(self, nodes: List[DocumentNode], config: Any,
                          doc_id: str = "", image_prefix: str = "") -> Tuple[List, List]:
-        """Cypher for the section tier. No SPARQL: the output class is a phantom.
+        """Cypher for the section tier. No SPARQL yet.
 
-        ``outputs=("mesh:GeneralDocumentArtifact",)`` has no ``owl:Class`` yet
-        (it is in ``PHANTOM_OUTPUTS``, owed by Lane 1), and emitting triples
-        against an undeclared class writes data no shape can validate. The
-        SPARQL arm is empty for that reason and not because the domain has no
-        use for it.
+        ``outputs=("mesh:GeneralDocumentArtifact",)`` was a phantom until the
+        platform declared the class on 2026-12-22. A cluster holds it only
+        after its next ontology refresh, and emitting triples against a class
+        the store has not loaded writes data no shape can validate. The SPARQL
+        arm stays empty until that refresh and an order to fill it, and not
+        because the domain has no use for it.
         """
         cypher: List = []
         if self._outline is None:

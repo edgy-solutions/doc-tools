@@ -131,6 +131,28 @@ HELD_OUT = {
         ),
         "ruled": "2026-12-12",
     },
+    #: `maintenance-procedure` IS REGISTERED HELD, RULED 2026-12-22 (ADR-0104
+    #: step 4). The row exists so the maintenance plugin's model pass has a
+    #: declaration; it has no ingress prefix and no suffix, so nothing delivers
+    #: a drop as this kind.
+    "maintenance-procedure": {
+        "reason": (
+            "no sensor, job or asset delivers a drop as this kind; it is "
+            "registered so the maintenance plugin's pass has a declaration"
+        ),
+        "evidence": (
+            "the row declares ingress_prefix null and no file_suffixes, and "
+            "no sensor names the kind; no maintenance procedure has been "
+            "ingested through a path that names it"
+        ),
+        "unblocks_when": (
+            "a measured end-to-end run of a maintenance procedure drop "
+            "through a sensor that names the kind, and the owner's word -- "
+            "then delete this entry, in the same commit as the measurement "
+            "that justifies it"
+        ),
+        "ruled": "2026-12-22",
+    },
 }
 
 
