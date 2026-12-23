@@ -55,7 +55,15 @@
       "title": "Bench Reports"
     },
     "domain_augmentation": {
-      "rules": []
+      "rules": [
+        {
+          "applicable_hazard_class": null,
+          "manual_reference": "SYN-STORES 4-2 Section 5.2",
+          "rule_description": "Tell the stores lead when a bench is full.",
+          "rule_type": "Reporting",
+          "target_metric": null
+        }
+      ]
     }
   }
 ]

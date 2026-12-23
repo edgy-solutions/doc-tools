@@ -249,19 +249,24 @@ def test_coerced_responses_are_never_strict_json(plugin):
     assert not any(_strictly_json(call.response) for call in recording.calls)
 
 
-def test_compliance_coerced_third_section_is_emptied_by_its_trailing_sentence():
-    # The trap the third section pins: a fenced block with one item the parser
-    # must drop, then a sentence after the block, comes out with NO rules, the
-    # complete item included. Without the sentence the complete item survives.
-    # This is the parser's scoring as installed, not a rule anyone wrote.
+def test_compliance_coerced_third_section_keeps_its_complete_rule_and_the_plugin_drops_the_other():
+    # The third section: a fenced block of two items, the second without a
+    # rule_description, then a sentence after the block. The parser keeps both
+    # items, sentence or no sentence; the plugin, not the parser, drops the one
+    # without a description and keeps the complete one. (Before #295 the
+    # parser dropped BOTH when the sentence was there.)
     from doc_tools.baml_client import sync_client
     response = _recording("compliance", "coerced").calls[2].response
     block, sentence = response.rsplit("```", 1)
-    assert sentence.strip() and _expected("compliance", "coerced")[2]["domain_augmentation"] == {
-        "rules": []}
+    assert sentence.strip()
     parse = getattr(sync_client.b.parse, PLUGINS["compliance"]["parse"])
-    assert parse(response).rules == []
-    assert len(parse(block + "```").rules) == 1
+    for text in (response, block + "```"):
+        rules = parse(text).rules
+        assert [rule.rule_description is None for rule in rules] == [False, True]
+    kept = _expected("compliance", "coerced")[2]["domain_augmentation"]["rules"]
+    assert len(kept) == 1
+    assert kept[0]["manual_reference"] == parse(response).rules[0].manual_reference
+    assert kept[0]["rule_description"] is not None
 
 
 @pytest.mark.parametrize("plugin", sorted(PLUGINS))
