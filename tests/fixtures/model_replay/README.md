@@ -65,9 +65,9 @@ does, not rules anyone wrote:
 * Section 3: a fenced block of two items, the second without a
   `rule_description`, then a sentence after the block. **No rules come out,
   the complete item included.** Without the sentence the complete item
-  survives; without the incomplete item it survives too. The test checks both
-  halves against the parser, so a parser change that alters this shows here
-  first.
+  survives; without the incomplete item it survives too (measured by hand).
+  The test checks the response with and without its sentence against the
+  parser, so a parser change that alters this shows here first.
 
 ## Changing a golden
 
