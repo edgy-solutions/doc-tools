@@ -84,5 +84,9 @@ whitespace run is one space and the ends are stripped, both sides) and
 - Decision 3: a `not_found` step is kept as a `step` piece marked
   `origin: model`, `review: unreviewed`, with the result in
   `attrs["containment"]`. Nothing is refused or dropped.
+- A model-found piece's id is `<doc_id>#model-<procedure_id>/<step_id>`, and
+  the n-th repeat of the same pair (n >= 2) ends in `~n`. A model numbers
+  steps again in each procedure, and overlapping chunks can return a step
+  twice, so a step id alone is not unique. Both ids are kept in `attrs`.
 - Nothing in the pipeline calls it yet. Counts on real output need recorded
   model output or a model host; neither is present.

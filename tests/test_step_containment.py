@@ -48,9 +48,9 @@ def test_count_unknown_raises():
 
 
 STEPS = [
-    {"step_id": "s1", "instruction_text": "Remove the four bolts."},
-    {"step_id": "s2", "instruction_text": "Tighten   the\nnuts."},
-    {"step_id": "s3", "instruction_text": "Lift the cover clear."},
+    {"procedure_id": "p1", "step_id": "s1", "instruction_text": "Remove the four bolts."},
+    {"procedure_id": "p1", "step_id": "s2", "instruction_text": "Tighten   the\nnuts."},
+    {"procedure_id": "p1", "step_id": "s3", "instruction_text": "Lift the cover clear."},
 ]
 
 
@@ -75,7 +75,24 @@ def test_plan_text_is_step_only_and_folded():
 
 def test_plan_accepts_objects():
     class S:
+        procedure_id = "p"
         step_id = "a"
         instruction_text = "Replace the gasket."
     (p,) = plan_model_found_pieces([S()], SRC, "d")
     assert p.attrs["containment"] == "found"
+
+
+def test_plan_ids_name_the_procedure_and_number_repeats():
+    # A model numbers steps again in each procedure, and overlapping chunks can
+    # return the same step twice: neither may give two pieces one id.
+    steps = [
+        {"procedure_id": "p1", "step_id": "1", "instruction_text": "Remove the four bolts."},
+        {"procedure_id": "p2", "step_id": "1", "instruction_text": "Lift the cover clear."},
+        {"procedure_id": "p1", "step_id": "1", "instruction_text": "Remove the four bolts."},
+    ]
+    ps = plan_model_found_pieces(steps, SRC, "d")
+    assert [p.piece_id for p in ps] == ["d#model-p1/1", "d#model-p2/1", "d#model-p1/1~2"]
+    assert [p.attrs["procedure_id"] for p in ps] == ["p1", "p2", "p1"]
+    # The same input gives the same ids: a review stays on its piece.
+    assert [p.piece_id for p in plan_model_found_pieces(steps, SRC, "d")] == [
+        p.piece_id for p in ps]

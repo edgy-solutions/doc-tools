@@ -57,14 +57,26 @@ def _get(step, name):
 
 def plan_model_found_pieces(steps: Sequence, source_text: str,
                             doc_id: str) -> list:
-    """One kind="step" Piece per step, in input order; none dropped."""
+    """One kind="step" Piece per step, in input order; none dropped.
+
+    The id names the procedure as well as the step: a model numbers steps
+    "1", "2", ... again in every procedure, so a step id alone repeats. The
+    same pair can also come back twice (overlapping chunks), so the n-th
+    repeat of a pair, n >= 2, ends in "~n". Every id is unique in the list.
+    """
     pieces = []
+    seen: dict[tuple[str, str], int] = {}
     for step in steps:
+        procedure_id = str(_get(step, "procedure_id"))
         step_id = str(_get(step, "step_id"))
+        n = seen[(procedure_id, step_id)] = seen.get((procedure_id, step_id), 0) + 1
+        piece_id = f"{doc_id}#model-{procedure_id}/{step_id}"
+        if n > 1:
+            piece_id += f"~{n}"
         text = _fold(_get(step, "instruction_text") or "")
         pieces.append(Piece(
             kind="step",
-            piece_id=f"{doc_id}#model-{step_id}",
+            piece_id=piece_id,
             parent_id=doc_id,
             section_id="",
             heading_path=(),
@@ -76,6 +88,6 @@ def plan_model_found_pieces(steps: Sequence, source_text: str,
             attrs={"origin": "model", "review": "unreviewed",
                    "containment": containment(
                        _get(step, "instruction_text") or "", source_text),
-                   "step_id": step_id},
+                   "procedure_id": procedure_id, "step_id": step_id},
         ))
     return pieces
