@@ -71,8 +71,8 @@
   "rulings": [
     {
       "case": "CRLF endings",
-      "expected": "the same structure as LF; no heading or chunk text carries a CR",
-      "basis": "UNRULED: proposed by tr"
+      "expected": "RULED 2026-12-22: line endings are normalised to LF before chunking, and spans count on the normalised text; the same structure as LF, and no heading or chunk text carries a CR",
+      "basis": "contract §3"
     },
     {
       "case": "non-ASCII heading text",
