@@ -21,7 +21,7 @@ from doc_tools.utils.xml_structure import (
     XmlStructureError, check_xml_conservation, extract_xml_structure, source_counts,
 )
 from doc_tools.utils.md_structure import Violation
-from doc_tools.utils.xml_structure_measure import measure
+from doc_tools.utils.xml_structure_measure import OUTCOMES, measure
 
 REPO = Path(__file__).resolve().parent.parent
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -691,6 +691,24 @@ def test_the_report_tool_prints_counts_and_no_file_name_or_text():
     low = out.lower()
     for word in ("pump", "seal", "casing"):
         assert word not in low
+
+
+def test_the_report_prints_a_column_for_every_outcome_and_held_adds_up():
+    # held is the sum over OUTCOMES: a column left out of the print would make
+    # a printed row that does not add up, and its pieces would vanish.
+    run = subprocess.run([sys.executable, str(REPO / "tools" / "xml_structure_report.py"),
+                          *map(str, XMLS)], capture_output=True, text=True, cwd=REPO,
+                         timeout=300)
+    assert run.returncode == 0
+    lines = run.stdout.splitlines()
+    header = lines[0].split()
+    assert header[3:] == list(OUTCOMES)
+    totals = [line.split() for line in lines if line.startswith("total")]
+    assert totals
+    for row in totals:
+        numbers = [int(n) for n in row[2:]]
+        assert len(numbers) == 1 + len(OUTCOMES)
+        assert numbers[0] == sum(numbers[1:])
 
 
 # ------------------------------------------------------------ not wired in

@@ -21,7 +21,7 @@ KINDS = ("step", "warning", "caution", "note")
 
 def _line(tag: str, kind: str, held: int, row: dict) -> str:
     return (f"{tag}  {kind:<8} {held:>4} {row['own']:>4} {row['mistyped']:>9} "
-            f"{row['folded']:>7} {row['lost']:>5}")
+            f"{row['folded']:>7} {row['lost']:>5} {row['empty']:>6}")
 
 
 def main(argv: list[str]) -> int:
@@ -30,7 +30,7 @@ def main(argv: list[str]) -> int:
         return 2
     total = {kind: {"held": 0, **{key: 0 for key in OUTCOMES}} for kind in KINDS}
     refused = 0
-    print("file      kind     held  own  mistyped  folded  lost")
+    print("file      kind     held  own  mistyped  folded  lost  empty")
     for arg in argv:
         tag = hashlib.sha256(Path(arg).name.encode()).hexdigest()[:8]
         try:
