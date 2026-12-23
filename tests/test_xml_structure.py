@@ -631,6 +631,15 @@ def test_a_step_with_no_words_of_its_own_is_lost_not_own():
     assert measure(raw)["step"] == {**zero, "own": 1, "lost": 1}
 
 
+def test_a_step_holding_only_a_sub_step_is_empty_not_lost():
+    raw = _module("<mainProcedure><proceduralStep><proceduralStep><para>inner words</para>"
+                  "</proceduralStep></proceduralStep></mainProcedure>")
+    step = measure(raw)["step"]
+    assert set(step) == {"own", "mistyped", "folded", "lost", "empty"}
+    assert step["empty"] == 1
+    assert step["lost"] == 0
+
+
 def test_a_piece_with_one_block_kept_and_one_not_is_not_kept():
     # S1 is one paragraph, so it is a node of its own. S2's second block equals
     # S1's text but its first is only inside S2's own node text: folded. The
