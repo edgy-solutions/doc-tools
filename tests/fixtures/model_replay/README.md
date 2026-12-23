@@ -58,7 +58,7 @@ for the branches its element path does not reach.
 
 | case | what it pins |
 | --- | --- |
-| `clean` | strict JSON, nothing else; the output is the response as given |
+| `clean` | strict JSON, nothing else; the output is the response as given. The compliance section starts with an indent and ends with a newline, so the key pins the text exactly as the plugin passes it |
 | `coerced` | responses only the parser's coercion reads (see below) |
 | `recorded_error` | a call failed. compliance returns its fallback rule; maintenance skips the chunk and the other chunks' steps come through alone |
 | `same_call_twice` | two sections (or chunks) send the same text, with another call between; the two answers are served in recorded order |
