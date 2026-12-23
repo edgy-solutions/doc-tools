@@ -184,7 +184,7 @@ def test_binding_unbound_figure_with_no_path_has_figure_none():
     assert res.anomalies[0]["figure"] is None
 
 
-def test_binding_quirk_a_figure_with_a_step_but_no_path_is_no_target_and_unbound_of_value():
+def test_binding_quirk_a_figure_with_a_step_but_no_path_is_no_target_and_no_binding():
     res = mfg.figure_bindings([step("s1"), el("Image", page=1)])
     assert res.values == ()
     assert res.anomalies == ({"kind": "figure_no_target",
