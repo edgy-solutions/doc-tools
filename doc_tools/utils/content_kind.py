@@ -306,19 +306,12 @@ PHANTOM_OUTPUTS = (
     "mesh:XMLArtifact",
     # No TTL declares a training class yet; owed by Lane 1 (packet to follow).
     "training:Course",
-    # The FIFTH and SIXTH leaves, owed by Lane 1 alongside the others above:
-    # the STEP AP242 and DXF format-level kinds. As with the others, the rows
-    # are registered now and the outputs resolve when the TTL lands.
-    "mesh:StepAp242Artifact",
-    "mesh:DxfArtifact",
-    # The SEVENTH, for the ``document`` kind (architect order 2026-10-25, "our
-    # own documents"). A leaf under ``mesh:PDFArtifact`` beside
-    # ``EngineeringDocumentArtifact`` and ``DoorsExportArtifact``, which is
-    # where the ContentKind tree already puts a PDF-shaped drop. Unlike its six
-    # predecessors this one backs a DOMAIN-DECLARING row, so the drop it
-    # describes reaches the graph on the day the row lands and the missing
-    # ``owl:Class`` is the only thing outstanding.
-    "mesh:GeneralDocumentArtifact",
+    # ``mesh:StepAp242Artifact``, ``mesh:DxfArtifact`` and
+    # ``mesh:GeneralDocumentArtifact`` were here until 2026-12-22. The platform
+    # declared all three in ``mesh_system.ttl`` at the commit pinned in
+    # ``tests/pins/invincible-agent.ref``, so they are no longer phantoms.
+    # Declared is not loaded: a cluster sees them only after its next ontology
+    # refresh, and no plugin writes triples against them yet.
     # The EIGHTH, for the ``playbook`` kind (docs/contracts/playbook-kind.md).
     # Owed by the ontology owner, who also picks the parent: a markdown file
     # cloned from git is not PDF-shaped, so ``mesh:PDFArtifact`` is NOT assumed
