@@ -20,6 +20,7 @@ ATX = re.compile(r"^ {0,3}(#{1,6})[ \t]+\S")
 ATX_MARKER = re.compile(r"^ {0,3}#{1,6}(.*)$")
 CLOSING_HASHES = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
 SETEXT_UNDERLINE = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 BASES = {
     "contract §3",
     "md_chunks module docstring (code, not the contract)",
@@ -43,6 +44,45 @@ def _heading_text(src):
 def _span_text(lines, span):
     a, b = span
     return "\n".join(lines[a - 1:b]).strip()
+
+
+def _comment_only_lines(lines):
+    """The lines an HTML comment leaves empty once it is cut (contract §3).
+
+    A comment opens at `<!--` outside a fenced block and closes at the next
+    `-->`. A line counts when a comment touches it and nothing but whitespace
+    is left after the cut. Code spans are not read: no fixture quotes `<!--`
+    in one, and a fixture that does needs this reader extended first.
+    """
+    found, fence, in_comment = set(), None, False
+    for n, line in enumerate(lines, 1):
+        if not in_comment:
+            m = FENCE.match(line)
+            if fence:
+                if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not m.group(2).strip():
+                    fence = None
+                continue
+            if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+                fence = m.group(1)
+                continue
+        left, pos, touched = "", 0, in_comment
+        while True:
+            if in_comment:
+                end = line.find("-->", pos)
+                if end < 0:
+                    break
+                pos, in_comment = end + 3, False
+            else:
+                start = line.find("<!--", pos)
+                if start < 0:
+                    left += line[pos:]
+                    break
+                left += line[pos:start]
+                pos, in_comment, touched = start + 4, True, True
+        if touched and not left.strip():
+            found.add(n)
+    assert not in_comment, "a fixture whose comment never closes must be a refused one"
+    return found
 
 
 def test_every_fixture_has_an_expectation_and_the_set_is_the_one_documented():
@@ -152,3 +192,24 @@ def test_the_chunk_spans_are_ordered_disjoint_and_match_the_headings(stem):
     chunk_starts = {c["lines"][0] for c in chunks if c["kind"] == "heading"}
     for line, h in heads.items():
         assert h["own_prose"] == (line in chunk_starts), (stem, line)
+
+
+@pytest.mark.parametrize("stem", STEMS)
+def test_excluded_lines_are_exactly_the_comment_lines_inside_each_span(stem):
+    """A chunk's `excluded_lines` are the lines a comment leaves empty in its span.
+
+    Every one lies inside the span, and every such line in the span is listed,
+    so an exclusion that is narrowed, widened or moved to another chunk fails.
+    """
+    _raw, lines, exp = _load(stem)
+    if exp["outcome"] == "refused":
+        return
+    cut = _comment_only_lines(lines)
+    for c in exp["chunks"]:
+        a, b = c["lines"]
+        got = c.get("excluded_lines", [])
+        assert got == sorted(set(got)) and (got or "excluded_lines" not in c), (stem, c["lines"])
+        assert all(a <= n <= b for n in got), (stem, c["lines"], got)
+        assert set(got) == {n for n in cut if a <= n <= b}, (stem, c["lines"], got)
+        kept = [lines[n - 1] for n in range(a, b + 1) if n not in got]
+        assert "\n".join(kept).strip(), (stem, c["lines"])
