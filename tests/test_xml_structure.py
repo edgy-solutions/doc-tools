@@ -593,7 +593,7 @@ def _leaves(node):
 
 def test_measure_on_the_nested_fixture_counts_each_outcome():
     got = measure(NESTED.read_bytes())
-    zero = {"own": 0, "mistyped": 0, "folded": 0, "lost": 0}
+    zero = {"own": 0, "mistyped": 0, "folded": 0, "lost": 0, "empty": 0}
     assert got["step"] == {**zero, "own": 2, "folded": 4, "lost": 1}
     assert got["warning"] == {**zero, "own": 1, "folded": 1}
     assert got["caution"] == {**zero, "mistyped": 1, "folded": 1}
@@ -624,11 +624,11 @@ def _module(body: str) -> bytes:
             f"</content>\n</dmodule>\n").encode()
 
 
-def test_a_step_with_no_words_of_its_own_is_lost_not_own():
+def test_a_step_with_no_words_of_its_own_is_empty_not_own():
     raw = _module("<mainProcedure><proceduralStep><proceduralStep><para>inner words</para>"
                   "</proceduralStep></proceduralStep></mainProcedure>")
-    zero = {"own": 0, "mistyped": 0, "folded": 0, "lost": 0}
-    assert measure(raw)["step"] == {**zero, "own": 1, "lost": 1}
+    zero = {"own": 0, "mistyped": 0, "folded": 0, "lost": 0, "empty": 0}
+    assert measure(raw)["step"] == {**zero, "own": 1, "empty": 1}
 
 
 def test_a_step_holding_only_a_sub_step_is_empty_not_lost():
@@ -649,7 +649,7 @@ def test_a_piece_with_one_block_kept_and_one_not_is_not_kept():
                   "<proceduralStep><para>gamma</para><para>shared</para></proceduralStep>"
                   "</mainProcedure><closeRqmts><closeStep><para>delta</para>"
                   "<para>shared</para></closeStep></closeRqmts>")
-    zero = {"own": 0, "mistyped": 0, "folded": 0, "lost": 0}
+    zero = {"own": 0, "mistyped": 0, "folded": 0, "lost": 0, "empty": 0}
     assert measure(raw)["step"] == {**zero, "own": 1, "folded": 1, "lost": 1}
 
 

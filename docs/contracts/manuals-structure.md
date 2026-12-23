@@ -66,6 +66,7 @@ bytes, in memory, and sorts each step and warning piece, block by block:
 | mistyped | the builder has a node whose text is this block, of another class (a caution kept as a warning) |
 | folded | the block's words are inside a longer node's text (a sub-step inside its parent step) |
 | lost | the block's words are in nothing the builder writes |
+| empty | the piece has no text of its own (a step holding only sub-steps); it has no words to find, so it is counted apart from lost |
 
 It returns counts only. The counts on the fixtures are pinned in
 `tests/test_xml_structure.py`.
