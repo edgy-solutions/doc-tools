@@ -1146,7 +1146,13 @@ jobs:
           # refuses rather than silently re-resolving if pyproject.toml and
           # uv.lock ever stop agreeing. Without it on BOTH halves, one end can
           # drift from the other and the gate stops testing what ships.
-          uv export --locked --format requirements-txt --no-hashes --no-emit-project > requirements.txt
+          #
+          # --no-emit-workspace: the review ledger is a uv workspace member
+          # (packages/review-ledger). Without the flag the export emits it as a path
+          # requirement, and the image has no such path when requirements.txt is installed
+          # (only requirements.txt is copied then). The member has no dependencies of its
+          # own, so nothing is lost; the image reaches it by PYTHONPATH (see below).
+          uv export --locked --format requirements-txt --no-hashes --no-emit-project --no-emit-workspace > requirements.txt
 
       - name: Inject Golden Dockerfile
         run: |
@@ -1365,7 +1371,10 @@ jobs:
 
           # Put the virtual environment in the PATH so 'dagster' commands work natively
           ENV PATH="/opt/venv/bin:$PATH"
-          ENV PYTHONPATH="/app"
+          # /app/packages/review-ledger/src: the ledger is its own distribution, and the
+          # image installs no project (only requirements.txt), so it is found by path,
+          # the same way doc_tools is.
+          ENV PYTHONPATH="/app:/app/packages/review-ledger/src"
 
           # Pre-download spaCy model to avoid runtime SSL issues during NLP extraction
           # Using uv pip install directly instead of `python -m spacy download` because uv environments don't have pip

@@ -2,6 +2,8 @@
 import ast
 import importlib.util
 import json
+import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -387,19 +389,25 @@ def test_the_read_classes_have_no_write_method():
         assert not hasattr(rl, name)
 
 
+# The write side lives in the standalone distribution; doc_tools.review_ledger.writer
+# is only its shim. The ingest may import neither.
+_WRITER_MODULES = ("doc_tools.review_ledger.writer", "doctools_review_ledger.writer")
+_LEDGER_PACKAGES = ("doc_tools.review_ledger", "doctools_review_ledger")
+
+
 def _imports_writer(tree, rel_pkg):
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            if any(a.name.startswith("doc_tools.review_ledger.writer") for a in node.names):
+            if any(a.name.startswith(_WRITER_MODULES) for a in node.names):
                 return True
         elif isinstance(node, ast.ImportFrom):
             mod = node.module or ""
             if node.level:
                 base = rel_pkg[:len(rel_pkg) - node.level + 1]
                 mod = ".".join(base + ([mod] if mod else []))
-            if mod.startswith("doc_tools.review_ledger.writer"):
+            if mod.startswith(_WRITER_MODULES):
                 return True
-            if mod == "doc_tools.review_ledger" and any(a.name == "writer" for a in node.names):
+            if mod in _LEDGER_PACKAGES and any(a.name == "writer" for a in node.names):
                 return True
     return False
 
@@ -426,9 +434,34 @@ def test_the_detector_sees_each_import_form():
                      ("from doc_tools.review_ledger.writer import X", []),
                      ("from doc_tools.review_ledger import writer", []),
                      ("from .writer import X", ["doc_tools", "review_ledger"]),
-                     ("from . import writer", ["doc_tools", "review_ledger"])):
+                     ("from . import writer", ["doc_tools", "review_ledger"]),
+                     ("import doctools_review_ledger.writer", []),
+                     ("from doctools_review_ledger.writer import X", []),
+                     ("from doctools_review_ledger import writer", [])):
         assert _imports_writer(ast.parse(src), pkg), src
     assert not _imports_writer(ast.parse("from doc_tools.review_ledger import ReviewLedger"), [])
+
+
+def test_the_distribution_imports_without_the_ingest_stack():
+    code = (
+        "import sys, doctools_review_ledger, doctools_review_ledger.writer\n"
+        "bad = [m for m in ('doc_tools', 'dagster', 'boto3') if m in sys.modules]\n"
+        "assert not bad, bad\n"
+    )
+    res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert res.returncode == 0, res.stderr[-500:]
+
+
+def test_the_doc_tools_shims_re_export_the_same_objects():
+    import doctools_review_ledger as dist
+    import doctools_review_ledger.writer as dist_w
+    import doc_tools.review_ledger.writer as shim_w
+    for name in rl.__all__:
+        assert getattr(rl, name) is getattr(dist, name), name
+    for name in shim_w.__all__:
+        assert getattr(shim_w, name) is getattr(dist_w, name), name
+    assert rl.ReviewLedger is dist.ReviewLedger
+    assert shim_w.LedgerWriter is dist_w.LedgerWriter
 
 
 # ---- apply_review ----------------------------------------------------------
