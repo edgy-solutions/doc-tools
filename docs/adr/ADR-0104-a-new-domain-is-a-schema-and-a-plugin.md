@@ -175,7 +175,10 @@ call time. Each parameter other than `baml_options` is bound from exactly one so
 arguments, a `needs` input, or the document vocabulary (`text`, `pages`, `raw_bytes`, `doc_id`,
 and `elements` where the kind supplies it). A parameter two sources offer, a required parameter
 none offers, and a supplied name the function does not have raise `PassContractError`. Any
-exception from the call is `refused`, as for a rule pass; an exception from `model` itself (a
+exception from the call is `refused`, as for a rule pass, with `error` a failure code and a fixed
+sentence (`reason_phrase`), never the exception's text, which can carry a model's reply; the
+exception itself is on `PassResult.cause`, for an in-process caller that must re-raise and never
+exported; an exception from `model` itself (a
 missing prompt) is a configuration failure and propagates. A model pass's `needs` is checked at
 load against the generated function's parameters, read as text; `baml_options` and the names the
 document supplies are refused. `with` stays refused on a model pass. With `model` left out, a
