@@ -1,0 +1,18 @@
+{
+  "case": "clean",
+  "plugin": "compliance",
+  "prompt": {
+    "file": "prompts/compliance_instructions.md",
+    "sha256": "5e64832e8c612be4d1cbc3bac5184ee37127fca628b397d588414614fababdfd"
+  },
+  "says": "One section; the response is strict JSON and nothing else.",
+  "schema": "model-replay-case/1",
+  "sections": [
+    {
+      "content": "Crates rest on the lower shelf of the bench. No more than six crates stand on one shelf. A crate marked with a red band stays in the cage.",
+      "level": 1,
+      "page_start": 4,
+      "title": "Bench Storage"
+    }
+  ]
+}
