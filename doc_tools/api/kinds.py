@@ -104,7 +104,7 @@ HELD_OUT = {
     },
     #: `playbook` IS HELD AGAIN, RULED 2026-12-12. Retrieval is its purpose and,
     #: when the hold was ruled, nothing could deliver one: no asset cloned a
-    #: repository of playbooks and no revision was recorded. Since 2026-12-18
+    #: repository of playbooks and no revision was recorded. Since 2026-12-15
     #: the source is built (docs/contracts/playbook-kind.md, section 2):
     #: `ingest_playbook_repo` clones, scans and records the revision, and
     #: `playbook_ingest_job` is registered. Nothing launches that job (no
