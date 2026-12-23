@@ -1,0 +1,80 @@
+[
+  {
+    "base_extraction": {
+      "content": "",
+      "level": 0,
+      "node_id": "synthetic-fan-tray-manual",
+      "page_start": 0,
+      "title": "Full Procedure Outline"
+    },
+    "domain_augmentation": {
+      "steps": [
+        {
+          "action_verb": "Install",
+          "consumables": [],
+          "estimated_duration_minutes": 15,
+          "figure_references": [],
+          "hazard_class": null,
+          "inspection_type": "Visual",
+          "instruction_text": "Fit the new bearing cartridge and torque its two bolts.",
+          "internal_part_numbers": [],
+          "is_safety_critical": true,
+          "justification": "Routine handling.",
+          "maintenance_level": "Organizational",
+          "military_and_industry_standards": [],
+          "procedure_id": "P-02",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "1",
+          "tooling": [
+            "Torque wrench"
+          ],
+          "torque_spec": "Label value"
+        },
+        {
+          "action_verb": "Test",
+          "consumables": [],
+          "estimated_duration_minutes": 13,
+          "figure_references": [
+            "3",
+            "12A"
+          ],
+          "hazard_class": null,
+          "inspection_type": null,
+          "instruction_text": "Run the fans and listen for a tick at start-up.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "justification": "Routine handling.",
+          "maintenance_level": null,
+          "military_and_industry_standards": [],
+          "procedure_id": "P-02",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "3",
+          "tooling": [],
+          "torque_spec": null
+        },
+        {
+          "action_verb": "Check",
+          "consumables": [],
+          "estimated_duration_minutes": null,
+          "figure_references": [],
+          "hazard_class": null,
+          "inspection_type": null,
+          "instruction_text": "Check the airflow sensor reading against the door card.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "justification": "Routine handling.",
+          "maintenance_level": null,
+          "military_and_industry_standards": [],
+          "procedure_id": "P-02",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "5",
+          "tooling": [],
+          "torque_spec": null
+        }
+      ]
+    }
+  }
+]

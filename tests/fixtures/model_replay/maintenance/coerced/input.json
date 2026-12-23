@@ -1,0 +1,39 @@
+{
+  "case": "coerced",
+  "chunks": [
+    "Fit the new bearing cartridge to the tray and torque its two bolts to the value printed on the label. Hold the cartridge square to the tray while the first bolt goes in, or the second bolt will not line up with its hole. Look over the rubber seal while the tray is open and note any split, crack or flat spot on it in the tray log. A seal with a flat spot lets dust past the bearing, so a flat spot longer than a thumbnail means a new seal before the tray goes back. Wipe the bearing housing clean with a dry cloth before the new cartridge goes near it.",
+    "Refit the tray, run the fans for twelve and a half minutes and listen for a tick at start-up. A tick that fades after the first minute is the new bearing settling and needs nothing more than a note in the log. A tick that stays means the cartridge is not square, and the tray comes out again for the bolts to be undone and done up. Replace the grille clip if the grille rattles once the fans are at full speed, and keep the old clip for the parts return. Shut the cabinet door before the fans reach full speed, since an open door changes the sound.",
+    "Check the airflow sensor reading against the card kept inside the cabinet door, with the door shut for the reading. The card gives a low and a high mark, and a reading between the two marks is a pass with nothing further to do. A reading under the low mark usually means a blocked filter mat, so look at the mat before blaming the sensor itself. Record the reading on the tray log and hand the log to the shift lead before leaving the cabinet for the night. A reading over the high mark is rare and is reported to the shift lead the same day."
+  ],
+  "doc_id": "synthetic-fan-tray-manual",
+  "elements": [
+    {
+      "text": "Fit the new bearing cartridge to the tray and torque its two bolts to the value printed on the label. Hold the cartridge square to the tray while the first bolt goes in, or the second bolt will not line up with its hole. Look over the rubber seal while the tray is open and note any split, crack or flat spot on it in the tray log. A seal with a flat spot lets dust past the bearing, so a flat spot longer than a thumbnail means a new seal before the tray goes back. Wipe the bearing housing clean with a dry cloth before the new cartridge goes near it.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Refit the tray, run the fans for twelve and a half minutes and listen for a tick at start-up. A tick that fades after the first minute is the new bearing settling and needs nothing more than a note in the log. A tick that stays means the cartridge is not square, and the tray comes out again for the bolts to be undone and done up. Replace the grille clip if the grille rattles once the fans are at full speed, and keep the old clip for the parts return. Shut the cabinet door before the fans reach full speed, since an open door changes the sound.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Check the airflow sensor reading against the card kept inside the cabinet door, with the door shut for the reading. The card gives a low and a high mark, and a reading between the two marks is a pass with nothing further to do. A reading under the low mark usually means a blocked filter mat, so look at the mat before blaming the sensor itself. Record the reading on the tray log and hand the log to the shift lead before leaving the cabinet for the night. A reading over the high mark is rare and is reported to the shift lead the same day.",
+      "type": "NarrativeText"
+    }
+  ],
+  "env": {
+    "LLM_NUM_CTX": "4360"
+  },
+  "full_text": "Fit the new bearing cartridge to the tray and torque its two bolts to the value printed on the label. Hold the cartridge square to the tray while the first bolt goes in, or the second bolt will not line up with its hole. Look over the rubber seal while the tray is open and note any split, crack or flat spot on it in the tray log. A seal with a flat spot lets dust past the bearing, so a flat spot longer than a thumbnail means a new seal before the tray goes back. Wipe the bearing housing clean with a dry cloth before the new cartridge goes near it.\n\nRefit the tray, run the fans for twelve and a half minutes and listen for a tick at start-up. A tick that fades after the first minute is the new bearing settling and needs nothing more than a note in the log. A tick that stays means the cartridge is not square, and the tray comes out again for the bolts to be undone and done up. Replace the grille clip if the grille rattles once the fans are at full speed, and keep the old clip for the parts return. Shut the cabinet door before the fans reach full speed, since an open door changes the sound.\n\nCheck the airflow sensor reading against the card kept inside the cabinet door, with the door shut for the reading. The card gives a low and a high mark, and a reading between the two marks is a pass with nothing further to do. A reading under the low mark usually means a blocked filter mat, so look at the mat before blaming the sensor itself. Record the reading on the tray log and hand the log to the shift lead before leaving the cabinet for the night. A reading over the high mark is rare and is reported to the shift lead the same day.",
+  "metadata": {
+    "procedure_id_format": "^P-\\d{2}$",
+    "step_id_format": "^\\d+(\\.\\d+)*$"
+  },
+  "path": "elements",
+  "plugin": "maintenance",
+  "prompt": {
+    "file": "prompts/maintenance_instructions.md",
+    "sha256": "0e4a1c12e20f3b1e079c959954ce4c91ad33b6968a9dead8ff37af7a6bcac215"
+  },
+  "says": "Three chunks whose responses only the parser's coercion reads.",
+  "schema": "model-replay-case/1"
+}

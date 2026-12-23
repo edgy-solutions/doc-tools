@@ -1,0 +1,34 @@
+{
+  "case": "recorded_error",
+  "chunks": [
+    "Lift the filter mat from its frame and shake the loose dust into the bag kept under the bench for the purpose. Do not shake the mat inside the cabinet, or the dust goes straight back into the fans and the job has to be done again. Hold the mat up to the light once it is shaken and look for thin patches where the fibres have worn through to the mesh. A mat with a thin patch the size of a coin or larger is thrown away and a new one is taken from the stores shelf instead. Tie the dust bag shut before it leaves the bench so that nothing spills on the way out.",
+    "Slide the clean filter mat into the frame with its printed arrow pointing at the fans and not at the cabinet door. A mat fitted the wrong way round still fits the frame, which is why the arrow has to be checked every single time. Press the four corners down until each one clicks into its catch, working round the frame rather than across it. Close the frame and latch it shut, then pull gently on the frame edge to make sure the latch has really caught. Write the date of the mat change on the label stuck to the outside of the frame, in pen."
+  ],
+  "doc_id": "synthetic-fan-tray-manual",
+  "elements": [
+    {
+      "text": "Lift the filter mat from its frame and shake the loose dust into the bag kept under the bench for the purpose. Do not shake the mat inside the cabinet, or the dust goes straight back into the fans and the job has to be done again. Hold the mat up to the light once it is shaken and look for thin patches where the fibres have worn through to the mesh. A mat with a thin patch the size of a coin or larger is thrown away and a new one is taken from the stores shelf instead. Tie the dust bag shut before it leaves the bench so that nothing spills on the way out.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Slide the clean filter mat into the frame with its printed arrow pointing at the fans and not at the cabinet door. A mat fitted the wrong way round still fits the frame, which is why the arrow has to be checked every single time. Press the four corners down until each one clicks into its catch, working round the frame rather than across it. Close the frame and latch it shut, then pull gently on the frame edge to make sure the latch has really caught. Write the date of the mat change on the label stuck to the outside of the frame, in pen.",
+      "type": "NarrativeText"
+    }
+  ],
+  "env": {
+    "LLM_NUM_CTX": "4360"
+  },
+  "full_text": "Lift the filter mat from its frame and shake the loose dust into the bag kept under the bench for the purpose. Do not shake the mat inside the cabinet, or the dust goes straight back into the fans and the job has to be done again. Hold the mat up to the light once it is shaken and look for thin patches where the fibres have worn through to the mesh. A mat with a thin patch the size of a coin or larger is thrown away and a new one is taken from the stores shelf instead. Tie the dust bag shut before it leaves the bench so that nothing spills on the way out.\n\nSlide the clean filter mat into the frame with its printed arrow pointing at the fans and not at the cabinet door. A mat fitted the wrong way round still fits the frame, which is why the arrow has to be checked every single time. Press the four corners down until each one clicks into its catch, working round the frame rather than across it. Close the frame and latch it shut, then pull gently on the frame edge to make sure the latch has really caught. Write the date of the mat change on the label stuck to the outside of the frame, in pen.",
+  "metadata": {
+    "procedure_id_format": "^P-\\d{2}$",
+    "step_id_format": "^\\d+(\\.\\d+)*$"
+  },
+  "path": "elements",
+  "plugin": "maintenance",
+  "prompt": {
+    "file": "prompts/maintenance_instructions.md",
+    "sha256": "0e4a1c12e20f3b1e079c959954ce4c91ad33b6968a9dead8ff37af7a6bcac215"
+  },
+  "says": "Two chunks; the first recorded call failed, so its steps are lost and the second chunk's steps come through alone.",
+  "schema": "model-replay-case/1"
+}
