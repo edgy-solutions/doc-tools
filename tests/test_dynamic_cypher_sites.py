@@ -850,6 +850,14 @@ def test_d13_a_rebinding_after_the_first_use_fails_validated():
     "check(x) + y",
     "other(check(x))",
     "[check(x)][0]",
+    # rev-a's binding-checker faults, one negative each (y is an unvalidated
+    # parameter, z is bound nowhere):
+    "check(x) if x else y",     # B4: only one IfExp arm validated
+    "y if x else check(x)",     # B4, the other arm
+    "y.edge",                   # B6: an attribute of an unvalidated name
+    "f':{y}'",                  # B10: an f-string part unvalidated
+    "''.join(p for p in y)",    # B9: a join over an unvalidated generator
+    "check(x) + z",             # B8: a name with no binding at all
 ])
 def test_d15_a_value_that_only_contains_the_validator_call_fails(rhs):
     assert not _validated(_fn(f"def f(x, y):\n    d = {rhs}\n    return d\n"), "d", "check")
@@ -863,10 +871,22 @@ def test_the_validator_call_or_an_ifexp_of_it_and_literals_passes(rhs):
     assert _validated(_fn(f"def f(x):\n    d = {rhs}\n    return d\n"), "d", "check")
 
 
-@pytest.mark.parametrize("extra", ["d += y", "for d in y: pass", "(d := y)"])
+@pytest.mark.parametrize("extra", [
+    "d += y", "for d in y: pass", "(d := y)",
+    "with y as d: pass",        # B7
+])
 def test_a_binding_form_other_than_assignment_fails_validated(extra):
     src = f"def f(x, y):\n    d = check(x)\n    {extra}\n    return d\n"
     assert not _validated(_fn(src), "d", "check")
+
+
+def test_b3_a_parameter_is_a_binding_whose_value_is_not_validated():
+    assert not _validated(_fn("def f(x, d):\n    d = check(x)\n    return d\n"), "d", "check")
+    assert not _validated(_fn("def f(d):\n    return d\n"), "d", "check")
+
+
+def test_b8_a_name_bound_nowhere_is_not_validated():
+    assert not _validated(_fn("def f(x):\n    return z\n"), "z", "check")
 
 
 # --------------------------------------------------------------------------- #
