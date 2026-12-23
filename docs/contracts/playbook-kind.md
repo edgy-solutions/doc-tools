@@ -2,7 +2,7 @@
 
 **Status, measured at `origin/main@525e565` on 2026-12-22: BUILT, source
 included, never run — and HELD.** Every section below is built; the source (§2)
-landed on 2026-12-18 and has not yet run against a real repository. The kind has
+landed on 2026-12-15 and has not yet run against a real repository. The kind has
 been held out of the door since the ruling of 2026-12-12 (`HELD_OUT["playbook"]`
 in `doc_tools/api/kinds.py`) and stays held until one measured run. The previous
 line, measured at `origin/main@54de79c` on 2026-11-16, read *"BUILT, except its
@@ -113,7 +113,7 @@ glob rather than hardcoding `**/*.md` the way the DDS asset hardcodes `**/*.idl`
 
 ## 2. The source: what already exists, measured
 
-> **Built 2026-12-18, never run.** Measured at `origin/main@525e565`:
+> **Built 2026-12-15, never run.** Measured at `origin/main@525e565`:
 > `doc_tools/assets/playbook_ingestion.py` clones, scans and records
 > `git rev-parse HEAD`, and `playbook_ingest_job` is registered in
 > `doc_tools/definitions.py`. No sensor or schedule launches it, and it has not

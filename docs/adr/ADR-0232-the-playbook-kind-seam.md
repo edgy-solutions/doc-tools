@@ -5,7 +5,7 @@ by the door. It is held again until retrieval has a caller, so "keep the hold", 
 as rejected on 2026-11-07, is now the ruling, for a different reason (no source, not an
 unexercised pass). The test named below is now `test_playbook_is_held_and_is_not_advertised`.
 **Amended 2026-12-22:** the contract's status line is re-measured at `origin/main@525e565`:
-built, source included (2026-12-18), never run, and held.
+built, source included (2026-12-15), never run, and held.
 **Date:** 2026-11-07 (ruled: the splitter fix, and the hold lifted in the same ruling) · the
 contract's own statements are measured at `main@5c113ce` · recorded 2026-11-18
 **Deciders:** Chris, ratifying this lane's one-day hold and lifting it in the same ruling,
