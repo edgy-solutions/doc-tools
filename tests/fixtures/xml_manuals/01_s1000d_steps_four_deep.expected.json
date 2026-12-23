@@ -1,0 +1,320 @@
+{
+ "schema": "xml-manual-fixture/1",
+ "xml": "01_s1000d_steps_four_deep.xml",
+ "xml_sha256": "b1d5c943bc6f5e61345d6cebf15351912518bfc251229ed78867cf1938f01f18",
+ "format": "s1000d",
+ "elements": {
+  "step": [
+   "proceduralStep",
+   "closeStep"
+  ],
+  "warning": [
+   "warning",
+   "caution",
+   "note"
+  ]
+ },
+ "title": "Fan Tray - Remove the Bearing Cartridge",
+ "counts": {
+  "step": 11,
+  "step_by_depth": {
+   "1": 4,
+   "2": 4,
+   "3": 1,
+   "4": 2
+  },
+  "warning": 2,
+  "caution": 2,
+  "note": 2,
+  "attached": {
+   "step": {
+    "warning": 2,
+    "caution": 2,
+    "note": 2
+   },
+   "procedure": {
+    "warning": 0,
+    "caution": 0,
+    "note": 0
+   },
+   "section": {
+    "warning": 0,
+    "caution": 0,
+    "note": 0
+   }
+  },
+  "pieces": {
+   "section": 1,
+   "procedure": 1,
+   "step": 11,
+   "warning": 6
+  }
+ },
+ "procedures": [
+  {
+   "lines": [
+    29,
+    84
+   ],
+   "element": "mainProcedure",
+   "text": "Take out the cartridge"
+  }
+ ],
+ "steps": [
+  {
+   "procedure": 1,
+   "number": [
+    1
+   ],
+   "lines": [
+    31,
+    33
+   ],
+   "element": "proceduralStep",
+   "text": "Set the tray on a clean bench."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    2
+   ],
+   "lines": [
+    34,
+    67
+   ],
+   "element": "proceduralStep",
+   "text": "Lock the rotor.\nTag the tray as locked."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    2,
+    1
+   ],
+   "lines": [
+    39,
+    41
+   ],
+   "element": "proceduralStep",
+   "text": "Fit the rotor pin in the hub."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    2,
+    2
+   ],
+   "lines": [
+    42,
+    62
+   ],
+   "element": "proceduralStep",
+   "text": "Turn the hub until the pin drops in."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    2,
+    2,
+    1
+   ],
+   "lines": [
+    47,
+    61
+   ],
+   "element": "proceduralStep",
+   "text": "Check that the pin sits flush."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    2,
+    2,
+    1,
+    1
+   ],
+   "lines": [
+    49,
+    54
+   ],
+   "element": "proceduralStep",
+   "text": "Run a finger across the pin head."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    2,
+    2,
+    1,
+    2
+   ],
+   "lines": [
+    55,
+    60
+   ],
+   "element": "proceduralStep",
+   "text": "Wear gloves while you check."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    3
+   ],
+   "lines": [
+    68,
+    80
+   ],
+   "element": "proceduralStep",
+   "text": ""
+  },
+  {
+   "procedure": 1,
+   "number": [
+    3,
+    1
+   ],
+   "lines": [
+    69,
+    71
+   ],
+   "element": "proceduralStep",
+   "text": "Undo three of the four cartridge screws."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    3,
+    2
+   ],
+   "lines": [
+    72,
+    79
+   ],
+   "element": "proceduralStep",
+   "text": "Undo the last screw."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    4
+   ],
+   "lines": [
+    81,
+    83
+   ],
+   "element": "proceduralStep",
+   "text": "Lift the cartridge straight up."
+  }
+ ],
+ "warnings": [
+  {
+   "type": "warning",
+   "lines": [
+    35,
+    37
+   ],
+   "held_by": {
+    "procedure": 1,
+    "step": [
+     2
+    ]
+   },
+   "text": "The rotor can still turn after power-off."
+  },
+  {
+   "type": "caution",
+   "lines": [
+    43,
+    45
+   ],
+   "held_by": {
+    "procedure": 1,
+    "step": [
+     2,
+     2
+    ]
+   },
+   "text": "Do not hammer the pin."
+  },
+  {
+   "type": "note",
+   "lines": [
+    50,
+    52
+   ],
+   "held_by": {
+    "procedure": 1,
+    "step": [
+     2,
+     2,
+     1,
+     1
+    ]
+   },
+   "text": "No gauge is needed for this check."
+  },
+  {
+   "type": "warning",
+   "lines": [
+    56,
+    58
+   ],
+   "held_by": {
+    "procedure": 1,
+    "step": [
+     2,
+     2,
+     1,
+     2
+    ]
+   },
+   "text": "The pin edges are sharp."
+  },
+  {
+   "type": "note",
+   "lines": [
+    63,
+    65
+   ],
+   "held_by": {
+    "procedure": 1,
+    "step": [
+     2
+    ]
+   },
+   "text": "Leave the pin in until the last step."
+  },
+  {
+   "type": "caution",
+   "lines": [
+    73,
+    77
+   ],
+   "held_by": {
+    "procedure": 1,
+    "step": [
+     3,
+     2
+    ]
+   },
+   "text": "Hold the cartridge as the last screw comes out.\nIt is heavier than it looks."
+  }
+ ],
+ "rulings": [
+  {
+   "case": "steps nested four deep; a sub-step is numbered with its parents",
+   "status": "RULED",
+   "basis": "manuals-structure.md section 2, Step"
+  },
+  {
+   "case": "step 3 holds only sub-steps, so it is a step whose own text is empty",
+   "status": "UNRULED",
+   "basis": "follows from section 2 (a step's text leaves out its sub-steps); no ruling names the empty case"
+  },
+  {
+   "case": "step 2 has words after its sub-steps and its note; they are its second block",
+   "status": "RULED",
+   "basis": "manuals-structure.md section 2, Step and Text"
+  }
+ ]
+}

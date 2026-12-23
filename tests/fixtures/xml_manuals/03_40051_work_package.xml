@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<maintwp wpno="M0901-SYNTH">
+  <wpidinfo>
+    <maintlvl level="field"/>
+    <title>FAN TRAY FILTER FRAME REPLACEMENT</title>
+  </wpidinfo>
+  <initial_setup>
+    <supportreqs>
+      <item><name>Torque driver</name></item>
+    </supportreqs>
+  </initial_setup>
+  <warning>
+    <para>Fans may start without warning.</para>
+  </warning>
+  <maintsk>
+    <removetsk>
+      <title>REMOVAL</title>
+      <proc>
+        <caution>
+          <para>Do not lean on the open tray.</para>
+        </caution>
+        <step1>
+          <para>Remove the four grille screws.</para>
+        </step1>
+        <step1>
+          <warning>
+            <para>Fans may start without warning.</para>
+          </warning>
+          <para>Pull the filter frame out.</para>
+          <step2>
+            <para>Release the two latches.</para>
+          </step2>
+          <step2>
+            <note>
+              <para>The latches are spring loaded.</para>
+            </note>
+            <para>Slide the frame forward.</para>
+            <step3>
+              <para>Hold the frame <emph>level</emph> as it moves.</para>
+            </step3>
+            <step3>
+              <caution>
+                <para>Do not bend the frame.</para>
+              </caution>
+              <para>Clear the frame from the rails.</para>
+              <step4>
+                <para>Check the rails for dust.</para>
+              </step4>
+            </step3>
+          </step2>
+          <para>Set the frame aside.</para>
+        </step1>
+        <note>
+          <para>Discard the old frame seal.</para>
+        </note>
+      </proc>
+    </removetsk>
+    <installtsk>
+      <title>INSTALLATION</title>
+      <proc>
+        <step1>
+          <para>Fit the new frame with the arrow facing in.</para>
+        </step1>
+        <step1>
+          <note>
+            <para>The latches click when the frame is home.</para>
+            <para>No click means the frame is not seated.</para>
+          </note>
+          <para>Push the frame home.</para>
+        </step1>
+        <step1>
+          <para>Refit the four grille screws.</para>
+        </step1>
+        <warning>
+          <para>Do not run the fans without the frame.</para>
+        </warning>
+      </proc>
+    </installtsk>
+  </maintsk>
+</maintwp>

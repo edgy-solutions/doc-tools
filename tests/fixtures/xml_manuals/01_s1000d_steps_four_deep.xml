@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dmodule>
+  <identAndStatusSection>
+    <dmAddress>
+      <dmIdent>
+        <dmCode modelIdentCode="SYNTH" systemDiffCode="A" systemCode="21"
+                subSystemCode="4" subSubSystemCode="0" assyCode="02"
+                disassyCode="00" disassyCodeVariant="A"
+                infoCode="520" infoCodeVariant="A" itemLocationCode="A"/>
+        <language languageIsoCode="en" countryIsoCode="US"/>
+        <issueInfo issueNumber="001" inWork="00"/>
+      </dmIdent>
+      <dmAddressItems>
+        <issueDate year="2026" month="12" day="22"/>
+        <dmTitle>
+          <techName>Fan Tray</techName>
+          <infoName>Remove the Bearing Cartridge</infoName>
+        </dmTitle>
+      </dmAddressItems>
+    </dmAddress>
+    <dmStatus issueType="new">
+      <security securityClassification="01"/>
+      <responsiblePartnerCompany enterpriseName="Synthetic"/>
+      <originator enterpriseName="Synthetic"/>
+    </dmStatus>
+  </identAndStatusSection>
+  <content>
+    <procedure>
+      <mainProcedure>
+        <title>Take out the cartridge</title>
+        <proceduralStep>
+          <para>Set the tray on a clean bench.</para>
+        </proceduralStep>
+        <proceduralStep>
+          <warning>
+            <warningAndCautionPara>The rotor can still turn after power-off.</warningAndCautionPara>
+          </warning>
+          <para>Lock the rotor.</para>
+          <proceduralStep>
+            <para>Fit the rotor pin in the hub.</para>
+          </proceduralStep>
+          <proceduralStep>
+            <caution>
+              <warningAndCautionPara>Do not hammer the pin.</warningAndCautionPara>
+            </caution>
+            <para>Turn the hub until the pin drops in.</para>
+            <proceduralStep>
+              <para>Check that the pin sits flush.</para>
+              <proceduralStep>
+                <note>
+                  <notePara>No gauge is needed for this check.</notePara>
+                </note>
+                <para>Run a finger across the pin head.</para>
+              </proceduralStep>
+              <proceduralStep>
+                <warning>
+                  <warningAndCautionPara>The pin edges are sharp.</warningAndCautionPara>
+                </warning>
+                <para>Wear gloves while you check.</para>
+              </proceduralStep>
+            </proceduralStep>
+          </proceduralStep>
+          <note>
+            <notePara>Leave the pin in until the last step.</notePara>
+          </note>
+          <para>Tag the tray as locked.</para>
+        </proceduralStep>
+        <proceduralStep>
+          <proceduralStep>
+            <para>Undo three of the four cartridge screws.</para>
+          </proceduralStep>
+          <proceduralStep>
+            <caution>
+              <warningAndCautionPara>Hold the cartridge as the last screw comes out.</warningAndCautionPara>
+              <warningAndCautionPara>It is heavier than it
+              looks.</warningAndCautionPara>
+            </caution>
+            <para>Undo the last screw.</para>
+          </proceduralStep>
+        </proceduralStep>
+        <proceduralStep>
+          <para>Lift the cartridge <emphasis>straight</emphasis> up.</para>
+        </proceduralStep>
+      </mainProcedure>
+    </procedure>
+  </content>
+</dmodule>
