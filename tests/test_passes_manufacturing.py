@@ -79,6 +79,18 @@ def test_standards_ipc_with_inner_hyphen_matches_nothing_and_is_reported():
     assert [a["kind"] for a in result.anomalies] == ["standard_near_miss"]
 
 
+def test_standards_trailing_hyphen_on_the_number_is_stripped():
+    assert mfg.standards("per ASTM 81733- see").values == ("ASTM-81733",)
+
+
+def test_standards_near_miss_detail_names_the_prefix_as_written_upper_cased():
+    # Anomaly text only: no value changes. The inner space is kept.
+    for text in ("J STD only", "j std only"):
+        assert mfg.standards(text).anomalies == (
+            {"kind": "standard_near_miss",
+             "detail": "prefix 'J STD' not followed by a number"},), text
+
+
 def test_standards_well_formed_token_has_no_anomaly():
     assert mfg.standards("ISO 9001").anomalies == ()
 
@@ -108,6 +120,10 @@ def test_part_numbers_spelling_variants_collapse_to_one_canonical_value():
 def test_part_numbers_no_separator_is_kept_as_printed():
     # Spike behaviour: a separator is normalised, never inserted.
     assert mfg.part_numbers("PN000123").values == ("PN000123",)
+
+
+def test_part_numbers_doubled_hyphen_collapses_to_one():
+    assert mfg.part_numbers("NAS1352--3").values == ("NAS1352-3",)
 
 
 def test_part_numbers_assembly_whitespace_becomes_one_hyphen():
