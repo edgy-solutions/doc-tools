@@ -205,6 +205,25 @@ deterministic extractors, with real tests, as their own change.
 Not built yet: a declared condition (`when`); the loader refuses the key. Mechanism 3 has no load-time check yet, because no kind file can yet
 say which fields a model pass produces. `extends` is deferred.
 
+Built (step 4): the maintenance-procedure kind file. `doc_tools/kinds/maintenance-procedure.yaml`
+declares `maintenance.baml::ExtractMaintenanceProcedures`, the model function the maintenance
+plugin already calls, in the maintenance domain, with outputs `mro:Procedure` and
+`mro:ProcedureStep` (both declared `a owl:Class` on the platform, checked at two commits of
+`invincible-agent`). The platform lane ruled the kind name, the domain, the label ("Maintenance
+procedure") and the review shape (`document`) on 2026-12-22; the last two are the platform's and
+are recorded in the file's comment, not as keys. The row is held out of the kinds API
+(`HELD_OUT`), has no `ingress_prefix` and claims no suffix.
+
+It is not inert at the resolver. Before the row, a drop whose path leaf or manifest named
+`maintenance-procedure` halted as an unknown kind (or, for a maintenance-domain manifest, fell
+back to the declared domain). Now `resolve_content_kind` returns the row, `semantic_assets` takes
+its domain, and the maintenance plugin runs and makes its model call. The hold and the missing
+prefix keep the door from advertising the kind and keep any sensor from delivering it; they are
+not checks at the resolver. `tests/test_maintenance_procedure_kind.py` pins this. The `s1000d-data-module`
+row resolves as before. Still owed: the plugin's call through the dispatcher, the platform's
+overlay row (`OURS_ONLY` in `tests/test_overlay_kind_drift.py`), and the owner's word before
+this merges.
+
 **Residue.** The plugins below still exist and still run through the switch. A plugin may be
 edited; a new one may not be added. Each is broken into passes in its own change, proved against
 the old code, and the table shrinks with each step. Line counts are at this amendment.
@@ -214,7 +233,7 @@ the old code, and the table shrinks with each step. Line counts are at this amen
 | 1 | `playbook.py`, `document.py` | 132, 269 | Extraction already runs through the dispatcher; what is left in each is its graph writes, which stay code until extraction is on passes everywhere. |
 | 2 | (none: the S1000D and course passes) | | First dependency between passes. `needs` and `skipped` are built, and the dispatcher can run a model pass when the caller supplies the runner; no kind uses either yet. Course's outline pass is dispatched with the fifth name `elements`; its render and normalise passes wait for step 6. |
 | 3 | `compliance.py` | 176 | No kind names it today. Its fallback that invents a value is removed here, on Chris's word. |
-| 4 | `maintenance.py` | 366 | No kind names its model pass today. Needs Chris's word. After this step the switch becomes a lookup by kind that raises on a miss. |
+| 4 | `maintenance.py` | 366 | The kind file `maintenance-procedure` is built (2026-12-22), held out, and awaits the owner's word before merge; the plugin still makes its own model call. After the call goes through the dispatcher, the switch becomes a lookup by kind that raises on a miss. |
 | 5 | `manufacturing.py`, `manufacturing_overlay.py` | 443, 468 | The model call is dispatched (first slice, proved by replay against the old code). Owed: the rule passes from the deterministic extractors. |
 | 6 | `training.py` | 620 | |
 | 7 | `sustainment.py` | 2,862 | One seam per change. |
