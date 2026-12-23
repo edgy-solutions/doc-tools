@@ -151,7 +151,7 @@ def _setext_headings(lines):
 def test_every_fixture_has_an_expectation_and_the_set_is_the_one_documented():
     mds = sorted(p.stem for p in HERE.glob("*.md") if p.name != "README.md")
     assert mds == STEMS
-    assert len(STEMS) == 7
+    assert len(STEMS) == 8
     readme = (HERE / "README.md").read_text(encoding="utf-8")
     for stem in STEMS:
         assert f"`{stem}`" in readme, stem

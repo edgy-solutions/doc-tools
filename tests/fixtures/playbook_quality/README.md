@@ -1,6 +1,6 @@
 # Playbook extraction-quality fixtures
 
-Seven synthetic markdown playbooks, each with the structure a reader should get
+Eight synthetic markdown playbooks, each with the structure a reader should get
 out of it. All content is invented. None of it is a real runbook, and none of it
 describes a real system.
 
@@ -25,6 +25,7 @@ Nothing here runs a model, an ingest or a store.
 | `05_decommission_worker` | headings and no prose anywhere (expected: refused). It has no "synthetic" marker line because that line would itself be a preamble |
 | `06_recover_export` | YAML front matter holding a `#` line; setext headings |
 | `07_warteschlange_crlf` | CRLF line endings; non-ASCII letters and an em dash in headings |
+| `08_drain_spool` | the setext edges: a paragraph of two lines over `---` (this build's unruled choice: prose); `***` over `---` (two rules); `---` and `===` with a blank line above them (no heading) |
 
 ## The expected file, `<stem>.expected.json`
 
