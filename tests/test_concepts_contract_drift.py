@@ -48,12 +48,26 @@ ROW = re.compile(
 )
 
 
+HEADER = re.compile(r"^\s*\|\s*signal\b")
+SEPARATOR = re.compile(r"^\s*\|[\s:|-]+\|\s*$")
+
+
 def _table() -> list[tuple[str, float, float, float]]:
-    rows = [
-        (m["signal"], float(m.group(2)), float(m.group(3)), float(m.group(4)))
-        for m in ROW.finditer(_section())
-    ]
-    assert len(rows) == 4, f"§4.7 signal table: expected 4 parseable rows, read {len(rows)}"
+    """Every table line in §4.7 is the header, the separator, or a row ROW reads.
+
+    No row is skipped: a row added in any other form, or a second table, fails here
+    rather than going unread with the count unchanged (rev-a, #277). The row count is
+    not fixed; `test_signal_rows_are_the_contracts_in_its_order` compares the full
+    tuple with `_SIGNALS`."""
+    lines = [ln for ln in _section().splitlines() if ln.lstrip().startswith("|")]
+    assert len(lines) >= 3, f"§4.7 signal table: {len(lines)} table lines, need header, separator, rows"
+    assert HEADER.match(lines[0]), "§4.7 signal table: first table line is not the header"
+    assert SEPARATOR.match(lines[1]), "§4.7 signal table: second table line is not the separator"
+    rows = []
+    for n, ln in enumerate(lines[2:], start=1):
+        m = ROW.match(ln)
+        assert m, f"§4.7 signal table: body row {n} does not parse"
+        rows.append((m["signal"], float(m.group(2)), float(m.group(3)), float(m.group(4))))
     return rows
 
 
