@@ -79,7 +79,8 @@ whitespace run is one space and the ends are stripped, both sides) and
 `not_found`. An empty or blank step is always `not_found`.
 
 - Steps carry no page, so the comparison is against the chunk text the model
-  was given, not a page.
+  was given, not a page. Accepted 2026-12-22 (architect): containment is
+  checked against the chunk, not the page.
 - Case and punctuation are not folded; only whitespace is.
 - Decision 3: a `not_found` step is kept as a `step` piece marked
   `origin: model`, `review: unreviewed`, with the result in
@@ -89,4 +90,5 @@ whitespace run is one space and the ends are stripped, both sides) and
   steps again in each procedure, and overlapping chunks can return a step
   twice, so a step id alone is not unique. Both ids are kept in `attrs`.
 - Nothing in the pipeline calls it yet. Counts on real output need recorded
-  model output or a model host; neither is present.
+  model output or a model host; neither is present. Ruled 2026-12-22
+  (architect): the counts wait for recorded output.
