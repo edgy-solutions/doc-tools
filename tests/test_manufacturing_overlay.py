@@ -158,6 +158,23 @@ def test_coerce_extracted_normalizes_object_list_to_dicts():
     assert out["widget_items"] == [{"operation": "0010", "qty": "4"}, {"operation": "0020", "qty": "1"}]
 
 
+def test_coerce_extracted_takes_only_step_scope_fields():
+    """The step mirror gets step-scope fields only. A document-scope field is
+    never on the BAML step class (inject puts it on MatAugmentation), so taking
+    it here could only ever write a null onto every step -- into
+    extraction.json and the step's graph write. Found by tr (#296)."""
+    from types import SimpleNamespace
+    fields = [
+        ov.OverlayField(name="lot_code", kind="scalar", proprietary=True),
+        ov.OverlayField(name="work_summary", kind="scalar", proprietary=True,
+                        scope="document"),
+        ov.OverlayField(name="doc_items", kind="object_list", proprietary=True,
+                        scope="document"),
+    ]
+    out = ov.coerce_extracted(fields, SimpleNamespace(lot_code="LAC-7"))
+    assert out == {"lot_code": "LAC-7"}
+
+
 def test_render_object_blocks_builds_node_per_item():
     from types import SimpleNamespace
     f = ov.OverlayField(
