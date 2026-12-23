@@ -20,6 +20,10 @@ ATX = re.compile(r"^ {0,3}(#{1,6})[ \t]+\S")
 ATX_MARKER = re.compile(r"^ {0,3}#{1,6}(.*)$")
 CLOSING_HASHES = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
 SETEXT_UNDERLINE = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+LIST_ITEM = re.compile(r"^ {0,3}([-*+]|\d+[.)])[ \t]")
+BLOCK_QUOTE = re.compile(r"^ {0,3}>")
+PAGE_RULE = re.compile(r"^ {0,3}([*_-])(?:[ \t]*\1){2,}[ \t]*$")
 BASES = {
     "contract §3",
     "md_chunks module docstring (code, not the contract)",
@@ -44,6 +48,105 @@ def _span_text(lines, span):
     a, b = span
     return "\n".join(lines[a - 1:b]).strip()
 
+
+def _comment_only_lines(lines):
+    """The lines an HTML comment leaves empty once it is cut (contract §3).
+
+    A comment opens at `<!--` outside a fenced block and closes at the next
+    `-->`. A line counts when a comment touches it and nothing but whitespace
+    is left after the cut. Code spans are not read: no fixture quotes `<!--`
+    in one, and a fixture that does needs this reader extended first.
+    """
+    found, fence, in_comment = set(), None, False
+    for n, line in enumerate(lines, 1):
+        if not in_comment:
+            m = FENCE.match(line)
+            if fence:
+                if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not m.group(2).strip():
+                    fence = None
+                continue
+            if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+                fence = m.group(1)
+                continue
+        left, pos, touched = "", 0, in_comment
+        while True:
+            if in_comment:
+                end = line.find("-->", pos)
+                if end < 0:
+                    break
+                pos, in_comment = end + 3, False
+            else:
+                start = line.find("<!--", pos)
+                if start < 0:
+                    left += line[pos:]
+                    break
+                left += line[pos:start]
+                pos, in_comment, touched = start + 4, True, True
+        if touched and not left.strip():
+            found.add(n)
+    assert not in_comment, "a fixture whose comment never closes must be a refused one"
+    return found
+
+
+
+def _front_matter_and_fenced_lines(lines):
+    """Lines no heading can sit on: front matter (decided first) and fenced blocks."""
+    out, start = set(), 1
+    if lines and lines[0].rstrip() == "---":
+        close = next((n for n in range(2, len(lines) + 1) if lines[n - 1].rstrip() == "---"), None)
+        if close:
+            out.update(range(1, close + 1))
+            start = close + 1
+    fence = None
+    for n in range(start, len(lines) + 1):
+        m = FENCE.match(lines[n - 1])
+        if fence:
+            out.add(n)
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not m.group(2).strip():
+                fence = None
+        elif m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+            fence = m.group(1)
+            out.add(n)
+    return out
+
+
+def _is_paragraph_text(src):
+    return bool(
+        src.strip()
+        and not src.startswith("    ")
+        and not src.lstrip().startswith("#")
+        and not SETEXT_UNDERLINE.match(src)
+        and not LIST_ITEM.match(src)
+        and not BLOCK_QUOTE.match(src)
+        and not PAGE_RULE.match(src)
+    )
+
+
+def _setext_headings(lines):
+    """{line: level} for the setext titles contract §3 rules (RULED 2026-12-22).
+
+    The text line is the one line directly above an `=` (level 1) or `-` (level 2)
+    underline, and is paragraph text outside front matter, fences and comments.
+    Also applied: the build's unruled choice that the line above the text line is
+    not paragraph text, so a paragraph of two or more lines over `---` is prose.
+    """
+    blocked = _front_matter_and_fenced_lines(lines)
+    shaped = [
+        n for n in range(1, len(lines))
+        if SETEXT_UNDERLINE.match(lines[n]) and n not in blocked and n + 1 not in blocked
+    ]
+    if not shaped:
+        return {}
+    blocked |= _comment_only_lines(lines)
+    found = {}
+    for n in shaped:
+        above = lines[n - 2] if n > 1 else ""
+        if n in blocked or not _is_paragraph_text(lines[n - 1]):
+            continue
+        if n > 1 and n - 1 not in blocked and _is_paragraph_text(above):
+            continue
+        found[n] = 1 if lines[n].strip()[0] == "=" else 2
+    return found
 
 def test_every_fixture_has_an_expectation_and_the_set_is_the_one_documented():
     mds = sorted(p.stem for p in HERE.glob("*.md") if p.name != "README.md")
@@ -73,14 +176,18 @@ def test_the_expectation_pins_its_fixture_and_derives_its_ids(stem):
 @pytest.mark.parametrize("stem", STEMS)
 def test_every_expected_heading_is_on_its_line_verbatim(stem):
     _raw, lines, exp = _load(stem)
+    setext = _setext_headings(lines)
     by_line = {}
     for h in exp["headings"]:
         src = lines[h["line"] - 1]
         m = ATX.match(src)
-        assert m, (stem, h["line"])
-        assert len(m.group(1)) == h["level"], (stem, h["line"])
-        # Equal, not contained: a shortened heading is a fixture error.
-        assert h["heading"] == _heading_text(src), (stem, h["line"])
+        if m:
+            assert len(m.group(1)) == h["level"], (stem, h["line"])
+            # Equal, not contained: a shortened heading is a fixture error.
+            assert h["heading"] == _heading_text(src), (stem, h["line"])
+        else:
+            assert setext.get(h["line"]) == h["level"], (stem, h["line"])
+            assert h["heading"] == src.strip(), (stem, h["line"])
         assert h["path"] and h["path"][-1] == h["heading"]
         by_line[h["line"]] = h
     # A path's ancestors are the nearest earlier headings of lower level.
@@ -103,10 +210,10 @@ def test_every_expected_heading_is_on_its_line_verbatim(stem):
         nxt = lines[nh["line"]] if nh["line"] < len(lines) else ""
         assert src.strip().startswith("#") or SETEXT_UNDERLINE.match(nxt), (stem, nh["line"])
         not_heads.add(nh["line"])
-    # Complete: every line with an ATX heading's shape is accounted for, as an
-    # expected heading or as a line that must not be read as one.
+    # Complete: every line with an ATX heading's shape, and every setext title,
+    # is accounted for, as an expected heading or as a line not read as one.
     for n, src in enumerate(lines, 1):
-        if ATX.match(src):
+        if ATX.match(src) or n in setext:
             assert n in by_line or n in not_heads, (stem, n)
 
 
@@ -152,3 +259,24 @@ def test_the_chunk_spans_are_ordered_disjoint_and_match_the_headings(stem):
     chunk_starts = {c["lines"][0] for c in chunks if c["kind"] == "heading"}
     for line, h in heads.items():
         assert h["own_prose"] == (line in chunk_starts), (stem, line)
+
+
+@pytest.mark.parametrize("stem", STEMS)
+def test_excluded_lines_are_exactly_the_comment_lines_inside_each_span(stem):
+    """A chunk's `excluded_lines` are the lines a comment leaves empty in its span.
+
+    Every one lies inside the span, and every such line in the span is listed,
+    so an exclusion that is narrowed, widened or moved to another chunk fails.
+    """
+    _raw, lines, exp = _load(stem)
+    if exp["outcome"] == "refused":
+        return
+    cut = _comment_only_lines(lines)
+    for c in exp["chunks"]:
+        a, b = c["lines"]
+        got = c.get("excluded_lines", [])
+        assert got == sorted(set(got)) and (got or "excluded_lines" not in c), (stem, c["lines"])
+        assert all(a <= n <= b for n in got), (stem, c["lines"], got)
+        assert set(got) == {n for n in cut if a <= n <= b}, (stem, c["lines"], got)
+        kept = [lines[n - 1] for n in range(a, b + 1) if n not in got]
+        assert "\n".join(kept).strip(), (stem, c["lines"])
