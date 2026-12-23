@@ -42,7 +42,7 @@ Four per plugin, plus one recording the harness must refuse.
 
 | case | what it pins |
 | --- | --- |
-| `clean` | strict JSON, nothing else; the output is the response as given |
+| `clean` | strict JSON, nothing else; the output is the response as given. The compliance section starts with an indent and ends with a newline, so the key pins the text exactly as the plugin passes it |
 | `coerced` | responses only the parser's coercion reads (see below) |
 | `recorded_error` | the call failed; the plugin returns its fallback |
 | `same_call_twice` | two sections send the same text, with another call between; the two answers are served in recorded order |

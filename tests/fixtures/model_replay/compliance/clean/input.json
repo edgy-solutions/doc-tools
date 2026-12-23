@@ -9,7 +9,7 @@
   "schema": "model-replay-case/1",
   "sections": [
     {
-      "content": "Crates rest on the lower shelf of the bench. No more than six crates stand on one shelf. A crate marked with a red band stays in the cage.",
+      "content": "  Crates rest on the lower shelf of the bench. No more than six crates stand on one shelf. A crate marked with a red band stays in the cage.\n",
       "level": 1,
       "page_start": 4,
       "title": "Bench Storage"
