@@ -96,3 +96,33 @@ def test_plan_ids_name_the_procedure_and_number_repeats():
     # The same input gives the same ids: a review stays on its piece.
     assert [p.piece_id for p in plan_model_found_pieces(steps, SRC, "d")] == [
         p.piece_id for p in ps]
+
+
+# ---- rev-a's survivors, one test each ---------------------------------------
+
+def _one(text):
+    (p,) = plan_model_found_pieces(
+        [{"procedure_id": "p", "step_id": "1", "instruction_text": text}], SRC, "d")
+    return p
+
+
+def test_k3_the_piece_text_has_no_edge_whitespace():
+    assert _one("\n  Remove the four bolts.\t").text == "Remove the four bolts."
+
+
+def test_k11_containment_is_judged_on_the_step_as_returned_not_as_folded():
+    # Folded, this step IS in the source word for word; as returned it is not.
+    assert _one("Remove the four\nbolts.").attrs["containment"] == "found_after_folding"
+
+
+def test_k13_the_hash_is_of_the_piece_text():
+    import hashlib
+    p = _one("Remove  the four\nbolts. ")
+    assert p.text_sha256 == hashlib.sha256(p.text.encode("utf-8")).hexdigest()
+    assert p.text_sha256 != hashlib.sha256("Remove  the four\nbolts. ".encode("utf-8")).hexdigest()
+
+
+def test_k14_a_model_step_is_marked_found_by_the_model():
+    from doc_tools.utils.step_containment import FOUND_BY_MODEL
+    assert FOUND_BY_MODEL == "model"
+    assert _one("Remove the four bolts.").found_by == FOUND_BY_MODEL
