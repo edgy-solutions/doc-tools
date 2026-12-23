@@ -179,7 +179,8 @@ def test_resolver_output_matches_legacy_hardcode_for_manufacturing():
         "than it did before invincible-agent ADR-0021."
     )
     assert entry.baml_function == LEGACY_HARDCODED_BAML
-    assert entry.extractor_config == "manufacturing_default"
+    # The row named "manufacturing_default" until the 2026-12-22 ruling cleared it.
+    assert entry.extractor_config == ""
 
 
 # ---------------------------------------------------------------------------
@@ -235,10 +236,9 @@ def test_every_KIND_MAPPING_row_has_a_well_formed_target_uri():
                 f"row {source_value!r} declares a BAML pass but names no "
                 f"baml_function"
             )
-            assert entry.extractor_config, (
-                f"row {source_value!r} declares a BAML pass but names no "
-                f"extractor_config"
-            )
+        # ``extractor_config`` is NOT required of a BAML-pass row (ruled
+        # 2026-12-22). It is absent, or it names a config the loader can
+        # resolve; the loader refuses any other name (tests/test_kind_files.py).
 
 
 # ---------------------------------------------------------------------------

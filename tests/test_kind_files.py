@@ -2,7 +2,7 @@
 
 Three things are pinned here:
 
-- the 14 files under ``doc_tools/kinds/`` load, and the table built from them
+- the 15 files under ``doc_tools/kinds/`` load, and the table built from them
   is, row for row and field for field, the table the Python source held before
   the files replaced it (the snapshot was taken from that source at
   ``a03657d2``);
@@ -69,6 +69,10 @@ def test_the_table_is_the_table_the_python_source_held():
     old = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     new = json.loads(json.dumps(
         {key: dataclasses.asdict(entry) for key, entry in KIND_MAPPING.items()}))
+    # ``maintenance-procedure`` is a row added after the snapshot (ADR-0104
+    # step 4, 2026-12-22); the snapshot is history and is not edited, so the
+    # row is set aside here and pinned by tests/test_maintenance_procedure_kind.py.
+    new.pop("maintenance-procedure")
     assert sorted(new) == sorted(old)
     # Eleven rows have moved in one field since the snapshot: the namespace of
     # ``target_ontology_class`` for the mesh and pcn rows, which named IRIs no
@@ -85,6 +89,15 @@ def test_the_table_is_the_table_the_python_source_held():
                 changed.append(key)
     assert changed == ["cad", "document", "doors-export", "dxf", "engineering-document",
                        "pcn", "pdf", "pdn", "playbook", "step-ap242", "xml"]
+    # Five rows named an ``extractor_config`` that resolves to nothing; the
+    # architect ruled 2026-12-22 (option A) to clear all five. The snapshot is
+    # history: each old value is checked, then set aside.
+    cleared = {"course": "training_default", "pcn": "sustainment_default",
+               "pdn": "sustainment_default", "s1000d-data-module": "s1000d_default",
+               "work-instructions": "manufacturing_default"}
+    for key, name in cleared.items():
+        assert old[key]["extractor_config"] == name, key
+        old[key]["extractor_config"] = ""
     for key in old:
         # ``steps`` came after the snapshot: it restates ``passes`` with each
         # pass's id and parameters. tests/test_pass_parameters.py pins it.
@@ -93,7 +106,7 @@ def test_the_table_is_the_table_the_python_source_held():
 
 
 def test_there_is_one_file_per_row_and_one_row_per_file():
-    assert len(KIND_MAPPING) == 14
+    assert len(KIND_MAPPING) == 15
     assert sorted(p.stem for p in KINDS_DIR.iterdir()) == sorted(KIND_MAPPING)
 
 
@@ -136,11 +149,50 @@ def test_a_model_pass_that_exists_loads(tmp_path):
     assert load_kind_file(_write(tmp_path, passes=[MODEL_PASS]))["passes"] == [MODEL_PASS]
 
 
-def test_an_extractor_config_and_function_may_be_empty_or_named(tmp_path):
-    row = load_kind_file(_write(tmp_path))
-    assert (row["extractor_config"], row["baml_function"]) == ("", "")
-    row = load_kind_file(_write(tmp_path, extractor_config="x_default", baml_function="Fn"))
-    assert (row["extractor_config"], row["baml_function"]) == ("x_default", "Fn")
+def test_a_function_may_be_empty_or_named(tmp_path):
+    assert load_kind_file(_write(tmp_path))["baml_function"] == ""
+    assert load_kind_file(_write(tmp_path, baml_function="Fn"))["baml_function"] == "Fn"
+
+
+# ---- extractor_config: absent, or a name the loader can resolve --------------
+
+def test_an_extractor_config_may_be_left_out_or_empty(tmp_path):
+    assert load_kind_file(_write(tmp_path))["extractor_config"] == ""
+    assert load_kind_file(_write(tmp_path, extractor_config=...))["extractor_config"] == ""
+
+
+def test_an_extractor_config_the_loader_cannot_resolve_is_refused(tmp_path):
+    err = _refused(_write(tmp_path, extractor_config="x_default"))
+    assert err.key == "extractor_config"
+    assert "'x_default'" in err.message and "cannot resolve" in err.message
+
+
+def test_a_resolvable_extractor_config_loads(tmp_path, monkeypatch):
+    monkeypatch.setattr(kind_files, "EXTRACTOR_CONFIGS", frozenset({"x_default"}))
+    row = load_kind_file(_write(tmp_path, extractor_config="x_default"))
+    assert row["extractor_config"] == "x_default"
+
+
+@pytest.mark.parametrize("stem, name", [
+    ("course", "training_default"),
+    ("pcn", "sustainment_default"),
+    ("pdn", "sustainment_default"),
+    ("s1000d-data-module", "s1000d_default"),
+    ("work-instructions", "manufacturing_default"),
+])
+def test_a_former_legacy_name_is_refused_even_on_its_old_row(tmp_path, stem, name):
+    # The old tolerance keyed on the file stem; this is the case that used to
+    # pass. Ruled 2026-12-22 (option A): the five were cleared and the list deleted.
+    path = _write(tmp_path, name=stem, extractor_config=name)
+    assert path.stem == stem
+    assert _refused(path).key == "extractor_config"
+
+
+def test_no_extractor_config_resolves_and_no_row_names_one():
+    assert kind_files.EXTRACTOR_CONFIGS == frozenset()
+    rows = load_kind_files(unbuilt=UNBUILT_PASSES)
+    assert [k for k, r in rows.items() if r["extractor_config"]] == []
+    assert not hasattr(kind_files, "LEGACY_EXTRACTOR_CONFIGS")
 
 
 def test_an_empty_pass_list_is_left_to_the_registration_model(tmp_path):
@@ -199,10 +251,10 @@ def test_a_missing_required_key_is_refused(tmp_path, key):
     assert (err.key, err.message) == (key, "is missing")
 
 
-def test_the_required_keys_are_these_eight():
+def test_the_required_keys_are_these_seven():
     assert [k for k, (required, _) in kind_files.KEYS.items() if required] == [
         "kind_source_value", "kind", "domain_type", "passes", "outputs",
-        "target_ontology_class", "extractor_config", "baml_function"]
+        "target_ontology_class", "baml_function"]
 
 
 def test_every_field_of_a_row_is_a_key_a_file_may_carry():
