@@ -233,6 +233,19 @@ def test_a_value_of_the_wrong_type_is_refused_at_its_key(tmp_path, key, value):
     assert err.message.startswith(("must be", "lists the same value twice"))
 
 
+@pytest.mark.parametrize("key, value, message", [
+    ("kind", 7, "must be text, not blank and not padded"),
+    ("domain_type", 3, "must be text or null, not blank and not padded"),
+    ("outputs", "mesh:X", "must be a list of text, none blank or padded"),
+    ("outputs", ["a", "a"], "lists the same value twice"),
+    ("passes", PY_PASS, "must be a list"),
+    ("refresh", "x", "must be a mapping or null"),
+])
+def test_each_kind_of_wrong_type_has_its_own_message(tmp_path, key, value, message):
+    err = _refused(_write(tmp_path, **{key: value}))
+    assert (err.file, err.key, err.message) == ("sample.yaml", key, message)
+
+
 @pytest.mark.parametrize("value, message", [
     ([7], "a pass must be its name, or a mapping with uses; none blank or padded"),
     ([""], "a pass must be its name, or a mapping with uses; none blank or padded"),
@@ -459,6 +472,23 @@ def test_files_load_in_name_order_whatever_order_they_were_written_in(tmp_path):
     for name in ("gamma", "alpha", "beta"):
         _write(tmp_path, name)
     assert list(load_kind_files(tmp_path)) == ["alpha", "beta", "gamma"]
+
+
+def test_the_loader_sorts_the_files_itself_rather_than_trusting_the_filesystem(
+        tmp_path, monkeypatch):
+    """Some filesystems list names in sorted order and some do not. Here the
+    directory listing is handed back reversed, and the table and the
+    duplicate-kind error must still follow file-name order."""
+    for name in ("alpha", "beta", "gamma"):
+        _write(tmp_path, name)
+    real_glob = Path.glob
+    monkeypatch.setattr(
+        Path, "glob", lambda self, pattern: iter(sorted(real_glob(self, pattern), reverse=True)))
+    assert list(load_kind_files(tmp_path)) == ["alpha", "beta", "gamma"]
+    _write(tmp_path, "delta", kind="alpha")
+    with pytest.raises(KindFileError) as info:
+        load_kind_files(tmp_path)
+    assert (info.value.file, info.value.message) == ("delta.yaml", "is also declared by alpha.yaml")
 
 
 def test_the_error_names_the_file_and_the_key():
