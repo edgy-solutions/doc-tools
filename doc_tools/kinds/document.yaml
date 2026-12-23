@@ -72,8 +72,9 @@
 # drop that produces one synthetic section for a whole manual. Widening it
 # is a measured change, not a tuple edit.
 #
-# The output is a PHANTOM, listed in PHANTOM_OUTPUTS below and owed by
-# Lane 1: ``mesh:GeneralDocumentArtifact``, a leaf under ``mesh:PDFArtifact``
+# The output was a phantom until 2026-12-22, when the platform declared it
+# at the commit pinned in tests/pins/invincible-agent.ref:
+# ``mesh:GeneralDocumentArtifact``, a leaf under ``mesh:PDFArtifact``
 # beside ``EngineeringDocumentArtifact`` and ``DoorsExportArtifact``, which
 # is where the ContentKind tree puts a PDF-shaped drop. NOT
 # ``mesh:KnowledgeDocument``: that is a presentation ARCHETYPE whose own
