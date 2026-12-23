@@ -313,6 +313,13 @@ def test_the_phantom_outputs_are_exactly_the_two_owed_by_lane_1():
         # leaf besides PDF that Lane 1 already shipped, so the `cad` row owes
         # them nothing and must NOT appear in PHANTOM_OUTPUTS.
         "mesh:CADArtifact",
+        # Declared on the platform as `a owl:Class`, verified at both
+        # a26e895 and the pinned ref: mro:Procedure in
+        # setup/ontologies/maintenance_extension.ttl, mro:ProcedureStep in
+        # mro_extension.ttl. The `maintenance-procedure` row (2026-12-22)
+        # owes nobody anything: NOT phantoms.
+        "mro:Procedure",
+        "mro:ProcedureStep",
         # Declared by the platform on 2026-12-22, at the commit pinned in
         # tests/pins/invincible-agent.ref: the document leaf under
         # mesh:PDFArtifact, the two CAD formats under mesh:CADArtifact.
