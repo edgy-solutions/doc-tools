@@ -442,13 +442,22 @@ def test_the_detector_sees_each_import_form():
     assert not _imports_writer(ast.parse("from doc_tools.review_ledger import ReviewLedger"), [])
 
 
-def test_the_distribution_imports_without_the_ingest_stack():
+def test_the_distribution_imports_with_the_standard_library_alone():
+    """No site-packages at all (-I -S), only the distribution's own src: a
+    third-party import anywhere in it fails here (rev-a H1). And every module
+    it loads is the standard library's or its own."""
+    src = ROOT / "packages" / "review-ledger" / "src"
     code = (
-        "import sys, doctools_review_ledger, doctools_review_ledger.writer\n"
-        "bad = [m for m in ('doc_tools', 'dagster', 'boto3') if m in sys.modules]\n"
+        "import sys\n"
+        f"sys.path.insert(0, {str(src)!r})\n"
+        "import doctools_review_ledger, doctools_review_ledger.writer\n"
+        "known = set(sys.stdlib_module_names) | set(sys.builtin_module_names)\n"
+        "bad = sorted({m.split('.')[0] for m in sys.modules} - known\n"
+        "             - {'__main__', 'doctools_review_ledger'})\n"
         "assert not bad, bad\n"
     )
-    res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    res = subprocess.run([sys.executable, "-I", "-S", "-c", code],
+                         capture_output=True, text=True)
     assert res.returncode == 0, res.stderr[-500:]
 
 
