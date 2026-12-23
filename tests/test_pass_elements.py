@@ -182,6 +182,15 @@ def test_a_listed_step_that_needs_an_unlisted_one_raises(monkeypatch):
     assert calls == []
 
 
+def test_the_refusal_comes_before_any_listed_step_runs(monkeypatch):
+    # c needs a, a is not listed, b is listed and comes first: only an up-front
+    # check keeps b from running before the refusal.
+    calls = _three(monkeypatch)
+    with pytest.raises(PassContractError, match="needs 'a'"):
+        run_passes_for_kind("k", PassContext(), only=("b", "c"))
+    assert calls == []
+
+
 def test_without_only_every_step_runs(monkeypatch):
     calls = _three(monkeypatch)
     assert len(run_passes_for_kind("k", PassContext())) == 3 and calls == ["a", "b", "c"]

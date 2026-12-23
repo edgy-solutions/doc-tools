@@ -103,3 +103,26 @@ def test_route_touches_no_store():
     keys = set(ingest_doors_export.required_resource_keys)
     assert "s3" in keys
     assert not keys & {"neo4j", "weaviate", "llm", "jena"}
+
+
+def test_a_refused_result_exports_no_cause_and_no_reply_text(monkeypatch):
+    """``PassResult.cause`` keeps the original exception for an in-process caller.
+    The record built from a result names its fields, so the cause and the text
+    it carries reach neither the record nor the log."""
+    import doc_tools.assets.doors_ingestion as route
+    from doc_tools.passes.dispatch import PassResult
+    reply = "SYNTHETIC-MODEL-REPLY"
+    refused = PassResult(name="x.y", id="y", status="refused",
+                         error="pass_failed - a pass failed (ValueError)",
+                         cause=ValueError(reply))
+    monkeypatch.setattr(route, "run_passes_for_kind", lambda *a, **k: (refused,))
+    logged = []
+    context = build_asset_context()
+    for level in ("info", "warning"):
+        monkeypatch.setattr(type(context.log), level, lambda self, m, _l=logged: _l.append(m),
+                            raising=False)
+    cfg = DoorsIngestConfig(s3_bucket="processing-artifacts", s3_key=KEY)
+    out = ingest_doors_export(context, config=cfg, s3=_mock_s3(FIXTURE.read_bytes()))
+    (record,) = out["passes"]
+    assert "cause" not in record and set(record) == {"name", "status", "value", "error"}
+    assert reply not in json.dumps(out) and not any(reply in m for m in logged)

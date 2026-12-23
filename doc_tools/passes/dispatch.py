@@ -64,7 +64,7 @@ from __future__ import annotations
 import copy
 import importlib
 import inspect
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from typing import Collection, Mapping
 
 from doc_tools.utils.content_kind import UNBUILT_PASSES, _lookup
@@ -103,6 +103,10 @@ class PassResult:
     #: What the kind calls this use of the pass (its ``id`` in the kind file).
     #: A caller finds its result by this, never by matching the pass's name.
     id: str = ""
+    #: The exception a model pass was refused on, for an in-process caller that
+    #: must re-raise it. It can carry a model's reply, so it is never exported:
+    #: not in a record, a log line or a dict, and not in ``repr`` or ``==``.
+    cause: BaseException | None = field(default=None, repr=False, compare=False)
 
 
 # ---------------------------------------------------------------------------

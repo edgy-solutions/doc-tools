@@ -31,7 +31,9 @@ OUTCOMES
 --------
 ``ok`` with the parsed value. Any exception from the CALL (a model error, a
 parse failure, a replay miss) is a document-level failure and is recorded
-``refused`` with the exception's text, as for a rule pass. An exception from
+``refused``. ``error`` is ``reason_phrase(exc)``: a code and a sentence, never
+the exception's text, which can carry a model's reply. The exception itself is
+on ``PassResult.cause`` for an in-process caller that must re-raise it. An exception from
 the ``model`` callable itself is NOT: a missing prompt is a configuration
 failure, not a per-document one (see ``PromptUnavailableError`` in
 ``doc_tools/plugins/base.py``), so it propagates.
@@ -47,6 +49,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Mapping
 
 from doc_tools.passes.dispatch import PassContractError, PassResult
+from doc_tools.utils.pass_failure import reason_phrase
 
 
 @dataclass(frozen=True)
@@ -118,5 +121,6 @@ def call_model_pass(dotted: str, vocabulary: Mapping[str, object],
     try:
         value = getattr(sync_client.b, function)(**kwargs)
     except Exception as exc:  # a document-level failure, as for a rule pass
-        return PassResult(name=dotted, id=id, status="refused", error=str(exc))
+        return PassResult(name=dotted, id=id, status="refused",
+                          error=reason_phrase(exc), cause=exc)
     return PassResult(name=dotted, id=id, status="ok", value=value)

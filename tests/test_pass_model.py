@@ -133,11 +133,48 @@ def test_one_recording_serves_an_old_leg_and_a_dispatcher_leg():
     assert mr.compare_legs(recording(), old, new).unchanged
 
 
-def test_a_recorded_error_is_refused_with_its_text():
-    with mr.replaying(recording(error="RuntimeError: synthetic outage")):
+def test_a_recorded_error_is_refused_with_a_code_and_not_its_text():
+    from doc_tools.utils.pass_failure import classify_pass_failure
+    with mr.replaying(recording(error="RuntimeError: SYNTHETIC-MODEL-REPLY outage")):
         result = run_pass(PASS, PassContext(text="Section words."), model=runner())
-    assert result.status == "refused" and "synthetic outage" in result.error
-    assert result.value is None
+    assert result.status == "refused" and result.value is None
+    assert "SYNTHETIC-MODEL-REPLY" not in result.error
+    assert result.error.startswith(classify_pass_failure(result.cause)[0])
+    # the original is kept for an in-process caller, and shown nowhere else
+    assert "SYNTHETIC-MODEL-REPLY" in str(result.cause)
+    assert "SYNTHETIC-MODEL-REPLY" not in repr(result)
+
+
+def test_the_cause_is_set_only_on_a_model_refusal_and_does_not_affect_equality():
+    from doc_tools.passes.dispatch import PassResult
+    assert PassResult(name="n", status="ok").cause is None
+    a = PassResult(name="n", status="refused", error="e", cause=ValueError("x"))
+    assert a == PassResult(name="n", status="refused", error="e")
+    with mr.replaying(recording()):
+        ok = run_pass(PASS, PassContext(text="Section words."), model=runner())
+    assert ok.status == "ok" and ok.cause is None
+
+
+def test_elements_from_the_setup_is_no_collision_when_the_kind_does_not_supply_it(monkeypatch):
+    """No generated function takes ``elements``, so a stub signature stands in.
+    A kind that does not supply elements must not see the context's, even when
+    the context carries some: the caller's own ``elements`` argument is the one
+    source."""
+    import inspect
+    import doc_tools.passes.model as model_module
+    seen = {}
+
+    def stub(text, elements, baml_options=None):
+        seen.update(text=text, elements=elements)
+        return "parsed"
+    parameters = dict(inspect.signature(stub).parameters)
+    monkeypatch.setattr(model_module, "_function_parameters", lambda function: parameters)
+    monkeypatch.setattr(sync_client, "b", type("B", (), {"Stub": staticmethod(stub)})())
+    ctx = PassContext(text="t", elements=({"from": "context"},))
+    result = run_pass("x.baml::Stub", ctx, elements_supplied=False,
+                      model=lambda f: ModelCallSetup(arguments={"elements": ("from setup",)}))
+    assert (result.status, result.value) == ("ok", "parsed")
+    assert seen == {"text": "t", "elements": ("from setup",)}
 
 
 def test_a_miss_is_refused_and_remembered_on_the_client():
