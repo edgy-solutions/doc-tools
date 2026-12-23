@@ -95,11 +95,20 @@ def _compliance_merge(answers):
 
 # maintenance: the whole document in chunks, one call per chunk, ONE node.
 
+# The plugin's own formats when the metadata names none, pinned here as
+# literals: `no_formats_given` is keyed on a prompt compiled with them.
+DEFAULT_FORMATS = {"procedure_id_format": ".*", "step_id_format": ".*"}
+
+
 def _maintenance_prompt(case):
-    formats = case["metadata"]
+    formats = dict(DEFAULT_FORMATS, **(case["metadata"] or {}))
     return (_prompt_text(case)
             .replace("{{ procedure_id_format }}", formats["procedure_id_format"])
             .replace("{{ step_id_format }}", formats["step_id_format"]))
+
+
+def _maintenance_max_chars(case):
+    return (int(case["env"]["LLM_NUM_CTX"]) - 4000) * 3
 
 
 def _maintenance_leg(case):
@@ -132,7 +141,9 @@ def _maintenance_check_input(case):
     # max_chars - max(1000, max_chars // 10). At max_chars <= 1000 it never
     # advances: a leg that fell back to raw text would hang, not fail.
     assert (int(case["env"]["LLM_NUM_CTX"]) - 4000) * 3 > 1000
-    assert set(case["metadata"]) == {"procedure_id_format", "step_id_format"}
+    # Both formats, or no metadata at all (`no_formats_given`).
+    assert (case["metadata"] is None
+            or set(case["metadata"]) == {"procedure_id_format", "step_id_format"})
     assert isinstance(case["doc_id"], str) and case["doc_id"].strip()
     assert isinstance(case["full_text"], str) and case["full_text"].strip()
     assert case["chunks"] and all(isinstance(c, str) and c.strip() for c in case["chunks"])
@@ -210,7 +221,9 @@ PLUGINS = {
                    "prompt": "prompts/compliance_instructions.md",
                    "parse": "ExtractComplianceRules"},
     "maintenance": {"cases": CASES + ("builder_field", "fallback_to_raw_text", "raw_text_fits",
-                                      "raw_text_chunked_one_error", "raw_text_call_fails"),
+                                      "raw_text_chunked_one_error", "raw_text_call_fails",
+                                      "element_chunk_at_the_limit", "raw_text_at_the_limit",
+                                      "no_formats_given"),
                     "input_keys": {"path", "env", "doc_id", "metadata", "elements",
                                    "full_text", "chunks"},
                     "leg": _maintenance_leg, "calls": _maintenance_calls,
@@ -539,3 +552,40 @@ def test_maintenance_a_failed_raw_call_that_fits_returns_nothing_and_raises_noth
     assert len(recording.calls) == 1 and recording.calls[0].error
     assert _expected("maintenance", "raw_text_call_fails") == []
     assert len(_input("maintenance", "raw_text_call_fails")["chunks"]) == 1
+
+
+def test_maintenance_element_chunk_at_the_limit_splits_at_max_chars_and_joins_under_it():
+    # The packer adds an element while len(chunk) + len(element) < max_chars,
+    # and does not count the two-character join (rev-a, W1).
+    case = _input("maintenance", "element_chunk_at_the_limit")
+    limit = _maintenance_max_chars(case)
+    first, second, third = (element["text"] for element in case["elements"])
+    assert len(first) + len(second) == limit
+    assert len(second) + len(third) == limit - 1
+    assert case["chunks"] == [first, second + "\n\n" + third]
+    assert len(case["chunks"][1]) == limit + 1
+
+
+def test_maintenance_raw_text_at_the_limit_fits_in_one_call():
+    # The raw path makes one call while len(full_text) <= max_chars (rev-a, W5).
+    case = _input("maintenance", "raw_text_at_the_limit")
+    assert case["elements"] is None
+    assert len(case["full_text"]) == _maintenance_max_chars(case)
+    assert case["chunks"] == [case["full_text"]]
+
+
+def test_maintenance_no_formats_given_is_keyed_on_the_default_formats():
+    # With no metadata the plugin compiles its prompt with its own formats
+    # (rev-a, W19); the key is made here from the literals, not from the code.
+    case = _input("maintenance", "no_formats_given")
+    assert case["metadata"] is None
+    template = _prompt_text(case)
+    assert "{{ procedure_id_format }}" in template and "{{ step_id_format }}" in template
+    compiled = (template.replace("{{ procedure_id_format }}", ".*")
+                .replace("{{ step_id_format }}", ".*"))
+    key = _recording("maintenance", "no_formats_given").calls[0].key
+    args = {"text": case["chunks"][0], "system_instructions": compiled}
+    assert key == mr.call_key("ExtractMaintenanceProcedures", args)
+    named = _input("maintenance", "clean")["metadata"]
+    assert key != mr.call_key("ExtractMaintenanceProcedures", dict(
+        args, system_instructions=_maintenance_prompt(dict(case, metadata=named))))

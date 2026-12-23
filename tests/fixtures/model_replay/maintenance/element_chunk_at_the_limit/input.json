@@ -1,0 +1,38 @@
+{
+  "case": "element_chunk_at_the_limit",
+  "chunks": [
+    "Take the speed sensor off its bracket by undoing the single screw at its base, and keep the screw in the tray dish. The sensor lead is short, so hold the sensor in one hand while the plug is eased out of its socket with the other. Look at the sensor face under the bench lamp for oil, dust or a scratch across the glass window at its tip. A sensor with a scratch across the window gives a reading that wanders, so it goes in the parts return box. Wipe a clean window once with a dry swab and set the sensor down on the cloth mat to dry off.",
+    "Fit the speed sensor back on its bracket with the window facing the fan hub, and do up its base screw by hand. Push the plug into its socket until the latch clicks, and then tug the lead gently to be sure the latch has caught. Route the lead under the clip on the tray wall so that it cannot touch the fan blades once the fans are running. Switch the cabinet on and watch the speed lamp, which shows green once the sensor reads the hub correctly. A lamp that stays dark after a whole minute means the plug is loose or the window faces away.\n\nRecord the sensor change in the tray log, with the time, the tray number and the reason the old sensor came out. Put the old sensor in a bag with a parts return label and write the tray number on the label in pen before it goes. Hand the bag to the stores lead at the end of the shift, together with the tray log page that records the change. A sensor that came out for a scratch is marked with a cross on its label, so stores know not to test it again. Close the log, put it into its pocket on the door and shut the cabinet for the night."
+  ],
+  "doc_id": "synthetic-fan-tray-manual",
+  "elements": [
+    {
+      "text": "Take the speed sensor off its bracket by undoing the single screw at its base, and keep the screw in the tray dish. The sensor lead is short, so hold the sensor in one hand while the plug is eased out of its socket with the other. Look at the sensor face under the bench lamp for oil, dust or a scratch across the glass window at its tip. A sensor with a scratch across the window gives a reading that wanders, so it goes in the parts return box. Wipe a clean window once with a dry swab and set the sensor down on the cloth mat to dry off.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Fit the speed sensor back on its bracket with the window facing the fan hub, and do up its base screw by hand. Push the plug into its socket until the latch clicks, and then tug the lead gently to be sure the latch has caught. Route the lead under the clip on the tray wall so that it cannot touch the fan blades once the fans are running. Switch the cabinet on and watch the speed lamp, which shows green once the sensor reads the hub correctly. A lamp that stays dark after a whole minute means the plug is loose or the window faces away.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Record the sensor change in the tray log, with the time, the tray number and the reason the old sensor came out. Put the old sensor in a bag with a parts return label and write the tray number on the label in pen before it goes. Hand the bag to the stores lead at the end of the shift, together with the tray log page that records the change. A sensor that came out for a scratch is marked with a cross on its label, so stores know not to test it again. Close the log, put it into its pocket on the door and shut the cabinet for the night.",
+      "type": "NarrativeText"
+    }
+  ],
+  "env": {
+    "LLM_NUM_CTX": "4360"
+  },
+  "full_text": "Take the speed sensor off its bracket by undoing the single screw at its base, and keep the screw in the tray dish. The sensor lead is short, so hold the sensor in one hand while the plug is eased out of its socket with the other. Look at the sensor face under the bench lamp for oil, dust or a scratch across the glass window at its tip. A sensor with a scratch across the window gives a reading that wanders, so it goes in the parts return box. Wipe a clean window once with a dry swab and set the sensor down on the cloth mat to dry off.\n\nFit the speed sensor back on its bracket with the window facing the fan hub, and do up its base screw by hand. Push the plug into its socket until the latch clicks, and then tug the lead gently to be sure the latch has caught. Route the lead under the clip on the tray wall so that it cannot touch the fan blades once the fans are running. Switch the cabinet on and watch the speed lamp, which shows green once the sensor reads the hub correctly. A lamp that stays dark after a whole minute means the plug is loose or the window faces away.\n\nRecord the sensor change in the tray log, with the time, the tray number and the reason the old sensor came out. Put the old sensor in a bag with a parts return label and write the tray number on the label in pen before it goes. Hand the bag to the stores lead at the end of the shift, together with the tray log page that records the change. A sensor that came out for a scratch is marked with a cross on its label, so stores know not to test it again. Close the log, put it into its pocket on the door and shut the cabinet for the night.",
+  "metadata": {
+    "procedure_id_format": "^P-\\d{2}$",
+    "step_id_format": "^\\d+(\\.\\d+)*$"
+  },
+  "path": "elements",
+  "plugin": "maintenance",
+  "prompt": {
+    "file": "prompts/maintenance_instructions.md",
+    "sha256": "0e4a1c12e20f3b1e079c959954ce4c91ad33b6968a9dead8ff37af7a6bcac215"
+  },
+  "says": "The packer's decision lands on max_chars exactly: the first two elements together are max_chars long and so are split; the last two are one char shorter and so are joined, into a chunk two chars longer than max_chars.",
+  "schema": "model-replay-case/1"
+}

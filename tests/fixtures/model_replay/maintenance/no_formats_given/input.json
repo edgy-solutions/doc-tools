@@ -1,0 +1,30 @@
+{
+  "case": "no_formats_given",
+  "chunks": [
+    "Check the Door Fan\n\nOpen the cabinet door and check that the small door fan turns when the cabinet is on."
+  ],
+  "doc_id": "synthetic-fan-tray-manual",
+  "elements": [
+    {
+      "text": "Check the Door Fan",
+      "type": "Title"
+    },
+    {
+      "text": "Open the cabinet door and check that the small door fan turns when the cabinet is on.",
+      "type": "NarrativeText"
+    }
+  ],
+  "env": {
+    "LLM_NUM_CTX": "8192"
+  },
+  "full_text": "Check the Door Fan\n\nOpen the cabinet door and check that the small door fan turns when the cabinet is on.",
+  "metadata": null,
+  "path": "elements",
+  "plugin": "maintenance",
+  "prompt": {
+    "file": "prompts/maintenance_instructions.md",
+    "sha256": "0e4a1c12e20f3b1e079c959954ce4c91ad33b6968a9dead8ff37af7a6bcac215"
+  },
+  "says": "The case gives no metadata, so the plugin compiles its prompt with its own default formats for the procedure and the step id.",
+  "schema": "model-replay-case/1"
+}
