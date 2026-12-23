@@ -126,3 +126,73 @@ def test_a_refused_result_is_raised_with_the_calls_own_text(monkeypatch):
     with pytest.raises(Exception) as caught:
         plugin._extract("text", prompt, object())
     assert str(caught.value) == "TimeoutError: synthetic outage"
+
+
+def test_a_refused_result_with_a_cause_re_raises_the_original(monkeypatch):
+    plugin, prompt = _plugin_and_prompt()
+    original = TimeoutError("synthetic outage")
+    _results(monkeypatch, PassResult(name=ManufacturingPlugin._MODEL_PASS, status="refused",
+                                     error="call_cancelled - code only", cause=original))
+    with pytest.raises(TimeoutError) as caught:
+        plugin._extract("text", prompt, object())
+    assert caught.value is original
+
+
+def test_the_overlay_reaches_the_type_builder_passed_to_the_call(monkeypatch, tmp_path):
+    """Every replay case pops MANUFACTURING_OVERLAY_SPEC, so none sees the overlay.
+    Here a synthetic spec is set and the builder handed to the model call must
+    carry its field on the step class."""
+    import json
+    spec = tmp_path / "overlay.json"
+    spec.write_text(json.dumps({"fields": [
+        {"name": "synthetic_overlay_field", "kind": "scalar", "proprietary": True}]}))
+    monkeypatch.setenv("MANUFACTURING_OVERLAY_SPEC", str(spec))
+    got = []
+    monkeypatch.setattr(dispatch, "run_passes_for_kind", lambda kind, ctx, **kw: (
+        got.append(kw["model"]("ExtractWorkInstructions").options["tb"]), ())[1])
+    plugin = ManufacturingPlugin("manufacturing")
+    with pytest.raises(RuntimeError, match="disagree"):
+        plugin._extract("text", "prompt", plugin._type_builder(object()))
+    (tb,) = got
+    assert "synthetic_overlay_field" in [n for n, _ in tb.ManufacturingStep.list_properties()]
+    monkeypatch.delenv("MANUFACTURING_OVERLAY_SPEC")
+    assert "synthetic_overlay_field" not in [
+        n for n, _ in plugin._type_builder(object()).ManufacturingStep.list_properties()]
+
+
+def test_a_type_builder_that_raises_takes_the_global_pass_fallback_not_a_dropped_chunk(monkeypatch):
+    """A failure to build the type builder is not a failed chunk: it must reach
+    process_fulltext's handler, which falls back to the raw text."""
+    plugin = ManufacturingPlugin("manufacturing")
+    monkeypatch.setattr(plugin, "_get_dynamic_prompt", lambda *a, **k: "Synthetic instructions.")
+
+    texts = []
+
+    def extract(text, prompt, tb):
+        texts.append(text)
+        raise ValueError("stop here")
+    monkeypatch.setattr(plugin, "_extract", extract)
+    # the global pass tries first and its builder fails; the fallback gets a good one
+    calls = {"n": 0}
+
+    def builder(config):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("synthetic builder failure")
+        return object()
+    monkeypatch.setattr(plugin, "_type_builder", builder)
+    # process_fulltext handles the stop itself; what matters is who was called
+    plugin.process_fulltext("Whole synthetic text.", "DOC-1",
+                            elements=[cases.element("Synthetic element text.")])
+    assert texts == ["Whole synthetic text."]
+
+
+def test_a_chunk_with_edge_whitespace_reaches_the_context_unaltered(monkeypatch):
+    seen = []
+    monkeypatch.setattr(dispatch, "run_passes_for_kind",
+                        lambda kind, ctx, **kw: (seen.append(ctx.text), ())[1])
+    plugin, prompt = _plugin_and_prompt()
+    chunk = "\n  leading and trailing whitespace \t\n\n"
+    with pytest.raises(RuntimeError, match="disagree"):
+        plugin._extract(chunk, prompt, object())
+    assert seen == [chunk]

@@ -93,9 +93,9 @@ class ManufacturingPlugin(AugmentationPlugin):
 
         The kind file declares the model pass; this plugin supplies what is its
         own: the prompt (``dynamic_instructions``) and the type builder ``tb``.
-        A refused result is raised with the call's own error text, so each
-        caller's ``except`` prints and behaves exactly as it did when the call
-        was made here.
+        A refused result is re-raised as the original exception
+        (``PassResult.cause``), so each caller's ``except`` prints and behaves
+        exactly as it did when the call was made here.
         """
         from doc_tools.passes.dispatch import PassContext, run_passes_for_kind
         from doc_tools.passes.model import ModelCallSetup
@@ -113,6 +113,8 @@ class ManufacturingPlugin(AugmentationPlugin):
         if result.status == "ok":
             return result.value
         if result.status == "refused":
+            if result.cause is not None:
+                raise result.cause
             raise Exception(result.error)
         raise RuntimeError(
             f"{self._MODEL_PASS} was {result.status!r}, not run; "
