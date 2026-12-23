@@ -92,19 +92,9 @@ _MAY_BE_EMPTY = ("extractor_config", "baml_function")
 
 #: The extractor configs a kind file may name. None exists today: nothing in
 #: this repo defines or reads one, so a new row leaves the field out (ruled
-#: 2026-12-22: a row never names a config that does not exist).
+#: 2026-12-22: a row never names a config that does not exist; the five
+#: rows that did were cleared the same day, architect ruling, option A).
 EXTRACTOR_CONFIGS: frozenset[str] = frozenset()
-
-#: Five rows named a config before that ruling, and none of the five names
-#: resolves to anything. Each is tolerated on its own row only, so the code
-#: location still loads; no other row may use one, and no name is added here.
-LEGACY_EXTRACTOR_CONFIGS: dict[str, str] = {
-    "course": "training_default",
-    "pcn": "sustainment_default",
-    "pdn": "sustainment_default",
-    "s1000d-data-module": "s1000d_default",
-    "work-instructions": "manufacturing_default",
-}
 
 REFRESH_KEYS: dict[str, bool] = {"url_template": True, "method": False, "auth": False}
 
@@ -447,8 +437,7 @@ def load_kind_file(path: Path, *, unbuilt: Iterable[str] = ()) -> dict:
         raise KindFileError(
             file, "file_suffixes", "is required when ingress_prefix is set")
     config = raw.get("extractor_config", "")
-    if config and config not in EXTRACTOR_CONFIGS \
-            and LEGACY_EXTRACTOR_CONFIGS.get(path.stem) != config:
+    if config and config not in EXTRACTOR_CONFIGS:
         raise KindFileError(
             file, "extractor_config",
             f"names {config!r}, which the loader cannot resolve; leave the key out")
