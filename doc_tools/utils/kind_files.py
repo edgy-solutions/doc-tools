@@ -74,8 +74,10 @@ KEYS: dict[str, tuple[bool, str]] = {
     "passes": (True, _PASS_LIST),
     "outputs": (True, _STR_LIST),
     "target_ontology_class": (True, _STR),
+    # Left out, or "", when the kind names no extractor config. A name must
+    # be one the loader can resolve: see ``EXTRACTOR_CONFIGS``.
+    "extractor_config": (False, _STR),
     # Required, and may be "": "not a model extractor" is written, not implied.
-    "extractor_config": (True, _STR),
     "baml_function": (True, _STR),
     "ingress_prefix": (False, _OPT_STR),
     "file_suffixes": (False, _STR_LIST),
@@ -87,6 +89,22 @@ KEYS: dict[str, tuple[bool, str]] = {
 
 #: May be the empty string: "not a model extractor" is written as "".
 _MAY_BE_EMPTY = ("extractor_config", "baml_function")
+
+#: The extractor configs a kind file may name. None exists today: nothing in
+#: this repo defines or reads one, so a new row leaves the field out (ruled
+#: 2026-12-22: a row never names a config that does not exist).
+EXTRACTOR_CONFIGS: frozenset[str] = frozenset()
+
+#: Five rows named a config before that ruling, and none of the five names
+#: resolves to anything. Each is tolerated on its own row only, so the code
+#: location still loads; no other row may use one, and no name is added here.
+LEGACY_EXTRACTOR_CONFIGS: dict[str, str] = {
+    "course": "training_default",
+    "pcn": "sustainment_default",
+    "pdn": "sustainment_default",
+    "s1000d-data-module": "s1000d_default",
+    "work-instructions": "manufacturing_default",
+}
 
 REFRESH_KEYS: dict[str, bool] = {"url_template": True, "method": False, "auth": False}
 
@@ -428,9 +446,16 @@ def load_kind_file(path: Path, *, unbuilt: Iterable[str] = ()) -> dict:
     if raw.get("ingress_prefix") is not None and not raw.get("file_suffixes"):
         raise KindFileError(
             file, "file_suffixes", "is required when ingress_prefix is set")
+    config = raw.get("extractor_config", "")
+    if config and config not in EXTRACTOR_CONFIGS \
+            and LEGACY_EXTRACTOR_CONFIGS.get(path.stem) != config:
+        raise KindFileError(
+            file, "extractor_config",
+            f"names {config!r}, which the loader cannot resolve; leave the key out")
     entries = _pass_entries(file, raw["passes"], frozenset(unbuilt))
     _check_refresh(file, raw.get("refresh"))
     row = dict(raw)
+    row["extractor_config"] = config
     # ``passes`` stays the list of names, which is what the published
     # registration carries. ``steps`` is the same list as written here, with
     # each pass's id and parameters; the dispatcher runs from it.
