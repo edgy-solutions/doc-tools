@@ -266,7 +266,8 @@ def source_counts(raw: bytes) -> dict:
             out["step"] += 1
         elif name in NOT_READ_STEP_ELEMENTS:
             out["not_read_step"] += 1
-        elif name.lower().endswith("step"):
+        # MIL-STD-40051 names its steps step1, step2, ...: numbered, not "...Step".
+        elif name.lower().endswith("step") or re.fullmatch(r"step\d+", name, re.I):
             out["unknown_step"] += 1
         elif name in WARNING_ELEMENTS:
             out[name] += 1
