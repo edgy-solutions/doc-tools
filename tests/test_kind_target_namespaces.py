@@ -25,6 +25,10 @@ PLATFORM_NAMESPACES = {
     "mfg": "http://edgy-solutions.com/ontology/mfg#",
     "mil": "http://edgy-solutions.com/ontology/mil#",
     "training": "http://edgy-solutions.com/ontology/training#",
+    # The maintenance reference ontology, declared by the platform's
+    # maintenance_extension.ttl / mro_extension.ttl (`@prefix mro:`). Its
+    # namespace ends in "/", not "#".
+    "mro": "https://spec.industrialontologies.org/ontology/maintenance/MaintenanceReferenceOntology/",
 }
 
 

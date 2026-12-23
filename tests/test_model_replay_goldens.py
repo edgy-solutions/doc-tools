@@ -269,6 +269,22 @@ def test_compliance_coerced_third_section_keeps_its_complete_rule_and_the_plugin
     assert kept[0]["rule_description"] is not None
 
 
+def test_compliance_clean_section_is_keyed_as_given_edge_whitespace_included():
+    # The section in `clean` starts with an indent and ends with a newline, so
+    # the key pins the text exactly as the plugin passes it: a plugin that
+    # strips or re-wraps the section before the call misses (rev-a, R3).
+    case = _input("compliance", "clean")
+    content = case["sections"][0]["content"]
+    assert content.startswith("  ") and content.endswith("\n")
+    prompt = _prompt_text(case)
+    key = _recording("compliance", "clean").calls[0].key
+    assert key == mr.call_key("ExtractComplianceRules",
+                              {"text": content, "system_instructions": prompt})
+    assert key != mr.call_key("ExtractComplianceRules",
+                              {"text": content.strip(), "system_instructions": prompt})
+    assert _expected("compliance", "clean")[0]["base_extraction"]["content"] == content
+
+
 @pytest.mark.parametrize("plugin", sorted(PLUGINS))
 def test_a_recorded_error_comes_back_as_the_plugins_fallback(plugin):
     case = _input(plugin, "recorded_error")
