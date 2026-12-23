@@ -1375,6 +1375,10 @@ jobs:
           # image installs no project (only requirements.txt), so it is found by path,
           # the same way doc_tools is.
           ENV PYTHONPATH="/app:/app/packages/review-ledger/src"
+          # Prove that path at build time. doc_tools.assets.playbook_ingestion imports
+          # the ledger when the code location loads, so a path that does not resolve
+          # would fail every run at load, after a roll, with nothing in CI to catch it.
+          RUN /opt/venv/bin/python -c "import doctools_review_ledger, doctools_review_ledger.writer; f = doctools_review_ledger.__file__; assert f.startswith('/app/packages/review-ledger/src/'), f"
 
           # Pre-download spaCy model to avoid runtime SSL issues during NLP extraction
           # Using uv pip install directly instead of `python -m spacy download` because uv environments don't have pip
