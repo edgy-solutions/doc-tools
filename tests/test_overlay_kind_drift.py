@@ -604,5 +604,10 @@ def test_the_exception_fails_once_the_overlay_at_our_pin_matches(monkeypatch):
         test_the_tolerated_pass_divergence_is_still_needed(matched, _OURS_S1000D)
     # The platform's own job sets the DIR alone, at its head, after its #883:
     # it must neither fail (that blocks #883) nor skip (its job reds a skip).
+    # A bare call is not enough: a skip raised here would skip THIS test and
+    # the suite would stay green. Catch it and fail by name.
     monkeypatch.delenv(OVERLAY_REF_ENV)
-    test_the_tolerated_pass_divergence_is_still_needed(matched, _OURS_S1000D)
+    try:
+        test_the_tolerated_pass_divergence_is_still_needed(matched, _OURS_S1000D)
+    except pytest.skip.Exception as e:
+        pytest.fail(f"the platform-job arm skipped ({e}); its job reds any skip")
