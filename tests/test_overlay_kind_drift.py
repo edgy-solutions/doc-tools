@@ -482,6 +482,9 @@ OURS_ONLY = frozenset({
     "step-ap242",    # ours and unregistered on the platform
     "playbook",      # docs/contracts/playbook-kind.md s8.2: the overlay row (and
                      # review_shape) is owed by the platform, which mirrors us
+    "maintenance-procedure",  # agreed with the platform lane 2026-12-22; its
+                     # overlay row is the platform's to add; registration needs
+                     # the owner's word
 })
 
 #: Kinds the overlay declares that we do not.
