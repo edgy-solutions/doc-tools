@@ -39,6 +39,7 @@ are the builder's (lane 7f) and stand until the architect rules on them.
 | M3 | Any other element whose name ends in "step" refuses the file (`unknown_step`). | A step form nobody has ruled on must not be silently dropped or silently read. |
 | M4 | A titled paragraph level in a descriptive module is not a section. The module is the only section. | Stage 1 measures steps and warnings; sections inside a description are a later question. |
 | M5 | A block is an element whose parent holds no words of its own. Two inline-only children of such a parent therefore read as two blocks. | Known gap; no fixture has the form. It changes a newline, never a word. |
+| M6 | A warning declared once in a `warningsAndCautions` block and referenced from a step by `warningRefs` is one piece, attached to where it is declared (the section, when the block sits outside any step). The reference is not read, so the step does not hold it. | Resolving references is later work; stage 1 reads where an element sits. |
 
 ## 4. Conservation
 

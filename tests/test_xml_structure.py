@@ -157,6 +157,29 @@ def test_a_warning_is_attached_to_its_step_else_procedure_else_section(wrapper, 
     assert check_xml_conservation(raw, pieces) == []
 
 
+def test_a_referenced_warning_stays_where_it_is_declared_a_named_gap():
+    """Stage 1 does not resolve warningRefs; it reads where an element sits.
+
+    A warning declared once in warningsAndCautions and referenced from a step is
+    one piece, attached to the section (the declaration sits in no step or step-holding
+    procedure), not to the step that references it. Resolving references is later work; if this test
+    fails because references are now resolved, update contract row M6 and this
+    test together.
+    """
+    raw = _wrap('<preliminaryRqmts><warningsAndCautions>'
+                '<warning id="warn-0001"><para>w</para></warning>'
+                '</warningsAndCautions></preliminaryRqmts>'
+                '<mainProcedure><proceduralStep><para>s</para>'
+                '<warningRefs><warningRef warningIdentNumber="warn-0001"/></warningRefs>'
+                '</proceduralStep></mainProcedure>')
+    pieces = _pieces(raw)
+    (w,) = _of(pieces, "warning")
+    (step,) = _of(pieces, "step")
+    assert w.parent_id != step.piece_id
+    assert w.attrs["attached_to"] == "section"
+    assert check_xml_conservation(raw, pieces) == []
+
+
 def test_a_warning_before_the_first_step_of_a_procedure_is_attached_to_the_procedure():
     raw = _wrap("<mainProcedure><warning><para>w</para></warning>"
                 "<proceduralStep><para>s</para></proceduralStep></mainProcedure>")
