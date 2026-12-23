@@ -89,6 +89,11 @@ def test_standards_near_miss_detail_names_the_prefix_as_written_upper_cased():
         assert mfg.standards(text).anomalies == (
             {"kind": "standard_near_miss",
              "detail": "prefix 'J STD' not followed by a number"},), text
+    # A no-break space inside the prefix folds to a plain one first (rev-a
+    # P17). Written as an escape: a literal U+00A0 is lost in a copy.
+    assert mfg.standards("J\u00a0STD only").anomalies == (
+        {"kind": "standard_near_miss",
+         "detail": "prefix 'J STD' not followed by a number"},)
 
 
 def test_standards_well_formed_token_has_no_anomaly():
