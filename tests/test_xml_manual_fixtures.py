@@ -34,6 +34,15 @@ from lxml import etree
 FIXTURES = Path(__file__).parent / "fixtures" / "xml_manuals"
 EXPECTED = sorted(FIXTURES.glob("*.expected.json"))
 _WS = re.compile(r"\s+")
+# The element names are pinned here, not read from the expected file: a hand
+# reading that left an element out would otherwise recount the file with the
+# same short list and agree with itself.
+WARNING_ELEMENTS = ("warning", "caution", "note")
+STEP_ELEMENTS = {
+    "s1000d": ("proceduralStep", "closeStep"),
+    # UNRULED: no 40051 rule names its step elements (see that fixture's rulings).
+    "mil-std-40051": ("step1", "step2", "step3", "step4"),
+}
 
 
 def _load(path: Path) -> dict:
@@ -83,8 +92,8 @@ class Reading:
         reader.Parse(self.raw, True)
         assert len(spans) == len(self.elements)
         self.span = {id(el): tuple(s) for el, s in zip(self.elements, spans)}
-        self.step_names = set(exp["elements"]["step"])
-        self.warning_names = set(exp["elements"]["warning"])
+        self.step_names = set(STEP_ELEMENTS[exp["format"]])
+        self.warning_names = set(WARNING_ELEMENTS)
         self.steps = [el for el in self.elements if _name(el) in self.step_names]
         self.warnings = [el for el in self.elements if _name(el) in self.warning_names]
         tops = [el for el in self.steps if self.step_above(el) is None]
@@ -163,6 +172,18 @@ def test_the_expected_file_names_the_bytes_it_was_read_from(reading):
 
 # --------------------------------------------------------------- the counts
 
+def test_the_element_names_are_the_pinned_ones(reading):
+    assert reading.exp["elements"] == {"step": list(STEP_ELEMENTS[reading.exp["format"]]),
+                                       "warning": list(WARNING_ELEMENTS)}
+
+
+def test_the_s1000d_names_are_the_stage_1_extractors():
+    from doc_tools.utils import xml_structure
+
+    assert STEP_ELEMENTS["s1000d"] == xml_structure.STEP_ELEMENTS
+    assert WARNING_ELEMENTS == xml_structure.WARNING_ELEMENTS
+
+
 def test_step_count_and_depths_are_the_files(reading):
     counts = reading.exp["counts"]
     assert counts["step"] == len(reading.steps) == len(reading.exp["steps"])
@@ -240,13 +261,22 @@ def _has_own_words(el) -> bool:
     return bool((el.text or "").strip()) or any((c.tail or "").strip() for c in el)
 
 
+def _nearest_piece(el, pieces):
+    return next((up for up in (el, *el.iterancestors()) if id(up) in pieces), None)
+
+
 def test_every_text_is_clean_and_found_in_the_element_it_cites(reading):
-    for el, text in _pieces_and_elements(reading):
+    pairs = _pieces_and_elements(reading)
+    pieces = {id(el) for el, _ in pairs}
+    for el, text in pairs:
         words = _squeeze(_all_text(el))
         # A block is the words of one element that holds words of its own (a
         # paragraph or a title), so two paragraphs run together are refused.
+        # It belongs to the piece nearest above it, so a step cannot claim
+        # the words of a sub-step or of a warning it holds.
         blocks = {_WS.sub(" ", _all_text(b)).strip() for b in el.iter()
-                  if isinstance(b.tag, str) and _has_own_words(b)}
+                  if isinstance(b.tag, str) and _has_own_words(b)
+                  and _nearest_piece(b, pieces) is el}
         for block in text.split("\n") if text else []:
             assert block == block.strip() and "  " not in block and block
             assert _squeeze(block) in words
