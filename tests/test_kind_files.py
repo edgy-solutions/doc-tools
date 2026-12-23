@@ -89,6 +89,15 @@ def test_the_table_is_the_table_the_python_source_held():
                 changed.append(key)
     assert changed == ["cad", "document", "doors-export", "dxf", "engineering-document",
                        "pcn", "pdf", "pdn", "playbook", "step-ap242", "xml"]
+    # Five rows named an ``extractor_config`` that resolves to nothing; the
+    # architect ruled 2026-12-22 (option A) to clear all five. The snapshot is
+    # history: each old value is checked, then set aside.
+    cleared = {"course": "training_default", "pcn": "sustainment_default",
+               "pdn": "sustainment_default", "s1000d-data-module": "s1000d_default",
+               "work-instructions": "manufacturing_default"}
+    for key, name in cleared.items():
+        assert old[key]["extractor_config"] == name, key
+        old[key]["extractor_config"] = ""
     for key in old:
         # ``steps`` came after the snapshot: it restates ``passes`` with each
         # pass's id and parameters. tests/test_pass_parameters.py pins it.
@@ -164,19 +173,26 @@ def test_a_resolvable_extractor_config_loads(tmp_path, monkeypatch):
     assert row["extractor_config"] == "x_default"
 
 
-def test_a_legacy_name_is_tolerated_on_its_own_row_only(tmp_path):
-    # "sample" is not the row "manufacturing_default" was written on.
-    err = _refused(_write(tmp_path, extractor_config="manufacturing_default"))
-    assert err.key == "extractor_config"
+@pytest.mark.parametrize("stem, name", [
+    ("course", "training_default"),
+    ("pcn", "sustainment_default"),
+    ("pdn", "sustainment_default"),
+    ("s1000d-data-module", "s1000d_default"),
+    ("work-instructions", "manufacturing_default"),
+])
+def test_a_former_legacy_name_is_refused_even_on_its_old_row(tmp_path, stem, name):
+    # The old tolerance keyed on the file stem; this is the case that used to
+    # pass. Ruled 2026-12-22 (option A): the five were cleared and the list deleted.
+    path = _write(tmp_path, name=stem, extractor_config=name)
+    assert path.stem == stem
+    assert _refused(path).key == "extractor_config"
 
 
-def test_no_extractor_config_resolves_today_and_the_legacy_names_are_these_five():
+def test_no_extractor_config_resolves_and_no_row_names_one():
     assert kind_files.EXTRACTOR_CONFIGS == frozenset()
-    named = {key: row["extractor_config"]
-             for key, row in load_kind_files(unbuilt=UNBUILT_PASSES).items()
-             if row["extractor_config"]}
-    assert named == kind_files.LEGACY_EXTRACTOR_CONFIGS
-    assert len(named) == 5
+    rows = load_kind_files(unbuilt=UNBUILT_PASSES)
+    assert [k for k, r in rows.items() if r["extractor_config"]] == []
+    assert not hasattr(kind_files, "LEGACY_EXTRACTOR_CONFIGS")
 
 
 def test_an_empty_pass_list_is_left_to_the_registration_model(tmp_path):
