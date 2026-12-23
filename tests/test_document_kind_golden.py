@@ -120,14 +120,22 @@ def test_the_row_declares_a_domain_because_a_domainless_one_writes_nothing():
     assert '"status": "origin_unresolved"' in source
 
 
-def test_the_output_is_declared_a_phantom():
+def test_the_output_is_no_longer_a_phantom():
+    """The platform declared ``mesh:GeneralDocumentArtifact`` at the pinned commit.
+
+    It was owed until then and sat in ``PHANTOM_OUTPUTS``. A declared class
+    left in that list would say the platform still owes it. Declared is not
+    loaded: the class reaches a cluster only with an ontology refresh, so the
+    graph arm of the plugin stays empty (see ``document-kind.md``).
+    """
     from doc_tools.utils.content_kind import KIND_MAPPING, PHANTOM_OUTPUTS
 
-    for output in KIND_MAPPING["document"].outputs:
-        assert output in PHANTOM_OUTPUTS, (
-            f"{output} is not listed as a phantom; either Lane 1 has declared "
-            f"the owl:Class (remove it from PHANTOM_OUTPUTS) or the row names "
-            f"a class nobody owes")
+    outputs = KIND_MAPPING["document"].outputs
+    assert outputs == ("mesh:GeneralDocumentArtifact",)
+    for output in outputs:
+        assert output not in PHANTOM_OUTPUTS, (
+            f"{output} is declared at the pinned platform commit and must not "
+            f"be listed as a phantom")
 
 
 def test_it_declares_no_user_drop_seam():
