@@ -12,12 +12,24 @@ and why that is bounded.
 What is a site
 --------------
 A dynamic site is a string built at runtime from a literal plus something that
-is not a literal, in one of four forms:
+is not a literal, in one of these forms:
 
 * ``fstring``  -- an ``ast.JoinedStr`` with at least one interpolation;
-* ``format``   -- ``"...".format(...)``;
-* ``percent``  -- ``"..." % operand``;
-* ``concat``   -- a ``+`` chain with a string-literal operand and a non-literal one.
+* ``format``   -- ``"...".format(...)``, the template a literal or a Name bound
+  by a plain assignment to a literal in the same function or at module level;
+* ``percent``  -- ``"..." % operand``, the template likewise;
+* ``join``     -- ``"sep".join([...])`` of a list/tuple mixing literals and
+  non-literals;
+* ``concat``   -- a ``+`` chain with a string-literal operand and a non-literal one;
+* ``augassign``-- ``name += ...`` where ``name`` is bound to a string literal.
+
+NOT FOUND (a site of these shapes passes unseen): a node pattern or label built
+in a separate fragment whose own literal has no Cypher keyword (``lbl = ":" + x``
+then ``f"MATCH (c{lbl})"``; ``pat = f"(c:T:{x})"`` then ``"MATCH " + pat``); a
+template reached other than by a plain assignment (parameter, attribute, import,
+call result); ``join`` over a generator; a ``+`` chain whose literal part sits in
+a Name.  Closing these soundly needs data flow, and a heuristic would flood the
+tree with false positives.
 
 It is a CYPHER site when its literal text (the constant parts, interpolations
 removed) passes ``is_cypher``:
@@ -48,8 +60,9 @@ document, request or model value must be a ``$parameter``.
 source) -- never a line number.  Its ``kind`` says how the reason is checked:
 
 * ``constant``  -- mechanical: a module-level literal of that name exists;
-* ``validated`` -- mechanical: the named validator is called in the same
-  function on that name before the first site that uses it;
+* ``validated`` -- mechanical: EVERY binding of the name in the function is the
+  named validator's call, an attribute of it, a literal, or built only from
+  such (an IfExp, f-string, ``+``, or such names); one other binding fails;
 * ``reviewed``  -- justifiable only by reading; the count is part of the
   assertion message so the number is visible.
 
@@ -129,7 +142,29 @@ def _percent_operands(right: ast.AST) -> list[ast.AST]:
     return [right]
 
 
-def _site_parts(node: ast.AST):
+def _name_templates(scope: ast.AST, name: str) -> str | None:
+    """The literal text bound to ``name`` in ``scope`` (every plain assignment
+    of a string literal, joined), or None when no binding is a string literal.
+    This is how a template held in a name is seen at its ``.format`` / ``%``."""
+    texts = []
+    for n in ast.walk(scope):
+        if isinstance(n, ast.Assign) and _str_const(n.value) is not None:
+            if any(isinstance(t, ast.Name) and t.id == name for t in n.targets):
+                texts.append(_str_const(n.value))
+    return " ".join(texts) if texts else None
+
+
+def _template(node: ast.AST, scope: ast.AST, module: ast.AST) -> str | None:
+    """A string literal, or a Name bound to one in ``scope`` or at module level."""
+    if _str_const(node) is not None:
+        return _str_const(node)
+    if isinstance(node, ast.Name):
+        got = _name_templates(scope, node.id)
+        return got if got is not None else _name_templates(module, node.id)
+    return None
+
+
+def _site_parts(node: ast.AST, scope: ast.AST, module: ast.AST):
     """(form, literal_text, [interpolated expression nodes]) or None."""
     if isinstance(node, ast.JoinedStr):
         lit = "".join(
@@ -142,12 +177,26 @@ def _site_parts(node: ast.AST):
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
         and node.func.attr == "format"
-        and _str_const(node.func.value) is not None
+        and _template(node.func.value, scope, module) is not None
     ):
         exprs = list(node.args) + [k.value for k in node.keywords]
-        return ("format", _str_const(node.func.value), exprs) if exprs else None
+        return ("format", _template(node.func.value, scope, module), exprs) if exprs else None
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "join"
+        and _str_const(node.func.value) is not None
+        and len(node.args) == 1
+        and isinstance(node.args[0], (ast.List, ast.Tuple))
+    ):
+        elts = node.args[0].elts
+        lits = [_str_const(e) for e in elts]
+        dyn = [e for e, t in zip(elts, lits) if t is None and not isinstance(e, ast.JoinedStr)]
+        if dyn and any(t is not None for t in lits):
+            sep = _str_const(node.func.value)
+            return ("join", sep.join(t for t in lits if t is not None), dyn)
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod):
-        lit = _str_const(node.left)
+        lit = _template(node.left, scope, module)
         if lit is not None:
             return ("percent", lit, _percent_operands(node.right))
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
@@ -156,6 +205,22 @@ def _site_parts(node: ast.AST):
         dyn = [p for p, s in zip(parts, lits) if s is None]
         if dyn and any(s is not None for s in lits):
             return ("concat", "".join(s for s in lits if s is not None), dyn)
+    if (
+        isinstance(node, ast.AugAssign)
+        and isinstance(node.op, ast.Add)
+        and isinstance(node.target, ast.Name)
+    ):
+        # ``t = "MATCH ..."`` then ``t += x``: the literal text is every string
+        # literal bound to ``t`` plus the literals on the right of the ``+=``.
+        base = _name_templates(scope, node.target.id)
+        if base is None:
+            base = _name_templates(module, node.target.id)
+        parts = _flatten_add(node.value)
+        lits = [_str_const(p) for p in parts]
+        dyn = [p for p, t in zip(parts, lits) if t is None]
+        if dyn and (base is not None or any(t is not None for t in lits)):
+            text = " ".join([base or ""] + [t for t in lits if t is not None])
+            return ("augassign", text, dyn)
     return None
 
 
@@ -165,15 +230,18 @@ def find_sites(source: str, relpath: str) -> list[Site]:
     tree = ast.parse(source)
     found: list[Site] = []
 
-    def visit(node: ast.AST, stack: tuple[str, ...], in_concat: bool) -> None:
+    def visit(node: ast.AST, stack: tuple[str, ...], in_concat: bool, scope: ast.AST) -> None:
         for child in ast.iter_child_nodes(node):
             s = stack
+            sc = scope
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 s = stack + (child.name,)
+                if not isinstance(child, ast.ClassDef):
+                    sc = child
             is_add = isinstance(child, ast.BinOp) and isinstance(child.op, ast.Add)
             # a ``+`` chain is ONE site, judged at its root only
             if not (is_add and in_concat):
-                parts = _site_parts(child)
+                parts = _site_parts(child, sc, tree)
                 if parts and is_cypher(parts[1]):
                     form, _lit, exprs = parts
                     for e in exprs:
@@ -181,9 +249,9 @@ def find_sites(source: str, relpath: str) -> list[Site]:
                             Site(form, relpath, ".".join(s) or "<module>",
                                  ast.unparse(e), getattr(child, "lineno", 0))
                         )
-            visit(child, s, is_add)
+            visit(child, s, is_add, sc)
 
-    visit(tree, (), False)
+    visit(tree, (), False, tree)
     return found
 
 
@@ -221,7 +289,7 @@ BOUNDED: dict[Key, Entry] = {
               "module constant: a string literal assigned at module level"),
     ("assets/playbook_ingestion.py", "plan_playbook", "label"):
         Entry("reviewed", "",
-              "plugin.domain_label for a plugin built from KIND_MAPPING[\"playbook\"].domain_type, a registered row (a literal), not from the manifest"),
+              "plugin.domain_label for a plugin built from KIND_MAPPING[\"playbook\"].domain_type, a registered row of doc_tools/kinds/playbook.yaml (pinned by tests/test_kind_files.py), not from the manifest"),
     ("assets/semantic_assets.py", "_apply_post_sync_domain_labels", "domain_label"):
         Entry("reviewed", "",
               "its only caller passes the literal \"MAINTENANCE\""),
@@ -243,6 +311,9 @@ BOUNDED: dict[Key, Entry] = {
     ("assets/semantic_assets.py", "_build_knowledge_graph_impl", "overlay_edge"):
         Entry("validated", "overlay_for",
               "derived from the closed GRAPH_OVERLAYS registry via overlay_for(), which rejects any name that is not a plain identifier"),
+    ("assets/semantic_assets.py", "_build_knowledge_graph_impl", "provenance_set_fragment('n')"):
+        Entry("reviewed", "",
+              "the right-hand side of a set_clause += : provenance_set_fragment() joins fields from the PROVENANCE_FIELDS module constant with a literal alias \"n\" and the PARAM_PREFIX constant (tests/test_provenance_invariant.py)"),
     ("assets/semantic_assets.py", "_build_knowledge_graph_impl", "set_clause"):
         Entry("reviewed", "",
               "a literal SET list plus overlay.parent_label (overlay_for-validated) plus provenance_set_fragment(), whose parts are module constants (tests/test_provenance_invariant.py)"),
@@ -365,9 +436,9 @@ KNOWN_UNBOUNDED: dict[Key, str] = {
 MECHANICAL = {"constant", "config_field", "validated", "local_literal"}
 
 # The counts ADR-0212 quotes.  Changing a table means changing these on purpose.
-BOUNDED_N, MECHANICAL_N, REVIEWED_N = 31, 28, 3
+BOUNDED_N, MECHANICAL_N, REVIEWED_N = 32, 28, 4
 KNOWN_UNBOUNDED_N = 24
-FORM_COUNTS = {"fstring": 149, "percent": 1}  # no .format or + site exists today
+FORM_COUNTS = {"fstring": 149, "percent": 1, "augassign": 1}  # no .format, join or + site exists today
 
 
 # --------------------------------------------------------------------------- #
@@ -430,29 +501,84 @@ def _assignments(func: ast.AST, name: str) -> list[tuple[int, ast.AST]]:
     return found
 
 
-def _calls(node: ast.AST, fname: str) -> bool:
-    return any(
-        isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == fname
-        for n in ast.walk(node)
-    )
+def _bindings(func: ast.AST, name: str) -> list[ast.AST | None]:
+    """Every binding of ``name`` inside ``func``, wherever it sits: the rhs of
+    an assignment (element-wise for tuple unpacking), or None for a binding
+    whose value cannot be read (``+=``, ``for``, ``with``, walrus, a parameter,
+    unpacking of a non-tuple).  None never counts as validated."""
+    out: list[ast.AST | None] = [r for _, r in _assignments(func, name)]
+    plain = {id(r) for r in out}
+    for n in ast.walk(func):
+        targets: list[ast.AST] = []
+        if isinstance(n, ast.Assign):
+            targets = list(n.targets)
+        elif isinstance(n, ast.AnnAssign):
+            targets = [n.target]
+            if isinstance(n.target, ast.Name) and n.target.id == name and n.value is not None:
+                out.append(n.value)
+                continue
+        elif isinstance(n, (ast.AugAssign, ast.NamedExpr)):
+            targets = [n.target]
+        elif isinstance(n, (ast.For, ast.AsyncFor, ast.comprehension)):
+            targets = [n.target]
+        elif isinstance(n, ast.withitem) and n.optional_vars is not None:
+            targets = [n.optional_vars]
+        elif isinstance(n, ast.arg) and n.arg == name:
+            out.append(None)
+        for t in targets:
+            for sub in ast.walk(t):
+                if isinstance(sub, ast.Name) and sub.id == name and isinstance(sub.ctx, ast.Store):
+                    # a plain / paired assignment was counted above with its rhs
+                    if isinstance(n, ast.Assign) and any(
+                        isinstance(tt, ast.Name) and tt.id == name
+                        or isinstance(tt, ast.Tuple) and isinstance(n.value, ast.Tuple)
+                        and len(tt.elts) == len(n.value.elts)
+                        for tt in n.targets
+                    ):
+                        continue
+                    out.append(None)
+    return out
 
 
-def _validated(func: ast.AST, name: str, validator: str, before: int, depth: int = 3) -> bool:
-    """``name`` is bound, before line ``before``, from a call to ``validator``,
-    directly or through other local names that are."""
-    rows = [(ln, rhs) for ln, rhs in _assignments(func, name) if ln < before]
-    if not rows or depth == 0:
+def _validated_value(func: ast.AST, rhs: ast.AST, validator: str, depth: int) -> bool:
+    """``rhs`` IS the validator's result, or is built only from it, literals and
+    names that are: a call to the validator, an attribute of such a value, a
+    string literal, an IfExp / f-string / ``+`` / ``"sep".join(generator)`` whose
+    parts are.  Anything else -- ``validator(x) or y``, a call to some other
+    function -- is not."""
+    def ok(n: ast.AST) -> bool:
+        if _str_const(n) is not None:
+            return True
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == validator:
+            return True
+        if isinstance(n, ast.Attribute):
+            return ok(n.value)
+        if isinstance(n, ast.IfExp):
+            return ok(n.body) and ok(n.orelse)
+        if isinstance(n, ast.JoinedStr):
+            return all(ok(v.value) if isinstance(v, ast.FormattedValue) else True for v in n.values)
+        if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add):
+            return ok(n.left) and ok(n.right)
+        if (
+            isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+            and n.func.attr == "join" and _str_const(n.func.value) is not None
+            and len(n.args) == 1 and isinstance(n.args[0], ast.GeneratorExp)
+        ):
+            return ok(n.args[0].elt)
+        if isinstance(n, ast.Name):
+            return depth > 0 and _validated(func, n.id, validator, depth - 1)
         return False
-    for ln, rhs in rows:
-        if _calls(rhs, validator):
-            continue
-        deps = {
-            n.id for n in ast.walk(rhs)
-            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)
-        } - {name}
-        if not any(_validated(func, d, validator, ln, depth - 1) for d in deps):
-            return False
-    return True
+
+    return ok(rhs)
+
+
+def _validated(func: ast.AST, name: str, validator: str, depth: int = 3) -> bool:
+    """EVERY binding of ``name`` in ``func`` is the validator's result (see
+    :func:`_validated_value`), wherever it sits relative to the use."""
+    rows = _bindings(func, name)
+    if not rows:
+        return False
+    return all(r is not None and _validated_value(func, r, validator, depth) for r in rows)
 
 
 def _config_bound(rhs: ast.AST, fields: set[str]) -> bool:
@@ -476,7 +602,7 @@ def _literal_or_choice(rhs: ast.AST) -> bool:
     return isinstance(rhs, ast.IfExp) and _literal_or_choice(rhs.body) and _literal_or_choice(rhs.orelse)
 
 
-def verify(key: Key, entry: Entry, first_line: int) -> str | None:
+def verify(key: Key, entry: Entry) -> str | None:
     """None when the entry's reason holds mechanically, else why not."""
     relfile, qual, expr = key
     tree = _tree(relfile)
@@ -495,8 +621,8 @@ def verify(key: Key, entry: Entry, first_line: int) -> str | None:
         body = ast.parse(expr, mode="eval").body
         if isinstance(body, ast.Call) and isinstance(body.func, ast.Name) and body.func.id == entry.arg:
             return None
-        ok = _validated(func, root, entry.arg, first_line)
-        return None if ok else f"{root} is not bound from {entry.arg}() before its first use in {qual}"
+        ok = _validated(func, root, entry.arg)
+        return None if ok else f"{root} is not bound only from {entry.arg}() in {qual}"
     if entry.kind == "local_literal":
         rows = _assignments(func, expr)
         ok = bool(rows) and all(_literal_or_choice(r) for _, r in rows)
@@ -568,7 +694,7 @@ def test_mechanical_reasons_hold_and_reviewed_ones_are_counted(sites):
     failures = []
     for key, entry in BOUNDED.items():
         if entry.kind in MECHANICAL and key in by_key:
-            why = verify(key, entry, min(s.line for s in by_key[key]))
+            why = verify(key, entry)
             if why:
                 failures.append(f"{key}: {why}")
     reviewed = sorted(k for k, e in BOUNDED.items() if e.kind == "reviewed")
@@ -691,12 +817,105 @@ def test_the_scan_skips_baml_client(tmp_path):
 # --------------------------------------------------------------------------- #
 # The mechanical checkers, on synthetic source
 # --------------------------------------------------------------------------- #
-def test_validated_requires_the_validator_before_the_use():
-    good = ast.parse("def f(x):\n    d = check(x)\n    return d\n").body[0]
-    late = ast.parse("def f(x):\n    d = x\n    d = check(d)\n    return d\n").body[0]
-    never = ast.parse("def f(x):\n    d = x\n    return d\n").body[0]
-    via = ast.parse("def f(x):\n    o = check(x)\n    e = ':' + o.edge\n    return e\n").body[0]
-    assert _validated(good, "d", "check", 99)
-    assert not _validated(late, "d", "check", 3)       # the unvalidated bind is first
-    assert not _validated(never, "d", "check", 99)
-    assert _validated(via, "e", "check", 99)           # derived from a validated name
+def _fn(src: str) -> ast.AST:
+    return ast.parse(src).body[0]
+
+
+def test_validated_requires_every_binding_to_be_the_validator():
+    good = _fn("def f(x):\n    d = check(x)\n    return d\n")
+    late = _fn("def f(x):\n    d = x\n    d = check(d)\n    return d\n")
+    never = _fn("def f(x):\n    d = x\n    return d\n")
+    via = _fn("def f(x):\n    o = check(x)\n    e = ':' + o.edge\n    return e\n")
+    assert _validated(good, "d", "check")
+    assert not _validated(late, "d", "check")      # the unvalidated bind is first
+    assert not _validated(never, "d", "check")
+    assert _validated(via, "e", "check")           # built from a validated name
+
+
+def test_d13_a_rebinding_after_the_first_use_fails_validated():
+    """D13: a rebinding between two uses used to go unseen."""
+    src = (
+        "def f(x, y):\n"
+        "    d = check(x)\n"
+        "    use(d)\n"
+        "    d = y\n"
+        "    use(d)\n"
+    )
+    assert not _validated(_fn(src), "d", "check")
+    assert _validated(_fn(src.replace("d = y", "d = check(y)")), "d", "check")
+
+
+@pytest.mark.parametrize("rhs", [
+    "check(x) or y",            # D15: merely CONTAINS the call
+    "check(x) + y",
+    "other(check(x))",
+    "[check(x)][0]",
+])
+def test_d15_a_value_that_only_contains_the_validator_call_fails(rhs):
+    assert not _validated(_fn(f"def f(x, y):\n    d = {rhs}\n    return d\n"), "d", "check")
+
+
+@pytest.mark.parametrize("rhs", [
+    "check(x)", "check(x).edge", "check(x) if x else ''", "'a' if x else check(x)",
+    "':' + check(x).edge", "f':{check(x).label}' if x else ''",
+])
+def test_the_validator_call_or_an_ifexp_of_it_and_literals_passes(rhs):
+    assert _validated(_fn(f"def f(x):\n    d = {rhs}\n    return d\n"), "d", "check")
+
+
+@pytest.mark.parametrize("extra", ["d += y", "for d in y: pass", "(d := y)"])
+def test_a_binding_form_other_than_assignment_fails_validated(extra):
+    src = f"def f(x, y):\n    d = check(x)\n    {extra}\n    return d\n"
+    assert not _validated(_fn(src), "d", "check")
+
+
+# --------------------------------------------------------------------------- #
+# The extended finder: a template in a name, join, +=  (D2, D3, D4, D6)
+# --------------------------------------------------------------------------- #
+def test_d2_finder_sees_format_on_a_template_held_in_a_name(tmp_path):
+    src = ('def f(domain):\n    _t = "MATCH (c:Concept:{lbl}) RETURN c"\n'
+           '    return q(_t.format(lbl=domain))\n')
+    assert [(s.form, s.expr) for s in _write(tmp_path, "m.py", src)] == [("format", "domain")]
+
+
+def test_d2_a_module_level_template_is_resolved_too(tmp_path):
+    src = ('_T = "MATCH (c:Concept:{}) RETURN c"\ndef f(domain):\n    return q(_T.format(domain))\n')
+    assert [(s.form, s.func, s.expr) for s in _write(tmp_path, "m.py", src)] == [("format", "f", "domain")]
+
+
+def test_d3_finder_sees_percent_on_a_template_held_in_a_name(tmp_path):
+    src = ('def f(domain):\n    _t = "MATCH (c:Concept:%s) RETURN c"\n    return q(_t % domain)\n')
+    assert [(s.form, s.expr) for s in _write(tmp_path, "m.py", src)] == [("percent", "domain")]
+
+
+def test_d4_finder_sees_a_join_of_literals_and_a_name(tmp_path):
+    src = 'def f(domain):\n    return q("".join(["MATCH (c:Concept:", domain, ") RETURN c"]))\n'
+    assert [(s.form, s.expr) for s in _write(tmp_path, "m.py", src)] == [("join", "domain")]
+
+
+def test_d6_finder_sees_augmented_assignment_on_a_string(tmp_path):
+    src = ('def f(domain):\n    _t = "MATCH (c:Concept:"\n    _t += domain\n'
+           '    return q(_t + ") RETURN c")\n')
+    assert [(s.form, s.expr) for s in _write(tmp_path, "m.py", src)] == [("augassign", "domain")]
+
+
+@pytest.mark.parametrize("body", [
+    'def f(rows):\n    t = "{} rows"\n    return t.format(len(rows))\n',         # not Cypher
+    'def f(xs):\n    return ", ".join([str(x) for x in xs])\n',                   # no literal element
+    'def f(n):\n    s = "did not match"\n    s += n\n    return s\n',              # prose
+    'def f(g, xs):\n    return ", ".join(f"n.{x} = ${x}" for x in xs)\n',         # generator
+])
+def test_the_extended_finder_does_not_flag_non_cypher(tmp_path, body):
+    assert _write(tmp_path, "m.py", body) == []
+
+
+@pytest.mark.parametrize("body", [
+    # D5: the label fragment has no keyword; the query has no node-pattern syntax
+    'def f(domain):\n    lbl = ":" + domain\n    return q(f"MATCH (c{lbl}) RETURN c")\n',
+    # D14: the pattern fragment has no keyword; the query holds only a keyword
+    'def f(domain):\n    pat = f"(c:Concept:{domain})"\n    return q("MATCH " + pat + " RETURN c")\n',
+])
+def test_d5_d14_fragment_forms_are_a_documented_gap(tmp_path, body):
+    """Pins the ADR's 'not found' list: a change here is a deliberate edit of
+    the ADR's Consequences section and this file's docstring."""
+    assert _write(tmp_path, "m.py", body) == []

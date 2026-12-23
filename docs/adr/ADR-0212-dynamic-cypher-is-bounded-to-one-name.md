@@ -1,7 +1,8 @@
 # ADR-0212 — dynamic Cypher is bounded to a label name; every value is a parameter
 
-**Status:** accepted; partially built — every dynamic Cypher site is found and accounted for by
-`tests/test_dynamic_cypher_sites.py`; 24 interpolation keys are listed there as known unbounded
+**Status:** accepted; partially built — every dynamic Cypher site *of the forms the finder reads* is
+found and accounted for by `tests/test_dynamic_cypher_sites.py` (a node pattern built in a separate
+fragment, and a template not bound by a plain assignment, are not found: see Consequences); 24 interpolation keys are listed there as known unbounded
 **Date:** not recorded; in force as a standing guardrail · recorded 2026-11-18
 **Deciders:** not recorded; stated in `AGENTS.md` §Safety Guardrails (`AGENTS.md:60`)
 **Pin:** `2b9e6cbc61178f7086cceade8614dca4d736150a`
@@ -53,13 +54,21 @@ parameterised natively** (`AGENTS.md:61`).
   check that needs no parser and cannot be satisfied by a query that inlines a value.
 - It covered **one** fragment when this ADR was recorded; it is now tested repo-wide by
   `tests/test_dynamic_cypher_sites.py`. That test parses every `.py` under `doc_tools/` with
-  `ast`, finds every dynamic Cypher site (f-string, `.format`, `%`, or `+` with a non-literal
-  operand, whose literal text is Cypher and not SPARQL), and requires each interpolated
-  expression to have an entry saying why it is bounded. At this change it finds **150**
-  interpolations (149 f-string, 1 `%`; no `.format` or `+` site exists) in **55** distinct
-  (file, function, expression) keys. **31** are in the `BOUNDED` table, **28** verified
-  mechanically (module constant, declared `IngestionConfig` label field, or a name bound from a
-  named validator before use) and **3** marked `reviewed`, justifiable only by reading. **24** are
+  `ast`, finds every dynamic Cypher site of these forms: an f-string; `.format` or `%` whose
+  template is a string literal or a name bound by a plain assignment to one in the same function
+  or at module level; `"sep".join([...])` of a list or tuple mixing literals and non-literals;
+  a `+` chain with a literal and a non-literal operand; and `name += ...` where `name` is bound
+  to a string literal. The literal text must be Cypher and not SPARQL. Each interpolated
+  expression needs an entry saying why it is bounded. **Not found:** a node pattern or label
+  built in a separate fragment whose own literal lacks a Cypher keyword (`lbl = ":" + x` then
+  `f"MATCH (c{lbl})"`, or `pat = f"(c:T:{x})"` then `"MATCH " + pat`); a template reached
+  through anything but a plain assignment (a parameter, an attribute, an import, a call result);
+  `join` over a generator; and a name concatenated with `+` whose literal is bound elsewhere.
+  Such a site passes the test unseen. At this change it finds **151**
+  interpolations (149 f-string, 1 `%`, 1 `+=`; no `.format`, `join` or `+` site exists) in **56** distinct
+  (file, function, expression) keys. **32** are in the `BOUNDED` table, **28** verified
+  mechanically (module constant, declared `IngestionConfig` label field, or a name whose every
+  binding in the function is the named validator's result or built only from such names) and **4** marked `reviewed`, justifiable only by reading. **24** are
   in `KNOWN_UNBOUNDED`: `domain_label` (the next bullet) and the names of the proprietary overlay
   loaded from `MANUFACTURING_OVERLAY_SPEC`, which no validator checks. A new unlisted site, a
   stale entry, a mechanical reason that stops holding, or any change to the `KNOWN_UNBOUNDED`
