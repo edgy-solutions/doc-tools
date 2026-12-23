@@ -71,3 +71,26 @@ def test_all_complete_yields_every_rule_without_warning(monkeypatch, caplog):
         rules = _run_plugin(monkeypatch, _raw([_item(1), _item(2), _item(3)]))
     assert [r.manual_reference for r in rules] == ["REF-1", "REF-2", "REF-3"]
     assert not [r for r in caplog.records if r.levelno == logging.WARNING]
+
+
+# ---- the BAML source and the generated client stay in step (rev-a C8) -------
+
+def _baml_source():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    return (root / "baml_src" / "compliance.baml").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("field", FIELDS)
+def test_the_required_fields_are_optional_in_the_baml_source(field):
+    import re
+    assert re.search(rf"^\s*{field}\s+string\?\s", _baml_source(), re.M), (
+        f"{field} is required again in baml_src/compliance.baml: the parser will "
+        f"drop a rule missing it, and with a trailing sentence empty the list")
+
+
+def test_the_generated_client_was_built_from_this_baml_source():
+    from doc_tools.baml_client.inlinedbaml import _file_map
+    assert _file_map["compliance.baml"] == _baml_source(), (
+        "doc_tools/baml_client is stale against baml_src/compliance.baml: "
+        "run baml-cli generate")
