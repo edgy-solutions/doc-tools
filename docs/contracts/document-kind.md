@@ -38,7 +38,7 @@ resolves no origin, and `document` is what a drop becomes once something has
 | `kind` | `document` | |
 | `domain_type` | `document` | **Required, measured.** A row with `domain_type=None` reaches the `origin_unresolved` return in `semantic_assets.py` — *no domain graph, no Neo4j label, no chunks, no triples* — before any resource client is fetched. A domain-less `document` row would satisfy the registry half of the order and silently drop the half the order is for. Sealed by `test_the_row_declares_a_domain_because_a_domainless_one_writes_nothing`. |
 | `passes` | `identity.document_identity`, `document.document_outline` | Both deterministic. No BAML function, no extractor config. |
-| `outputs` | `mesh:GeneralDocumentArtifact` | A **phantom** (§9). Not `mesh:KnowledgeDocument`: that is a presentation `mesh:Archetype` whose own `rdfs:comment` says it is *"never a payload shape itself"*. |
+| `outputs` | `mesh:GeneralDocumentArtifact` | Declared by the platform on 2026-12-22 (§9); a phantom until then. Not `mesh:KnowledgeDocument`: that is a presentation `mesh:Archetype` whose own `rdfs:comment` says it is *"never a payload shape itself"*. |
 | `ingress_prefix` | `None` | **Deliberate** (§2). |
 | `file_suffixes` | `.pdf` only | A `.docx` has no pages, so a page citation off one would be invented. Claiming the suffix would hand a whole manual one synthetic section. |
 | `review_shape` | **not emitted here** | §7. |
@@ -191,10 +191,12 @@ ask-the-manual could retrieve a chunk and had nothing to cite.
   deferral on shape, and `tests/test_kind_registry.py::
   test_the_platform_owned_fields_are_absent_by_ruling` pins it as one. Asked of
   Lane 1 in §9.
-* **SPARQL.** `to_graph_queries` returns an empty SPARQL arm while
-  `mesh:GeneralDocumentArtifact` is a phantom: emitting triples against an
-  undeclared class writes data no shape can validate. Not because the domain has
-  no use for them.
+* **SPARQL.** `to_graph_queries` returns an empty SPARQL arm. The class
+  `mesh:GeneralDocumentArtifact` is declared on the platform since 2026-12-22,
+  but a cluster holds it only after its next ontology refresh: emitting triples
+  against a class the store has not loaded writes data no shape can validate.
+  The arm stays empty until that refresh and an order to fill it. Not because
+  the domain has no use for them.
 * **Mock content of any kind.** `DocumentPlugin` has no prompts, no BAML and
   **no `except ImportError` fallback**. Its siblings substitute invented content
   so tests pass without BAML; that pattern has produced a whole green graph of
@@ -245,8 +247,9 @@ The pinned citations:
    until the overlay declares it.)
 3. **`review_shape: document`** at the v0.9.11 pin (§7).
 4. **`mesh:GeneralDocumentArtifact`** as a TTL leaf under `mesh:PDFArtifact`,
-   beside `EngineeringDocumentArtifact` and `DoorsExportArtifact`. Until then it
-   stays in `PHANTOM_OUTPUTS` and no triples are written.
+   beside `EngineeringDocumentArtifact` and `DoorsExportArtifact`. **Delivered
+   2026-12-22**: the class is declared on the platform and is out of
+   `PHANTOM_OUTPUTS`. Still no triples are written (§7).
 
 ## 10. Known gaps
 
