@@ -179,7 +179,8 @@ def test_resolver_output_matches_legacy_hardcode_for_manufacturing():
         "than it did before invincible-agent ADR-0021."
     )
     assert entry.baml_function == LEGACY_HARDCODED_BAML
-    assert entry.extractor_config == "manufacturing_default"
+    # The row named "manufacturing_default" until the 2026-12-22 ruling cleared it.
+    assert entry.extractor_config == ""
 
 
 # ---------------------------------------------------------------------------
