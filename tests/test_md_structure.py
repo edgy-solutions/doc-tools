@@ -266,6 +266,12 @@ def _kinds(text, kind):
     ("**Danger:** x", "untyped", "**Danger:**"),
     ("**DANGER:** x", "untyped", "**DANGER:**"),
     ("**danger:**", "untyped", "**danger:**"),
+    # F13, ruled 2026-12-21: any letter case, the marker kept as written.
+    ("> [!warning]", "warning", "> [!warning]"),
+    ("> [!WaRnInG]", "warning", "> [!WaRnInG]"),
+    ("> [!tip]", "untyped", "> [!tip]"),
+    ("**wArNiNg:** x", "warning", "**wArNiNg:**"),
+    ("**NOTE:** x", "note", "**NOTE:**"),
 ])
 def test_a_declared_marker_gives_its_type_and_never_a_guess(line, kind, marker):
     found = _kinds(f"# T\n\ntext\n\n{line}\n", "warning")

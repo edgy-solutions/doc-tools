@@ -232,21 +232,23 @@ and only a point on which 7f and tr disagree goes back to the architect.
 | F10 | How specificity is judged | It is declared, never read from a piece's text. A document declares the systems it applies to in its front matter, under `applies_to`. A piece from a document that declares a system is specific; a piece from one that declares none is general. Two specific pieces tie at this level. A step can mention a system without being limited to it, so a name in the text decides nothing. |
 | F11 | Two aligned pieces whose values agree | No edge is written. Nothing is ordered, both are shown, and neither is marked as disagreeing. |
 | F12 | One file that gives a term two values | Both are stored, with an edge between them. No level can decide inside one file, so both are shown, marked as disagreeing, and the conflict is reported to the file's author. |
+| F13 | A marker's letter case | A marker's word matches in any letter case: `> [!warning]`, `> [!Caution]`, `**NOTE:**` and `**danger:**` are markers, typed as F1 and F2 type them. The stored marker keeps the letters as written; the stored type is always lower case. Ruled by the architect on 2026-12-21, on tr's question. |
 
-F1 to F6 are what the extractor does (section 12). F7 to F12 bind the build
+F1 to F6 and F13 are what the extractor does (section 12). F7 to F12 bind the build
 that stores and reads pieces, which does not exist yet. tr proposed F1 to F8;
 F9 is 7f's, because tr's fixtures left it undecided. F10 to F12 were added on
 2026-12-19 from tr's conflict cases c3, c9 and c10: the architect ruled F11
-and F12 and delegated F10 to 7f.
+and F12 and delegated F10 to 7f. F13 was ruled by the architect on 2026-12-21;
+the extractor already read a marker that way, as its own choice.
 
-Still open, and not part of these nine:
+Still open, and not part of these rulings:
 
 - How alignment and the value compared are derived. tr's cases give them as
   labels. That is for the build that stores and reads pieces.
 - Nothing reads `applies_to` today, so until that build every piece is
   general.
 - Whether any other form listed in section 12 under "Left out of the marker
-  list" becomes a marker. F1 and F2 stand until that is ruled.
+  list" becomes a marker. F1, F2 and F13 stand until that is ruled.
 
 ## 10. Owed elsewhere, and not covered
 
@@ -360,10 +362,12 @@ document, and the ingest log carries the check names only.
 **Ruled 2026-12-19: the 15 points tr marked unruled.** See section 9, F1 to
 F6.
 
+**Ruled 2026-12-21: a marker's word is read in any letter case.** See section
+9, F13. It was this build's choice until then.
+
 **Not ruled, and beyond tr's fixtures.** Each is this build's choice, held by
 a test, and none of tr's five files exercises it:
 
-- A marker's word is read in any letter case: `> [!caution]`, `**NOTE:**`.
 - An alert may carry text on the marker line: `> [!NOTE] text`.
 - `**Warning:**` may stand alone on its line, with the text below it.
 - A fenced block, a bullet list or a second paragraph inside a step is part of
