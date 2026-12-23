@@ -192,3 +192,26 @@ def test_payload_has_no_secret_ish_key_or_value(monkeypatch):
     word = re.compile(r"(^|_)(token|secret|key|password|pass|cred\w*)($|_)", re.I)
     assert not [k for k in p if word.search(k)], "secret-ish payload key"
     assert "s3cr3t-value-xyz" not in repr(p)
+
+
+def test_the_playbook_hold_names_the_built_source_that_nothing_launches():
+    # Corrected 2026-12-22 (architect): the reason said no asset or job
+    # delivered a playbook, which stopped being true when the source was built
+    # on 2026-12-18. The text must name the job, and the job must be the one
+    # registered; nothing may launch it while the hold stands.
+    from doc_tools.api.kinds import HELD_OUT
+    from doc_tools import definitions
+    from doc_tools.assets.playbook_ingestion import playbook_ingest_job
+
+    row = HELD_OUT["playbook"]
+    assert "never run" in row["reason"]
+    assert "playbook_ingest_job" in row["evidence"]
+    defs = definitions.defs
+    assert playbook_ingest_job.name in {j.name for j in defs.jobs}
+    # A sensor's targets are the jobs it may launch (a jobless sensor has
+    # none, and reading its job_name raises); a schedule has one target.
+    launched = {t.job_name for s in (defs.sensors or []) for t in s.targets}
+    launched |= {s.target.job_name for s in (defs.schedules or [])}
+    assert launched, "no sensor or schedule targets read: the check is blind"
+    assert playbook_ingest_job.name not in launched, (
+        "something launches the playbook job now: the hold's reason is stale")
