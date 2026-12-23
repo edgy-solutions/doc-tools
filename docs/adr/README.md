@@ -207,7 +207,7 @@ component records, one flow record, and this repo's half of the not-established 
 | [ADR-0162 — a concept no slide teaches gets neither a proposal nor a canonical](ADR-0162-a-concept-no-slide-teaches-is-not-aligned.md) | built |
 | [ADR-0163 — alignment direction, and where a canonical concept is created](ADR-0163-alignment-direction-and-who-creates-a-canonical.md) | accepted + built |
 | [ADR-0164 — concepts are extracted one call per section group](ADR-0164-one-concept-call-per-section-group.md) | built |
-| [ADR-0165 — the concepts pass implements the contract's rules, not its own](ADR-0165-the-contract-decides-the-concepts-rules.md) | accepted |
+| [ADR-0165 — the concepts pass implements the contract's rules, not its own](ADR-0165-the-contract-decides-the-concepts-rules.md) | accepted + built |
 
 ### Prompts and extraction configuration
 
