@@ -308,8 +308,8 @@
   },
   {
    "case": "step 3 holds only sub-steps, so it is a step whose own text is empty",
-   "status": "UNRULED",
-   "basis": "follows from section 2 (a step's text leaves out its sub-steps); no ruling names the empty case"
+   "status": "RULED",
+   "basis": "manuals-structure.md section 5, the `empty` outcome (the architect's ruling 1, 2026-12-23; written in #299): the empty piece is kept, and counted apart from lost"
   },
   {
    "case": "step 2 has words after its sub-steps and its note; they are its second block",

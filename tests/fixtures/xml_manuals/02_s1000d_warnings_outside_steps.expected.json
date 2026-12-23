@@ -256,8 +256,8 @@
   },
   {
    "case": "a warning declared once in content/warningsAndCautions and named by a step's warningRefs: it attaches where it sits (the module); the reference is not read",
-   "status": "UNRULED",
-   "basis": "no rule reads a reference; the counts here follow where the element sits"
+   "status": "RULED",
+   "basis": "manuals-structure.md section 3, row M6 (the architect's ruling 2, 2026-12-23; written in #299): kept as is, attached where it is declared; the reference is not read, and the gap is pinned"
   }
  ]
 }
