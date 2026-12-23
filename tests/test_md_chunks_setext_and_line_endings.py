@@ -70,6 +70,13 @@ def test_two_line_paragraph_then_dashes_is_prose():
     assert "second line\n---" in body
 
 
+
+def test_two_line_paragraph_then_dashes_opening_the_file_is_prose():
+    """The same choice with nothing above the paragraph (rev-a P22)."""
+    text = "first line\nsecond line\n---\n\nmore\n"
+    assert _heads(text) == []
+    assert "second line\n---" in _chunks(text)[0]["text"]
+
 def test_one_line_paragraph_then_dashes_is_a_heading():
     assert _heads("# Top\n\nonly line\n---\n\nmore\n") == [(1, "Top", 0), (2, "only line", 2)]
 
@@ -135,6 +142,14 @@ def test_a_comment_opening_on_a_setext_line_and_never_closing_refuses():
         _heads("Title <!-- open\n---\nbody\n")
 
 
+def test_an_underline_inside_a_comment_opened_on_the_text_line_is_no_heading():
+    """rev-a P9: the comment opens on the text line and swallows the dashes."""
+    for text in ("Title <!-- a note\n---\n-->\n\nbody\n",
+                 "# T\n\nTitle <!-- a note\n---\n-->\n\nbody\n"):
+        assert [h for h in _heads(text) if h[1].startswith("Title")] == []
+        assert "---" not in _chunks(text)[0]["text"]
+
+
 # --- R1: chunks --------------------------------------------------------------
 
 def test_underline_is_in_the_chunk_text_but_is_not_its_prose():
@@ -193,6 +208,24 @@ def test_the_underline_is_not_a_step_warning_or_term_line():
             assert "---" not in p.text and "===" not in p.text
     assert sum(1 for p in pieces if p.kind == "step") == 3
     assert sum(1 for p in pieces if p.kind == "warning") == 1
+
+
+def test_a_bold_warning_directly_under_an_underline_is_a_warning():
+    """rev-a P13: no blank line between the underline and the marker."""
+    pieces = extract_structure("# T\n\nPart\n----\n**Warning:** careful now\n\nmore\n", DOC)
+    assert [p.attrs["heading"] for p in pieces if p.kind == "section"] == ["T", "Part"]
+    warnings = [p for p in pieces if p.kind == "warning"]
+    assert [w.attrs["type"] for w in warnings] == ["warning"]
+    assert "----" not in warnings[0].text
+
+
+def test_a_definition_line_directly_under_an_underline_names_no_term():
+    """rev-a P15/P23: the underline is not a term, so ``: x`` under it is
+    prose; a real term earlier in the file is still read."""
+    lone = extract_structure("# Glossary\n\nPart\n----\n: a definition\n\nmore\n", DOC)
+    assert [p for p in lone if p.kind == "term"] == []
+    both = extract_structure("# T\n\nTerm\n: def one\n\nPart\n----\n: a definition\n", DOC)
+    assert [p.attrs["term"] for p in both if p.kind == "term"] == ["Term"]
 
 
 # --- R2: line endings --------------------------------------------------------
