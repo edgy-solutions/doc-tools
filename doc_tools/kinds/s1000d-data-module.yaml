@@ -16,5 +16,4 @@ target_ontology_class: http://edgy-solutions.com/ontology/mil#DataModule
 # Not a BAML extractor: the S1000D path is a deterministic XML→RDF
 # parse (doc_tools/parsers/s1000d_rdf.py's S1000dGraphBuilder), so
 # baml_function is empty rather than invented.
-extractor_config: s1000d_default
 baml_function: ''

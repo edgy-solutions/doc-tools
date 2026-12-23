@@ -13,7 +13,6 @@ passes:
 outputs:
   - training:Course
 target_ontology_class: http://edgy-solutions.com/ontology/training#Course
-extractor_config: training_default
 baml_function: ExtractSectionConcepts
 ingress_prefix: null
 file_suffixes:
