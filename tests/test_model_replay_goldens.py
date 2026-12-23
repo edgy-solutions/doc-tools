@@ -26,6 +26,7 @@ generated client is used only for its offline parser.
 import hashlib
 import json
 import os
+import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -138,12 +139,12 @@ def _maintenance_check_input(case):
     assert case["chunks"] and all(isinstance(c, str) and c.strip() for c in case["chunks"])
     assert case["path"] in {"elements", "raw_text"}
     if case["path"] == "elements":
-        _maintenance_check_element_chunks(case)
+        _check_element_chunks(case)
     else:
         _maintenance_check_raw_chunks(case)
 
 
-def _maintenance_check_element_chunks(case):
+def _check_element_chunks(case):
     texts = []
     assert case["elements"]
     for element in case["elements"]:
@@ -201,6 +202,80 @@ def _maintenance_merge(answers):
     return [{"steps": [step for answer in answers for step in answer["steps"]]}]
 
 
+# manufacturing: the whole document in chunks, one call per chunk, ONE node.
+# Only what 7f's cases in tests/fixtures/manufacturing_passes/ do not cover.
+
+MANUFACTURING_FORMATS = {"procedure_id_format": r"^\d{4}$",
+                         "step_id_format": r"^\d+(?:\.\d+)*$"}
+
+
+def _manufacturing_prompt(case):
+    # The plugin compiles its own MockConfig formats, not the document's metadata.
+    return (_prompt_text(case)
+            .replace("{{ procedure_id_format }}", MANUFACTURING_FORMATS["procedure_id_format"])
+            .replace("{{ step_id_format }}", MANUFACTURING_FORMATS["step_id_format"]))
+
+
+def _manufacturing_leg(case, overlay="from the case"):
+    from doc_tools.plugins.manufacturing import ManufacturingPlugin
+    spec = case["overlay"] if overlay == "from the case" else overlay
+
+    def leg():
+        # The chunk size and the overlay are read from the environment at call
+        # time; each case fixes the one and gives the other (or none).
+        names = ("LLM_NUM_CTX", "MANUFACTURING_OVERLAY_SPEC")
+        before = {name: os.environ.get(name) for name in names}
+        with tempfile.TemporaryDirectory() as folder:
+            os.environ["LLM_NUM_CTX"] = case["env"]["LLM_NUM_CTX"]
+            if spec is None:
+                os.environ.pop("MANUFACTURING_OVERLAY_SPEC", None)
+            else:
+                path = Path(folder) / "overlay.json"
+                path.write_text(json.dumps(spec), encoding="utf-8")
+                os.environ["MANUFACTURING_OVERLAY_SPEC"] = str(path)
+            try:
+                return ManufacturingPlugin("manufacturing").process_fulltext(
+                    case["full_text"], case["doc_id"], elements=case["elements"])
+            finally:
+                for name, value in before.items():
+                    if value is None:
+                        os.environ.pop(name, None)
+                    else:
+                        os.environ[name] = value
+    return leg
+
+
+def _manufacturing_calls(case):
+    prompt = _manufacturing_prompt(case)
+    return [("ExtractWorkInstructions", {"text": chunk, "system_instructions": prompt})
+            for chunk in case["chunks"]]
+
+
+def _manufacturing_check_input(case):
+    assert set(case["env"]) == {"LLM_NUM_CTX"} and case["env"]["LLM_NUM_CTX"].isdigit()
+    assert (int(case["env"]["LLM_NUM_CTX"]) - 4000) * 3 > 1000
+    assert isinstance(case["doc_id"], str) and case["doc_id"].strip()
+    assert case["chunks"] and all(isinstance(c, str) and c.strip() for c in case["chunks"])
+    _check_element_chunks(case)
+    if case["overlay"] is not None:
+        assert set(case["overlay"]) == {"fields"} and case["overlay"]["fields"]
+
+
+def _manufacturing_bases(case):
+    return [{"title": "Full Manufacturing Plan", "level": 0, "page_start": 0,
+             "content": "", "node_id": case["doc_id"]}]
+
+
+def _manufacturing_merge(answers):
+    # Steps in chunk order; the highest score; outsourceable if any chunk says so.
+    return [{"steps": [step for answer in answers for step in answer["steps"]],
+             "assessment": {
+                 "proprietary_score": max(
+                     [0.0] + [answer["assessment"]["proprietary_score"] for answer in answers]),
+                 "outsourceable": any(answer["assessment"]["outsourceable"]
+                                      for answer in answers)}}]
+
+
 PLUGINS = {
     "compliance": {"cases": CASES, "input_keys": {"sections"},
                    "leg": _compliance_leg, "calls": _compliance_calls,
@@ -219,9 +294,26 @@ PLUGINS = {
                     "merge": _maintenance_merge,
                     "prompt": "prompts/maintenance_instructions.md",
                     "parse": "ExtractMaintenanceProcedures"},
+    "manufacturing": {"cases": ("coerced", "same_call_twice", "builder_field"),
+                      "input_keys": {"env", "doc_id", "elements", "full_text", "chunks",
+                                     "overlay"},
+                      "leg": _manufacturing_leg, "calls": _manufacturing_calls,
+                      "check_input": _manufacturing_check_input,
+                      "bases": _manufacturing_bases,
+                      "answer_to_error": None,
+                      "merge": _manufacturing_merge,
+                      "prompt": "prompts/manufacturing_instructions.md",
+                      "parse": "ExtractWorkInstructions"},
 }
 
 ALL = [(plugin, name) for plugin in sorted(PLUGINS) for name in PLUGINS[plugin]["cases"]]
+
+
+def _having(name):
+    """The plugins that carry the case ``name``: manufacturing carries only
+    the cases 7f's own manufacturing cases do not cover."""
+    return [plugin for plugin in sorted(PLUGINS) if name in PLUGINS[plugin]["cases"]]
+
 REPLAYED = [(plugin, name) for plugin, name in ALL if name != "incomplete_recording"]
 # Named, not found by reading the recordings: a fault that removes the error
 # must fail a test, not drop the case from it.
@@ -367,7 +459,7 @@ def test_every_expected_node_carries_the_base_its_input_gives(plugin, name):
     assert [node["base_extraction"] for node in expected] == PLUGINS[plugin]["bases"](case)
 
 
-@pytest.mark.parametrize("plugin", sorted(PLUGINS))
+@pytest.mark.parametrize("plugin", _having("incomplete_recording"))
 def test_an_incomplete_recording_is_refused_by_compare_legs(plugin):
     case = _input(plugin, "incomplete_recording")
     want = json.loads((_dir(plugin, "incomplete_recording") / "raises.json")
@@ -383,7 +475,7 @@ def test_an_incomplete_recording_is_refused_by_compare_legs(plugin):
 # Each case shows what its name says
 # --------------------------------------------------------------------------
 
-@pytest.mark.parametrize("plugin", sorted(PLUGINS))
+@pytest.mark.parametrize("plugin", _having("clean"))
 def test_clean_responses_are_strict_json_and_are_the_output_as_given(plugin):
     recording = _recording(plugin, "clean")
     expected = _expected(plugin, "clean")
@@ -393,7 +485,7 @@ def test_clean_responses_are_strict_json_and_are_the_output_as_given(plugin):
     assert PLUGINS[plugin]["merge"](answers) == [node["domain_augmentation"] for node in expected]
 
 
-@pytest.mark.parametrize("plugin", sorted(PLUGINS))
+@pytest.mark.parametrize("plugin", _having("coerced"))
 def test_coerced_responses_are_never_strict_json(plugin):
     recording = _recording(plugin, "coerced")
     assert all(call.error is None for call in recording.calls)
@@ -435,7 +527,7 @@ def test_a_recorded_error_comes_back_as_the_plugins_answer_to_it(plugin, name):
     assert PLUGINS[plugin]["merge"](answers) == [node["domain_augmentation"] for node in expected]
 
 
-@pytest.mark.parametrize("plugin", sorted(PLUGINS))
+@pytest.mark.parametrize("plugin", _having("same_call_twice"))
 def test_the_same_call_is_made_twice_and_served_in_recorded_order(plugin):
     recording = _recording(plugin, "same_call_twice")
     expected = _expected(plugin, "same_call_twice")
@@ -523,3 +615,35 @@ def test_maintenance_a_failed_raw_call_that_fits_returns_nothing_and_raises_noth
     assert len(recording.calls) == 1 and recording.calls[0].error
     assert _expected("maintenance", "raw_text_call_fails") == []
     assert len(_input("maintenance", "raw_text_call_fails")["chunks"]) == 1
+
+
+def test_manufacturing_builder_field_is_read_only_through_the_overlay():
+    # The case's overlay spec adds one step field and one document field to the
+    # plugin's type builder (MANUFACTURING_OVERLAY_SPEC). Run against the same
+    # recording without the overlay, the same steps come out without either
+    # field: they reach the output only through the builder and the overlay.
+    case = _input("manufacturing", "builder_field")
+    fields = case["overlay"]["fields"]
+    assert sorted(field["scope"] for field in fields) == ["document", "step"]
+    step_field = next(field["name"] for field in fields if field["scope"] == "step")
+    document_field = next(field["name"] for field in fields if field["scope"] == "document")
+    expected = _expected("manufacturing", "builder_field")
+    augmentation = expected[0]["domain_augmentation"]
+    assert augmentation["steps"] and all(step[step_field] for step in augmentation["steps"])
+    assert augmentation[document_field]
+    # The plugin puts every overlay field on every step, the document field
+    # included, where it is always null: the step class has no such property.
+    assert all(step[document_field] is None for step in augmentation["steps"])
+    recording = _recording("manufacturing", "builder_field")
+    assert _strictly_json(recording.calls[0].response)
+    said = json.loads(recording.calls[0].response)
+    assert said[document_field] == augmentation[document_field]
+    assert said["steps"] == [{k: v for k, v in step.items() if k != document_field}
+                             for step in augmentation["steps"]]
+    bare = mr.run_leg(recording, _manufacturing_leg(case, overlay=None))
+    assert bare.misses == () and bare.unused == ()
+    without = json.loads(json.dumps(expected))
+    del without[0]["domain_augmentation"][document_field]
+    for step in without[0]["domain_augmentation"]["steps"]:
+        del step[step_field], step[document_field]
+    assert mr.differing_paths(without, bare.output) == []

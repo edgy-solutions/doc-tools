@@ -37,6 +37,16 @@ becomes the calls' arguments:
   order, joined as the plugin joins them, and keys the calls on them without
   running the plugin's chunker. The replay then proves the plugin chunks the
   same way: a different chunk is a miss.
+* **manufacturing**: `process_fulltext(full_text, doc_id, elements=elements)`
+  with `LLM_NUM_CTX` set from the input, and `MANUFACTURING_OVERLAY_SPEC`
+  pointed at a temporary copy of the input's `overlay` (or unset when it is
+  `null`). Chunked as maintenance is, one call per chunk, ONE node ("Full
+  Manufacturing Plan", node_id = doc_id). The steps of every chunk come back
+  in chunk order; the assessment takes the highest `proprietary_score` and is
+  `outsourceable` if any chunk says so. Only three cases: 7f's nine cases in
+  `tests/fixtures/manufacturing_passes/` cover the rest (one chunk, a recorded
+  error, a missing call, the raw-text branches, an empty document, the
+  assessment merge and the builder's enum values).
 
 ## The prompt is part of every key
 
@@ -48,13 +58,16 @@ handled like any other (below).
 
 The maintenance prompt is compiled before it is sent: `{{ procedure_id_format }}`
 and `{{ step_id_format }}` are replaced from the input's `metadata`. The sha is
-of the file before compiling; the key is of the compiled text.
+of the file before compiling; the key is of the compiled text. The
+manufacturing prompt is compiled the same way, but from the plugin's own fixed
+formats (`^\d{4}$` and `^\d+(?:\.\d+)*$`), not from any metadata.
 
 ## Cases
 
 Four per plugin, plus one recording the harness must refuse. Maintenance,
 which passes a type builder to its call, adds `builder_field`, and four cases
-for the branches its element path does not reach.
+for the branches its element path does not reach. Manufacturing carries
+only `coerced`, `same_call_twice` and `builder_field`.
 
 | case | what it pins |
 | --- | --- |
@@ -63,7 +76,7 @@ for the branches its element path does not reach.
 | `recorded_error` | a call failed. compliance returns its fallback rule; maintenance skips the chunk and the other chunks' steps come through alone |
 | `same_call_twice` | two sections (or chunks) send the same text, with another call between; the two answers are served in recorded order |
 | `incomplete_recording` | the recording lacks the second call; `compare_legs` refuses with `RecordingMismatch` |
-| `builder_field` | maintenance only: enum values that exist only because the plugin's type builder adds them |
+| `builder_field` | maintenance: enum values that exist only because the plugin's type builder adds them. manufacturing: two fields (one per step, one per document) that exist only because the input's overlay spec adds them to the builder |
 | `fallback_to_raw_text`, `raw_text_fits`, `raw_text_chunked_one_error`, `raw_text_call_fails` | maintenance only: the raw-text branches (below) |
 
 ### compliance / coerced
@@ -151,6 +164,48 @@ as given. The test parses the same response without the builder: every one
 of them is then `null`, and the steps are otherwise kept. A replay that lost
 the builder would turn these values to `null` without a word, which is what
 this case is for.
+
+### manufacturing / chunks
+
+`LLM_NUM_CTX` is `4360` in `coerced` and `same_call_twice` (max_chars 1080,
+so each element of 540 characters or more is its own chunk) and `8192` in
+`builder_field` (one chunk). Never at or below 4333, as for maintenance. 7f's
+own cases use 4100, which is below that floor; these do not.
+
+### manufacturing / coerced
+
+Measured against the installed parser, offline, with the plugin's type
+builder:
+
+* Chunk 1, after a line of prose, in a fenced block: `is_value_added`
+  `"true"` is read as `true`; `"20 minutes"` as `20`; `tooling` given as one
+  string as a one-item list; the lower-case enum values `"transformation"`
+  and `"journeyman"` as `"Transformation"` and `"Journeyman"`; the hazard
+  class `"Class 9"`, which the builder does not add, as `null` (the field is
+  optional); a missing `consumables` as `[]`. The score `"0.65"`, a string, is
+  read as `0.65`.
+* Chunk 2, with trailing commas: `12.5` minutes is read as `13`; figure
+  references `[3, "12A"]` as `["3", "12A"]`. A second step with no
+  `justification` is dropped. `outsourceable` `"true"` is read as `true`.
+* Chunk 3, in a bare fence: a step whose `process_category` is `"Painting"`,
+  which the builder does not add, is **dropped whole** (the field is
+  required); the next step is kept.
+* The merge: three steps out of six; the score is the highest, `0.65`; the
+  plan is outsourceable because chunk 2 says so.
+
+### manufacturing / builder_field
+
+The input's `overlay` is an invented overlay spec: one step field
+(`bench_station`) and one document field (`line_notes`). The leg writes it to
+a temporary file and points `MANUFACTURING_OVERLAY_SPEC` at it; the plugin's
+type builder then adds both fields. The response is strict JSON and also uses
+the builder's enum values (`"Hazmat 3"`, `"Critical Safety Hold"`,
+`"QC Inspector"`). The test runs the same recording without the overlay: the
+same steps come out, without either field.
+
+Measured, and pinned as the plugin does it today: every step also carries the
+document field, always `null`. `coerce_extracted` takes every overlay field,
+document scope included, and the step class has no such property.
 
 ## Changing a golden
 

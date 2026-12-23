@@ -1,0 +1,32 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "0eb9368fe7ec",
+        "text": "a0f595340adc"
+      },
+      "function": "ExtractWorkInstructions",
+      "key": "d8ca4618e38ab3e40ecf9d987764e30854cad65a8c77e0dab4c47d84a8a3220f",
+      "response": "One step found.\n\n```json\n{\"steps\": [{\"procedure_id\": \"0412\", \"step_id\": \"1\", \"instruction_text\": \"Spread a pencil-wide bead of sealant along the flange seam.\", \"action_verb\": \"Spread\", \"tooling\": \"Flat spatula\", \"consumables\": [], \"hazard_class\": \"Class 9\", \"required_cert\": \"journeyman\", \"standard_ref\": null, \"is_value_added\": \"true\", \"is_safety_critical\": false, \"process_category\": \"transformation\", \"justification\": \"Laying sealant changes the part.\", \"estimated_duration_minutes\": \"20 minutes\", \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"material_and_hardware_slang\": [], \"figure_references\": []}], \"assessment\": {\"proprietary_score\": \"0.65\", \"outsourceable\": false}}\n```"
+    },
+    {
+      "arguments": {
+        "system_instructions": "0eb9368fe7ec",
+        "text": "2fac688bd09a"
+      },
+      "function": "ExtractWorkInstructions",
+      "key": "8c231dd53cfae77dc77fcd762b4116b5dfd2ae17f970ac791682a1776b7d9d82",
+      "response": "{\"steps\": [{\"procedure_id\": \"0412\", \"step_id\": \"2\", \"instruction_text\": \"Clamp the cover plate onto the wet seam, corners first.\", \"action_verb\": \"Clamp\", \"tooling\": [\"Spring clamp\"], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"is_value_added\": false, \"is_safety_critical\": false, \"process_category\": \"Inspection\", \"justification\": \"A check, not a change to the part.\", \"estimated_duration_minutes\": 12.5, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"material_and_hardware_slang\": [], \"figure_references\": [3, \"12A\"],}, {\"procedure_id\": \"0412\", \"step_id\": \"3\", \"instruction_text\": \"Mark any gap along the plate edge with wax pencil.\", \"action_verb\": \"Mark\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"is_value_added\": false, \"is_safety_critical\": false, \"process_category\": \"Inspection\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"material_and_hardware_slang\": [], \"figure_references\": []},], \"assessment\": {\"proprietary_score\": 0.4, \"outsourceable\": \"true\",},}"
+    },
+    {
+      "arguments": {
+        "system_instructions": "0eb9368fe7ec",
+        "text": "67c9c416e2ec"
+      },
+      "function": "ExtractWorkInstructions",
+      "key": "1d711974e945a2a9fc5a608da29c060891800cb07b556f7e4e9a7271ca9251d2",
+      "response": "```\n{\"steps\": [{\"procedure_id\": \"0412\", \"step_id\": \"4\", \"instruction_text\": \"Paint the cure stripe down the plate after the overnight cure.\", \"action_verb\": \"Paint\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"is_value_added\": true, \"is_safety_critical\": false, \"process_category\": \"Painting\", \"justification\": \"A check, not a change to the part.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"material_and_hardware_slang\": [], \"figure_references\": []}, {\"procedure_id\": \"0412\", \"step_id\": \"5\", \"instruction_text\": \"Record the plate and batch numbers in the bench book.\", \"action_verb\": \"Record\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"is_value_added\": false, \"is_safety_critical\": false, \"process_category\": \"Inspection\", \"justification\": \"A check, not a change to the part.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"material_and_hardware_slang\": [], \"figure_references\": []}], \"assessment\": {\"proprietary_score\": 0.2, \"outsourceable\": false}}\n```"
+    }
+  ],
+  "version": 1
+}

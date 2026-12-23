@@ -1,0 +1,86 @@
+[
+  {
+    "base_extraction": {
+      "content": "",
+      "level": 0,
+      "node_id": "synthetic-sealant-bench-plan",
+      "page_start": 0,
+      "title": "Full Manufacturing Plan"
+    },
+    "domain_augmentation": {
+      "assessment": {
+        "outsourceable": true,
+        "proprietary_score": 0.65
+      },
+      "steps": [
+        {
+          "action_verb": "Spread",
+          "consumables": [],
+          "estimated_duration_minutes": 20,
+          "figure_references": [],
+          "hazard_class": null,
+          "instruction_text": "Spread a pencil-wide bead of sealant along the flange seam.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "is_value_added": true,
+          "justification": "Laying sealant changes the part.",
+          "material_and_hardware_slang": [],
+          "military_and_industry_standards": [],
+          "procedure_id": "0412",
+          "process_category": "Transformation",
+          "required_cert": "Journeyman",
+          "standard_ref": null,
+          "step_id": "1",
+          "tooling": [
+            "Flat spatula"
+          ]
+        },
+        {
+          "action_verb": "Clamp",
+          "consumables": [],
+          "estimated_duration_minutes": 13,
+          "figure_references": [
+            "3",
+            "12A"
+          ],
+          "hazard_class": null,
+          "instruction_text": "Clamp the cover plate onto the wet seam, corners first.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "is_value_added": false,
+          "justification": "A check, not a change to the part.",
+          "material_and_hardware_slang": [],
+          "military_and_industry_standards": [],
+          "procedure_id": "0412",
+          "process_category": "Inspection",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "2",
+          "tooling": [
+            "Spring clamp"
+          ]
+        },
+        {
+          "action_verb": "Record",
+          "consumables": [],
+          "estimated_duration_minutes": null,
+          "figure_references": [],
+          "hazard_class": null,
+          "instruction_text": "Record the plate and batch numbers in the bench book.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "is_value_added": false,
+          "justification": "A check, not a change to the part.",
+          "material_and_hardware_slang": [],
+          "military_and_industry_standards": [],
+          "procedure_id": "0412",
+          "process_category": "Inspection",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "5",
+          "tooling": []
+        }
+      ]
+    }
+  }
+]
