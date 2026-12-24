@@ -284,11 +284,18 @@ def test_the_plugin_refuses_before_it_backfills():
     """
     import inspect
 
+    from doc_tools.passes import sustainment as sustainment_passes
     from doc_tools.plugins import sustainment as sustainment_module
 
     src = inspect.getsource(sustainment_module.SustainmentPlugin._extract_fulltext)
     refuse_at = src.index("refuse_unsourced_header_values(")
-    backfill_at = src.index("reconcile_ltb(")
+    # Step 7, slice 3 moved the backfill into the `sustainment.parts_normalize` pass:
+    # the plugin's call to that pass IS the backfill, as long as the pass still makes it.
+    assert "reconcile_ltb(" in inspect.getsource(sustainment_passes.parts_normalize), \
+        "parts_normalize no longer backfills: re-anchor this check on wherever it moved"
+    assert "reconcile_ltb(" not in src, \
+        "the plugin backfills again on its own: anchor this check on that call"
+    backfill_at = src.index("sustainment_passes.parts_normalize(")
     assert refuse_at < backfill_at, \
         ("refuse_unsourced_header_values must run BEFORE reconcile_ltb, or a refused "
          "doc-level LTB date stays written on every part that inherited it")
