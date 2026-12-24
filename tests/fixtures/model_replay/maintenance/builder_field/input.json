@@ -1,0 +1,33 @@
+{
+  "case": "builder_field",
+  "chunks": [
+    "Inspect the Fan Hub\n\nRun a dye check on the hub at the depot and measure the shaft play with the dial gauge."
+  ],
+  "doc_id": "synthetic-fan-tray-manual",
+  "elements": [
+    {
+      "text": "Inspect the Fan Hub",
+      "type": "Title"
+    },
+    {
+      "text": "Run a dye check on the hub at the depot and measure the shaft play with the dial gauge.",
+      "type": "NarrativeText"
+    }
+  ],
+  "env": {
+    "LLM_NUM_CTX": "8192"
+  },
+  "full_text": "Inspect the Fan Hub\n\nRun a dye check on the hub at the depot and measure the shaft play with the dial gauge.",
+  "metadata": {
+    "procedure_id_format": "^P-\\d{2}$",
+    "step_id_format": "^\\d+(\\.\\d+)*$"
+  },
+  "path": "elements",
+  "plugin": "maintenance",
+  "prompt": {
+    "file": "prompts/maintenance_instructions.md",
+    "sha256": "0e4a1c12e20f3b1e079c959954ce4c91ad33b6968a9dead8ff37af7a6bcac215"
+  },
+  "says": "Inspection type and maintenance level are dynamic enums with no values of their own; the plugin's type builder adds them. The parser reads these values only when the builder reaches it.",
+  "schema": "model-replay-case/1"
+}

@@ -12,10 +12,30 @@
   "outcome": "chunks",
   "headings": [
     {
+      "line": 7,
+      "level": 1,
+      "heading": "Recover a stuck export",
+      "path": [
+        "Recover a stuck export"
+      ],
+      "own_prose": true
+    },
+    {
+      "line": 12,
+      "level": 2,
+      "heading": "Find the job",
+      "path": [
+        "Recover a stuck export",
+        "Find the job"
+      ],
+      "own_prose": true
+    },
+    {
       "line": 17,
       "level": 2,
       "heading": "Cancel the job",
       "path": [
+        "Recover a stuck export",
         "Cancel the job"
       ],
       "own_prose": true
@@ -23,14 +43,26 @@
   ],
   "chunks": [
     {
-      "kind": "preamble",
+      "kind": "heading",
       "lines": [
         7,
+        10
+      ],
+      "heading": "Recover a stuck export",
+      "heading_path": [
+        "Recover a stuck export"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        12,
         15
       ],
-      "heading": "06_recover_export",
+      "heading": "Find the job",
       "heading_path": [
-        "06_recover_export"
+        "Recover a stuck export",
+        "Find the job"
       ]
     },
     {
@@ -41,6 +73,7 @@
       ],
       "heading": "Cancel the job",
       "heading_path": [
+        "Recover a stuck export",
         "Cancel the job"
       ]
     }
@@ -49,31 +82,23 @@
     {
       "line": 3,
       "why": "a YAML comment inside front matter"
-    },
-    {
-      "line": 7,
-      "why": "a setext heading; the contract reads ATX only"
-    },
-    {
-      "line": 12,
-      "why": "a setext heading; the contract reads ATX only"
     }
   ],
   "rulings": [
     {
       "case": "setext headings",
-      "expected": "not headings: their lines are prose in the enclosing chunk",
+      "expected": "headings: level 1 for =, level 2 for -, and the underline is part of the heading (in the chunk's text, not the heading's own prose)",
       "basis": "contract §3"
     },
     {
       "case": "YAML front matter (lines 1-5)",
-      "expected": "metadata: no heading and in no chunk, so the preamble starts after it",
+      "expected": "metadata: no heading and in no chunk, and its --- lines are never underlines, so the first chunk starts at the setext title",
       "basis": "contract §3"
     },
     {
       "case": "a document whose only real title is a setext heading",
-      "expected": "OPEN: under the ATX-only ruling it is lost as a heading",
-      "basis": "UNRULED: proposed by tr"
+      "expected": "RULED 2026-12-22: the title is the level 1 heading, and every later heading's path starts with it",
+      "basis": "contract §3"
     }
   ]
 }

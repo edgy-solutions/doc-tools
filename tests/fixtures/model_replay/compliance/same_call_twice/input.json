@@ -1,0 +1,30 @@
+{
+  "case": "same_call_twice",
+  "plugin": "compliance",
+  "prompt": {
+    "file": "prompts/compliance_instructions.md",
+    "sha256": "5e64832e8c612be4d1cbc3bac5184ee37127fca628b397d588414614fababdfd"
+  },
+  "says": "Sections 1 and 3 send the same text, so they make the same call; the recording serves its two answers in the order recorded.",
+  "schema": "model-replay-case/1",
+  "sections": [
+    {
+      "content": "Keep the bench clear of tools when it is not in use.",
+      "level": 1,
+      "page_start": 14,
+      "title": "Bench Care"
+    },
+    {
+      "content": "Count the crates on each shelf at the start of a shift.",
+      "level": 1,
+      "page_start": 15,
+      "title": "Shelf Check"
+    },
+    {
+      "content": "Keep the bench clear of tools when it is not in use.",
+      "level": 2,
+      "page_start": 16,
+      "title": "Bench Care, Night Shift"
+    }
+  ]
+}

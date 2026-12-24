@@ -1,0 +1,61 @@
+[
+  {
+    "base_extraction": {
+      "content": "Load the bench from the left. Twelve crates is the most a bench holds. Seal every crate before it goes on.",
+      "level": 1,
+      "node_id": "",
+      "page_start": 7,
+      "title": "Bench Loading"
+    },
+    "domain_augmentation": {
+      "rules": [
+        {
+          "applicable_hazard_class": "1.4",
+          "manual_reference": "SYN-STORES 4-2 Section 3.1",
+          "rule_description": "Keep no more than twelve crates on one bench.",
+          "rule_type": "Storage",
+          "target_metric": "12"
+        },
+        {
+          "applicable_hazard_class": null,
+          "manual_reference": "SYN-STORES 4-2 Section 3.4",
+          "rule_description": "Check every seal before the crate goes on.",
+          "rule_type": "Inspection",
+          "target_metric": null
+        }
+      ]
+    }
+  },
+  {
+    "base_extraction": {
+      "content": "A bench handler carries a card. The card is renewed once a year.",
+      "level": 2,
+      "node_id": "",
+      "page_start": 9,
+      "title": "Handler Cards"
+    },
+    "domain_augmentation": {
+      "rules": [
+        {
+          "applicable_hazard_class": null,
+          "manual_reference": "SYN-STORES 4-2 Section 5.1",
+          "rule_description": "Renew the bench handler card before it lapses and log the",
+          "rule_type": "Certification",
+          "target_metric": "Once a year"
+        }
+      ]
+    }
+  },
+  {
+    "base_extraction": {
+      "content": "Report a full bench to the stores lead. Report a broken seal at once.",
+      "level": 1,
+      "node_id": "",
+      "page_start": 10,
+      "title": "Bench Reports"
+    },
+    "domain_augmentation": {
+      "rules": []
+    }
+  }
+]

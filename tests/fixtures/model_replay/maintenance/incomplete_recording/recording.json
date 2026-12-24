@@ -1,0 +1,14 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "840f41db5d81"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "2922aa03249ab0837891b7f749440964809a4042b69b4a6fb694264a6f0c4fa1",
+      "response": "{\"steps\": [{\"procedure_id\": \"P-06\", \"step_id\": \"1\", \"instruction_text\": \"Push the tray home on its rails.\", \"action_verb\": \"Install\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}]}"
+    }
+  ],
+  "version": 1
+}

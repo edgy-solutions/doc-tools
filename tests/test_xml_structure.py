@@ -208,6 +208,27 @@ def test_an_inline_element_adds_no_space():
     assert _of(_pieces(raw), "step")[0].text == "Open slowly, then wait."
 
 
+def test_m5_two_inline_only_children_of_a_wordless_parent_read_as_two_blocks():
+    """M5, ruled 2026-12-22: the gap is accepted, and this pins today's
+    behaviour. A block is an element whose parent holds no words of its own,
+    so a ``para`` holding only two inline elements gives two blocks joined by a
+    newline. Every word is kept; only the separator differs from what a reader
+    of the rendered page would see. A fix changes this test on purpose."""
+    raw = _wrap("<proceduralStep><para><emphasis>Open</emphasis>"
+                "<emphasis>slowly</emphasis></para></proceduralStep>")
+    pieces = _pieces(raw)
+    assert _of(pieces, "step")[0].text == "Open\nslowly"
+    assert _checks(raw, pieces) == []
+
+
+def test_m5_one_word_of_its_own_makes_the_parent_one_block():
+    """The other side of M5's boundary: a single word in the parent's own text
+    makes the parent the block, and the inline children join it with no space."""
+    raw = _wrap("<proceduralStep><para><emphasis>Open</emphasis> "
+                "<emphasis>slowly</emphasis>.</para></proceduralStep>")
+    assert _of(_pieces(raw), "step")[0].text == "Open slowly."
+
+
 def test_a_comment_and_a_processing_instruction_are_not_text():
     raw = _wrap("<proceduralStep><!-- hidden -->\n<?pi secret?>\n<para>visible</para>"
                 "<para>a<!-- x --><?q y?>b</para></proceduralStep>")

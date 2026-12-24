@@ -145,11 +145,24 @@ and a cycle cannot be written. The loader also refuses a need for a parameter th
 have, for a name the document supplies, or for a parameter `with` already sets. If the needed pass
 did not end `ok`, the dependent pass is not called and is recorded `skipped` with the cause: a
 fifth status beside `ok`, `refused`, `unbuilt` and `baml`. The run goes on. A model pass takes no
-`needs` yet. No shipped kind uses `needs` yet: course's passes take inputs (the parsed elements,
-a file path, store clients) that neither the four names nor an earlier pass supplies, and what
-supplies them is not ruled. The S1000D kind's move from the class to the function
+`needs` yet. No shipped kind uses `needs` yet: course's outline pass takes only the parsed
+elements, which the fifth name below supplies, and its other passes take inputs (a file path,
+store clients, model calls) that no name or earlier pass supplies yet. The S1000D kind's move from the class to the function
 `s1000d.data_module_graph` is the second part of step 2; it waits on the platform overlay row,
 which mirrors `passes` and is sealed by `tests/test_overlay_kind_drift.py`.
+
+Built next (step 2, course part): a fifth name. The vocabulary gains `elements`, the parsed
+elements of a deck (ruled 2026-12-22). Unlike the four names every document has, it exists only
+for a kind whose kind file lists it under a new optional key, `supplies`; the asset that already
+parses the deck provides it, and the loader refuses an unknown name, a duplicate, a non-list and
+one of the four base names. For a kind that does not supply it, a pass asking for `elements` is a
+contract error like any unknown parameter; for one that does, a context with no elements raises.
+Course supplies it, and its outline pass, `structural.outline(elements)`, is dispatched through
+the row by `TrainingPlugin`; a deck with no section slides of its own makes the pass `refused`
+and the plugin falls to the model path, so no ingest changes. `supplies` is not part of the
+published registration. `run_passes_for_kind` takes `only`, a list of step ids, because course's
+render and normalise passes take inputs no name supplies yet and wait for step 6; `only` is
+removed then.
 
 Not built yet: a declared condition (`when`); the loader refuses the key. Mechanism 3 has no load-time check yet, because no kind file can yet
 say which fields a model pass produces. `extends` is deferred.
@@ -180,7 +193,7 @@ the old code, and the table shrinks with each step. Line counts are at this amen
 | Step | Plugin | Lines | Notes |
 |---|---|---|---|
 | 1 | `playbook.py`, `document.py` | 132, 269 | Extraction already runs through the dispatcher; what is left in each is its graph writes, which stay code until extraction is on passes everywhere. |
-| 2 | (none: the S1000D and course passes) | | First dependency between passes. `needs` and `skipped` are built; no kind uses them yet. |
+| 2 | (none: the S1000D and course passes) | | First dependency between passes. `needs` and `skipped` are built; no kind uses them yet. Course's outline pass is dispatched with the fifth name `elements`; its render and normalise passes wait for step 6. |
 | 3 | `compliance.py` | 176 | No kind names it today. Its fallback that invents a value is removed here, on Chris's word. |
 | 4 | `maintenance.py` | 366 | The kind file `maintenance-procedure` is built (2026-12-22), held out, and awaits the owner's word before merge; the plugin still makes its own model call. After the call goes through the dispatcher, the switch becomes a lookup by kind that raises on a miss. |
 | 5 | `manufacturing.py`, `manufacturing_overlay.py` | 443, 468 | |

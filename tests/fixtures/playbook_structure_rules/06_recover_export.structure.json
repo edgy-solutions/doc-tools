@@ -5,25 +5,37 @@
   "doc_id": "playbooks.06_recover_export",
   "outcome": "pieces",
   "counts": {
-    "section": 2
+    "section": 3
   },
   "pieces": [
     {
       "kind": "section",
-      "id": "playbooks.06_recover_export_06-recover-export",
+      "id": "playbooks.06_recover_export_recover-a-stuck-export",
       "parent": "playbooks.06_recover_export",
       "lines": [
         7,
-        15
+        10
       ],
       "attrs": {
-        "heading": ""
+        "heading": "Recover a stuck export"
       }
     },
     {
       "kind": "section",
-      "id": "playbooks.06_recover_export_cancel-the-job",
-      "parent": "playbooks.06_recover_export",
+      "id": "playbooks.06_recover_export_recover-a-stuck-export__find-the-job",
+      "parent": "playbooks.06_recover_export_recover-a-stuck-export",
+      "lines": [
+        12,
+        15
+      ],
+      "attrs": {
+        "heading": "Find the job"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.06_recover_export_recover-a-stuck-export__cancel-the-job",
+      "parent": "playbooks.06_recover_export_recover-a-stuck-export",
       "lines": [
         17,
         19

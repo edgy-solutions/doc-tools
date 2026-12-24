@@ -1,0 +1,24 @@
+{
+  "case": "raw_text_call_fails",
+  "chunks": [
+    "Switch the cabinet off at the wall before the tray is touched."
+  ],
+  "doc_id": "synthetic-fan-tray-manual",
+  "elements": null,
+  "env": {
+    "LLM_NUM_CTX": "8192"
+  },
+  "full_text": "Switch the cabinet off at the wall before the tray is touched.",
+  "metadata": {
+    "procedure_id_format": "^P-\\d{2}$",
+    "step_id_format": "^\\d+(\\.\\d+)*$"
+  },
+  "path": "raw_text",
+  "plugin": "maintenance",
+  "prompt": {
+    "file": "prompts/maintenance_instructions.md",
+    "sha256": "0e4a1c12e20f3b1e079c959954ce4c91ad33b6968a9dead8ff37af7a6bcac215"
+  },
+  "says": "No elements, the text fits, and the one call failed. The error reaches the plugin's outer handler, which returns an empty list and raises nothing.",
+  "schema": "model-replay-case/1"
+}

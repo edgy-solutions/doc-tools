@@ -1,0 +1,22 @@
+[
+  {
+    "base_extraction": {
+      "content": "The cage key hangs in the lock box. Two people sign for it.",
+      "level": 1,
+      "node_id": "",
+      "page_start": 12,
+      "title": "Cage Keys"
+    },
+    "domain_augmentation": {
+      "rules": [
+        {
+          "applicable_hazard_class": null,
+          "manual_reference": "ERROR-FALLBACK derived from Cage Keys",
+          "rule_description": "Extraction failed due to error: TimeoutError: synthetic: the model call ran past its time limit",
+          "rule_type": "Error",
+          "target_metric": null
+        }
+      ]
+    }
+  }
+]

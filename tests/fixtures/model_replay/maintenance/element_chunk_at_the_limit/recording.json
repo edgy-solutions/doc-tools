@@ -1,0 +1,23 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "dcf1f166969b"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "0aad7aefb2a9aab127d133a4ff7a1160cec8e7703b3e943663b4d63c5de422a0",
+      "response": "{\"steps\": [{\"procedure_id\": \"P-11\", \"step_id\": \"1\", \"instruction_text\": \"Undo the base screw and take the speed sensor off its bracket.\", \"action_verb\": \"Remove\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}, {\"procedure_id\": \"P-11\", \"step_id\": \"2\", \"instruction_text\": \"Look at the sensor window for oil, dust or a scratch.\", \"action_verb\": \"Inspect\", \"tooling\": [], \"consumables\": [\"Dry swab\"], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}]}"
+    },
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "6405fdb7c8fc"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "63d8a201e4f423768ee099c81d61d0b8e03734cec4184e1c5d1efb0238c2ed0d",
+      "response": "{\"steps\": [{\"procedure_id\": \"P-11\", \"step_id\": \"3\", \"instruction_text\": \"Refit the speed sensor with its window toward the hub.\", \"action_verb\": \"Install\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}, {\"procedure_id\": \"P-11\", \"step_id\": \"4\", \"instruction_text\": \"Record the sensor change in the tray log.\", \"action_verb\": \"Record\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}]}"
+    }
+  ],
+  "version": 1
+}

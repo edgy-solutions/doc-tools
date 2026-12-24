@@ -1,0 +1,39 @@
+{
+  "case": "same_call_twice",
+  "chunks": [
+    "Wipe the fan blades with a dry cloth, one blade at a time, holding the hub still with the other hand as you go. Never spin the fan by hand to reach the next blade, because a spun fan can back-feed the speed sensor on the tray. Fold the cloth to a clean face for each blade so that the dust from one blade is not wiped onto the next one. Stop and report a blade with a chip or a crack in its edge, and do not run that fan until the blade has been looked at. Put the used cloth in the bin by the door and never back on the bench with the clean ones.",
+    "Vacuum the tray floor with the soft brush head only, keeping the nozzle well clear of the sensor wire at the back. The hard nozzle can catch the sensor wire and pull it from its clip, and a loose wire gives a false low airflow alarm. Work from the back of the tray to the front so that the loose dust is pushed away from the fans and not into them. Empty the vacuum bag outside the room when the job is done, and wipe the brush head before it goes back in its case. Check the floor of the tray once more with a torch for any dust left in the corners.",
+    "Wipe the fan blades with a dry cloth, one blade at a time, holding the hub still with the other hand as you go. Never spin the fan by hand to reach the next blade, because a spun fan can back-feed the speed sensor on the tray. Fold the cloth to a clean face for each blade so that the dust from one blade is not wiped onto the next one. Stop and report a blade with a chip or a crack in its edge, and do not run that fan until the blade has been looked at. Put the used cloth in the bin by the door and never back on the bench with the clean ones."
+  ],
+  "doc_id": "synthetic-fan-tray-manual",
+  "elements": [
+    {
+      "text": "Wipe the fan blades with a dry cloth, one blade at a time, holding the hub still with the other hand as you go. Never spin the fan by hand to reach the next blade, because a spun fan can back-feed the speed sensor on the tray. Fold the cloth to a clean face for each blade so that the dust from one blade is not wiped onto the next one. Stop and report a blade with a chip or a crack in its edge, and do not run that fan until the blade has been looked at. Put the used cloth in the bin by the door and never back on the bench with the clean ones.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Vacuum the tray floor with the soft brush head only, keeping the nozzle well clear of the sensor wire at the back. The hard nozzle can catch the sensor wire and pull it from its clip, and a loose wire gives a false low airflow alarm. Work from the back of the tray to the front so that the loose dust is pushed away from the fans and not into them. Empty the vacuum bag outside the room when the job is done, and wipe the brush head before it goes back in its case. Check the floor of the tray once more with a torch for any dust left in the corners.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Wipe the fan blades with a dry cloth, one blade at a time, holding the hub still with the other hand as you go. Never spin the fan by hand to reach the next blade, because a spun fan can back-feed the speed sensor on the tray. Fold the cloth to a clean face for each blade so that the dust from one blade is not wiped onto the next one. Stop and report a blade with a chip or a crack in its edge, and do not run that fan until the blade has been looked at. Put the used cloth in the bin by the door and never back on the bench with the clean ones.",
+      "type": "NarrativeText"
+    }
+  ],
+  "env": {
+    "LLM_NUM_CTX": "4360"
+  },
+  "full_text": "Wipe the fan blades with a dry cloth, one blade at a time, holding the hub still with the other hand as you go. Never spin the fan by hand to reach the next blade, because a spun fan can back-feed the speed sensor on the tray. Fold the cloth to a clean face for each blade so that the dust from one blade is not wiped onto the next one. Stop and report a blade with a chip or a crack in its edge, and do not run that fan until the blade has been looked at. Put the used cloth in the bin by the door and never back on the bench with the clean ones.\n\nVacuum the tray floor with the soft brush head only, keeping the nozzle well clear of the sensor wire at the back. The hard nozzle can catch the sensor wire and pull it from its clip, and a loose wire gives a false low airflow alarm. Work from the back of the tray to the front so that the loose dust is pushed away from the fans and not into them. Empty the vacuum bag outside the room when the job is done, and wipe the brush head before it goes back in its case. Check the floor of the tray once more with a torch for any dust left in the corners.\n\nWipe the fan blades with a dry cloth, one blade at a time, holding the hub still with the other hand as you go. Never spin the fan by hand to reach the next blade, because a spun fan can back-feed the speed sensor on the tray. Fold the cloth to a clean face for each blade so that the dust from one blade is not wiped onto the next one. Stop and report a blade with a chip or a crack in its edge, and do not run that fan until the blade has been looked at. Put the used cloth in the bin by the door and never back on the bench with the clean ones.",
+  "metadata": {
+    "procedure_id_format": "^P-\\d{2}$",
+    "step_id_format": "^\\d+(\\.\\d+)*$"
+  },
+  "path": "elements",
+  "plugin": "maintenance",
+  "prompt": {
+    "file": "prompts/maintenance_instructions.md",
+    "sha256": "0e4a1c12e20f3b1e079c959954ce4c91ad33b6968a9dead8ff37af7a6bcac215"
+  },
+  "says": "Elements 1 and 3 are the same text, so chunks 1 and 3 make the same call; the recording serves its two answers in the order recorded.",
+  "schema": "model-replay-case/1"
+}

@@ -1,0 +1,21 @@
+[project]
+name = "doctools-review-ledger"
+version = "0.1.0"
+description = "Append-only review ledger for playbook pieces: standard library only"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+# Only the s3:// location needs it, imported lazily.
+s3 = ["boto3"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+doctools_review_ledger = ["py.typed"]

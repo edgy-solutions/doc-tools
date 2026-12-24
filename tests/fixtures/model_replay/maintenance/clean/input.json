@@ -1,0 +1,37 @@
+{
+  "case": "clean",
+  "chunks": [
+    "Remove the Fan Tray\n\nSwitch off the cabinet and wait two minutes for the fans to stop.\n\nUndo the four thumb screws and slide the fan tray out of its rails."
+  ],
+  "doc_id": "synthetic-fan-tray-manual",
+  "elements": [
+    {
+      "text": "Remove the Fan Tray",
+      "type": "Title"
+    },
+    {
+      "text": "Switch off the cabinet and wait two minutes for the fans to stop.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Undo the four thumb screws and slide the fan tray out of its rails.",
+      "type": "ListItem"
+    }
+  ],
+  "env": {
+    "LLM_NUM_CTX": "8192"
+  },
+  "full_text": "Remove the Fan Tray\n\nSwitch off the cabinet and wait two minutes for the fans to stop.\n\nUndo the four thumb screws and slide the fan tray out of its rails.",
+  "metadata": {
+    "procedure_id_format": "^P-\\d{2}$",
+    "step_id_format": "^\\d+(\\.\\d+)*$"
+  },
+  "path": "elements",
+  "plugin": "maintenance",
+  "prompt": {
+    "file": "prompts/maintenance_instructions.md",
+    "sha256": "0e4a1c12e20f3b1e079c959954ce4c91ad33b6968a9dead8ff37af7a6bcac215"
+  },
+  "says": "Three short elements make one chunk; the response is strict JSON with every field.",
+  "schema": "model-replay-case/1"
+}

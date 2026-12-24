@@ -1,0 +1,32 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "e5e7b03bc0c2",
+        "text": "16fe7806aa5d"
+      },
+      "function": "ExtractComplianceRules",
+      "key": "2eb9ed903bc2e07e349fb6cf89f4a6db61d12621d019ec2592db783dcabb4cec",
+      "response": "The section sets four bench rules.\n\n```json\n{'rules': [{'manual_reference': 'SYN-STORES 4-2 Section 3.1', 'rule_type': 'Storage', 'applicable_hazard_class': 1.4, 'target_metric': 12, 'rule_description': 'Keep no more than twelve crates on one bench.',}, {'manual_reference': 'SYN-STORES 4-2 Section 3.2', 'rule_type': 'Safety', 'target_metric': 'Under 30 minutes',}, {'manual_reference': 'SYN-STORES 4-2 Section 3.3', 'rule_type': null, 'rule_description': 'Sweep the bench at the end of each shift.',}, {manual_reference: 'SYN-STORES 4-2 Section 3.4', 'rule_type': 'Inspection', 'rule_description': 'Check every seal before the crate goes on.', 'checked_by': 'n/a'},]}\n```"
+    },
+    {
+      "arguments": {
+        "system_instructions": "e5e7b03bc0c2",
+        "text": "8195c17db5cf"
+      },
+      "function": "ExtractComplianceRules",
+      "key": "368aa145f21e29a1ad1e35edd589c01cfd0d88fda3d907158f3fa751f4b9b4c2",
+      "response": "{\"rules\": {\"manual_reference\": \"SYN-STORES 4-2 Section 5.1\", \"rule_type\": \"Certification\", \"applicable_hazard_class\": null, \"target_metric\": \"Once a year\", \"rule_description\": \"Renew the bench handler card before it lapses and log the"
+    },
+    {
+      "arguments": {
+        "system_instructions": "e5e7b03bc0c2",
+        "text": "e71ccd2ef2f0"
+      },
+      "function": "ExtractComplianceRules",
+      "key": "19e62a1ce9d3c85ac418eb679eb9a49daf9e25f65d168c34deeb50ab5a734e0a",
+      "response": "```json\n{\n  \"rules\": [\n    {\n      \"manual_reference\": \"SYN-STORES 4-2 Section 5.2\",\n      \"rule_type\": \"Reporting\",\n      \"rule_description\": \"Tell the stores lead when a bench is full.\"\n    },\n    {\n      \"manual_reference\": \"SYN-STORES 4-2 Section 5.3\",\n      \"rule_type\": \"Reporting\",\n      \"target_metric\": \"At once\"\n    }\n  ]\n}\n```\nLet me know if you need more."
+    }
+  ],
+  "version": 1
+}

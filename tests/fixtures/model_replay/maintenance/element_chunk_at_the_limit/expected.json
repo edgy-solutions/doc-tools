@@ -1,0 +1,97 @@
+[
+  {
+    "base_extraction": {
+      "content": "",
+      "level": 0,
+      "node_id": "synthetic-fan-tray-manual",
+      "page_start": 0,
+      "title": "Full Procedure Outline"
+    },
+    "domain_augmentation": {
+      "steps": [
+        {
+          "action_verb": "Remove",
+          "consumables": [],
+          "estimated_duration_minutes": null,
+          "figure_references": [],
+          "hazard_class": null,
+          "inspection_type": null,
+          "instruction_text": "Undo the base screw and take the speed sensor off its bracket.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "justification": "Routine handling.",
+          "maintenance_level": null,
+          "military_and_industry_standards": [],
+          "procedure_id": "P-11",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "1",
+          "tooling": [],
+          "torque_spec": null
+        },
+        {
+          "action_verb": "Inspect",
+          "consumables": [
+            "Dry swab"
+          ],
+          "estimated_duration_minutes": null,
+          "figure_references": [],
+          "hazard_class": null,
+          "inspection_type": null,
+          "instruction_text": "Look at the sensor window for oil, dust or a scratch.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "justification": "Routine handling.",
+          "maintenance_level": null,
+          "military_and_industry_standards": [],
+          "procedure_id": "P-11",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "2",
+          "tooling": [],
+          "torque_spec": null
+        },
+        {
+          "action_verb": "Install",
+          "consumables": [],
+          "estimated_duration_minutes": null,
+          "figure_references": [],
+          "hazard_class": null,
+          "inspection_type": null,
+          "instruction_text": "Refit the speed sensor with its window toward the hub.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "justification": "Routine handling.",
+          "maintenance_level": null,
+          "military_and_industry_standards": [],
+          "procedure_id": "P-11",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "3",
+          "tooling": [],
+          "torque_spec": null
+        },
+        {
+          "action_verb": "Record",
+          "consumables": [],
+          "estimated_duration_minutes": null,
+          "figure_references": [],
+          "hazard_class": null,
+          "inspection_type": null,
+          "instruction_text": "Record the sensor change in the tray log.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "justification": "Routine handling.",
+          "maintenance_level": null,
+          "military_and_industry_standards": [],
+          "procedure_id": "P-11",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "4",
+          "tooling": [],
+          "torque_spec": null
+        }
+      ]
+    }
+  }
+]
