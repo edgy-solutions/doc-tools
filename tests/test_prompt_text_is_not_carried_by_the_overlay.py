@@ -6,7 +6,9 @@ wording is. What it decides, and what these tests pin, is the SEPARATION:
 
 * the overlay spec (MANUFACTURING_OVERLAY_SPEC) is a field registry, not a
   prompt store: text placed anywhere in it but a field's own `description`
-  reaches nothing, and no part of it reaches the system instructions;
+  reaches nothing, and no part of it reaches the system instructions. The
+  loader reads a pinned set of spec keys, so a key that starts carrying wording
+  is a deliberate edit here, not a silent one;
 * the two environment variables stay in their two modules: only
   plugins/base.py reads PROMPT_SOURCE / LANGFUSE_PROMPT_LABEL, and only the
   overlay module reads MANUFACTURING_OVERLAY_SPEC;
@@ -17,10 +19,22 @@ wording is. What it decides, and what these tests pin, is the SEPARATION:
 The PROMPT_SOURCE route itself (file default, langfuse opt-in, fallback) is
 tests/test_prompt_source.py's. The drift check that walks prompts/*.md
 (ADR-0172) is not touched here.
+
+WHAT THE CENSUSES CANNOT SEE. Both are AST walks, so they see what the source
+writes, not what it computes. The reader census counts a variable's name
+written as one string constant, or built from string constants only by ``+``
+or an f-string (``"PROMPT_" + "SOURCE"``); it does not count a name assembled
+from a variable, by ``"".join``, ``%`` or ``.format``, or read through
+``getattr``. The spec-key pin covers the keys the loader reads by
+``d.get("k")`` or ``d["k"]``; the nested ``related`` and ``rdf_relation``
+objects are splatted into their dataclasses, whose fields bound them (an
+unknown key there raises). Those forms are left to review.
 """
 import ast
+import inspect
 import json
 import re
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -37,8 +51,23 @@ IN_A_FIELD = "MARKER-0175-FIELD-LEVEL-TEXT"
 DESCRIPTION = "MARKER-0175-FIELD-DESCRIPTION"
 
 FIELD = {"name": "marker_field", "kind": "scalar", "description": DESCRIPTION}
-# Every name a pass's instructions could plausibly be filed under.
-TEXT_KEYS = ("prompt", "prompts", "instructions", "system_instructions", "text", "template")
+# Every name a pass's instructions could plausibly be filed under, and one no
+# list would guess, so that the loader's whole surface is under test and not
+# only the names on the list.
+TEXT_KEYS = ("prompt", "prompts", "instructions", "system_instructions", "text", "template",
+             "x_0175_unlisted")
+
+# Every spec key the loader reads today (manufacturing_overlay._field_from_dict
+# and load_proprietary_overlay). A new one is welcome if it is a schema
+# attribute; one that carries wording is the second prompt route ADR-0175
+# rules out.
+LOADER_KEYS = {
+    "fields",
+    "name", "kind", "description", "optional", "scope",
+    "neo4j_attr", "neo4j_attr_name", "neo4j_default",
+    "related", "rdf_literal", "rdf_relation",
+    "properties", "object_node", "label", "rel_type", "id_props", "rdf_predicate",
+}
 
 
 def _spec(with_text: bool) -> dict:
@@ -67,6 +96,36 @@ def test_the_overlay_spec_carries_fields_and_nothing_else(tmp_path, monkeypatch)
     assert with_text == without
     for marker in (IN_THE_SPEC, IN_A_FIELD):
         assert marker not in repr(with_text)
+
+
+def _keys_read(function) -> set:
+    """String keys a function reads from a dict: ``x.get("k", ...)`` and ``x["k"]``."""
+    tree = ast.parse(textwrap.dedent(inspect.getsource(function)))
+    keys = set()
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "get" and node.args
+                and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
+            keys.add(node.args[0].value)
+        elif (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
+                and isinstance(node.slice.value, str)):
+            keys.add(node.slice.value)
+    return keys
+
+
+def test_the_loader_reads_the_pinned_spec_keys_only():
+    read = _keys_read(ov._field_from_dict) | _keys_read(ov.load_proprietary_overlay)
+    assert read == LOADER_KEYS, (
+        f"ADR-0175: the overlay loader's spec keys changed: new {sorted(read - LOADER_KEYS)}, "
+        f"gone {sorted(LOADER_KEYS - read)}. A schema attribute may be added here; "
+        "wording belongs to PROMPT_SOURCE.")
+
+
+def test_the_key_census_sees_both_forms():
+    def f(d):
+        return d.get("a"), d.get("b", 1), d["c"], d.get(name)  # noqa: F821
+
+    assert _keys_read(f) == {"a", "b", "c"}
 
 
 def test_no_part_of_the_overlay_spec_reaches_the_system_instructions(tmp_path, monkeypatch):
@@ -112,11 +171,27 @@ def test_no_part_of_the_overlay_spec_reaches_the_system_instructions(tmp_path, m
         assert marker not in prompt
 
 
+def _folded(node):
+    """The string a node spells from string constants alone, or None."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _folded(node.left), _folded(node.right)
+        return None if left is None or right is None else left + right
+    if isinstance(node, ast.FormattedValue) and node.format_spec is None and node.conversion == -1:
+        return _folded(node.value)
+    if isinstance(node, ast.JoinedStr):
+        parts = [_folded(v) for v in node.values]
+        return None if None in parts else "".join(parts)
+    return None
+
+
 def _reads(module_source: str, name: str) -> int:
     """How many times a module names the environment variable ``name`` as a
-    string constant (os.getenv / os.environ / a constant, all the same here)."""
-    return sum(isinstance(node, ast.Constant) and node.value == name
-               for node in ast.walk(ast.parse(module_source)))
+    string constant, or spells it from constants by ``+`` or an f-string
+    (os.getenv / os.environ / a constant, all the same here)."""
+    return sum(_folded(node) == name for node in ast.walk(ast.parse(module_source))
+               if not isinstance(node, ast.FormattedValue))
 
 
 @pytest.mark.parametrize("variable,owner", [
@@ -137,6 +212,15 @@ def test_the_reader_census_counts_a_constant_and_not_a_comment():
     assert _reads('import os\nx = os.getenv("PROMPT_SOURCE")\n', "PROMPT_SOURCE") == 1
     assert _reads('# PROMPT_SOURCE\nx = 1\n', "PROMPT_SOURCE") == 0
     assert _reads('x = "PROMPT_SOURCE is described here"\n', "PROMPT_SOURCE") == 0
+
+
+def test_the_reader_census_counts_a_name_built_from_constants():
+    assert _reads('import os\nx = os.getenv("PROMPT_" + "SOURCE")\n', "PROMPT_SOURCE") == 1
+    assert _reads('x = "PROMPT" + "_" + "SOURCE"\n', "PROMPT_SOURCE") == 1
+    assert _reads('x = f"PROMPT_{\'SOURCE\'}"\n', "PROMPT_SOURCE") == 1
+    assert _reads('x = "PROMPT_" + "SOURCES"\n', "PROMPT_SOURCE") == 0
+    # The named limit: a name assembled from a variable is not seen.
+    assert _reads('p = "PROMPT_"\nx = p + "SOURCE"\n', "PROMPT_SOURCE") == 0
 
 
 # The only placeholders a committed prompt takes: the id-format patterns, which
