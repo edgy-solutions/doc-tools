@@ -55,7 +55,7 @@ from doc_tools.utils import text_layer_health
 from doc_tools.utils import parts_text_list
 from doc_tools.utils import witness_regions
 from doc_tools.utils.sustainment_merge import (
-    header_to_dict, part_to_dict, dequote_parts, dedup_parts, reconcile_ltb, clean_replacements,
+    header_to_dict, part_to_dict,
     build_review_items, validate_count, empty_header,
 )
 
@@ -2431,20 +2431,12 @@ class SustainmentPlugin(AugmentationPlugin):
         # De-quote the VALUES, whichever tier produced them — applied after the tiers
         # converge and BEFORE dedup, so a quoted and an unquoted copy of the same part
         # collapse into one row instead of surviving as two.
-        n_dequoted = dequote_parts(parts_d)
-        if n_dequoted:
-            stats["parts_dequoted"] = n_dequoted
-
         # dedup across crops, then reconcile per-part LTB (per-row primary,
         # doc-level fallback)
-        dedup_counts: dict = {}
-        parts_d = clean_replacements(
-            reconcile_ltb(dedup_parts(parts_d, counts=dedup_counts),
-                          header_d.get("doc_level_ltb_date")))
-        if dedup_counts.get("duplicate"):
-            stats["parts_collapsed_duplicate"] = dedup_counts["duplicate"]
-        if dedup_counts.get("no_mpn"):
-            stats["parts_collapsed_no_mpn"] = dedup_counts["no_mpn"]
+        parts_norm = sustainment_passes.parts_normalize(
+            parts_d, header_d.get("doc_level_ltb_date"))
+        parts_d = sustainment_passes.normalized_parts(parts_norm)
+        stats.update(sustainment_passes.normalize_stats(parts_norm))
 
         # THE SECOND WITNESS, PARTS SIDE. The header check above can afford to drop an
         # unsupported value; this one deliberately cannot. Tier 1 reads MPNs straight out
