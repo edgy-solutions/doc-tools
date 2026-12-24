@@ -62,7 +62,9 @@ becomes the calls' arguments:
   by a stand-in S3 client that refuses anything else. There is an S3 client only
   where vision is on, because the router asks for one before it routes a
   table-less text to vision. No manifest has a `source_key`, so the text-layer
-  tier never runs. The leg takes the wall-clock values out of the output by
+  tier never runs. The witness cases
+  add `ReadRegion` and `TranscribePage` calls between the header and the parts
+  (below). The leg takes the wall-clock values out of the output by
   name: `stats.header_pass.elapsed_ms` and `.attempts[].elapsed_ms` are
   deleted, and the same durations inside `review_reasons` become `<ms>`.
 
@@ -88,7 +90,7 @@ Four per plugin, plus one recording the harness must refuse. Maintenance,
 which passes a type builder to its call, adds `builder_field`, four cases
 for the branches its element path does not reach, two at the chunk limit and
 one with no formats given. Manufacturing carries only `coerced`,
-`same_call_twice` and `builder_field`. Sustainment has its own eleven
+`same_call_twice` and `builder_field`. Sustainment has its own fifteen
 (below).
 
 | case | what it pins |
@@ -281,8 +283,47 @@ A truncated crop is not asked again. Not covered yet:
 * the declined-grid arm (`LabelGridColumns`) and the re-sample of a short crop:
   both need tier-1 declines, which only a real PDF gives;
 * the one retry of `ExtractParts` after a fast rejection;
-* the page and region witnesses (`TranscribePage`, `ReadRegion`), and a crop
-  near the cap but under it.
+* a crop near the cap but under it.
+
+### sustainment / witnesses
+
+Every case has a damaged text layer (all ligature pairs gone from the elements,
+`full_text` whole, as `text_layer_degraded`) and vision on, so the plugin reads
+located header regions from crops (`ReadRegion`) and then every page
+(`TranscribePage`). The header answer is what a model given the damaged layer
+would say: the manufacturer short of a ligature, the portal's print stamp as
+the notice date, no last order date.
+
+Each witness call declares its prompt file and sha. A `ReadRegion` call also
+declares its region, page and pixel `box`, typed by hand: the test cuts that
+box out of the page render itself and saves it as JPEG quality 95, so a moved or
+resized crop is a miss. **The crop's bytes are in the key**, so a Pillow or
+libjpeg change that encodes differently also makes these calls miss. The page
+renders are invented 306x396 grey bars where the elements sit, on a 612x792
+layout.
+
+| case | what it pins |
+| --- | --- |
+| `witness_supplies_header` | header block and dates regions read; they supply `mfr`, `pub_date` and `doc_level_ltb_date`; both pages transcribed |
+| `witness_region_lost` | the header block read is rejected on all four attempts (one call and `REGION_READ_RETRIES` = 3 re-sends): reason and banner; the dates region still supplies. `pub_date` keeps the print stamp, and `mfr` is **withdrawn**, although the lost-region reason says those fields keep the text layer's reading |
+| `witness_page_fails` | page 1's transcription fails, page 2's answers: `witness_pages` 1 |
+| `witness_no_region_located` | the elements carry no coordinates: no region is asked, pages only, `mfr` withdrawn |
+
+The label of the dates block is `Key Dates`, which survives the damage. The
+locator's fold drops `ti` but not `st`, so `Estimated Dates` with every pair
+gone would not be found.
+
+Not covered:
+
+* the text of a transcription: it is used only to check part values, and these
+  cases have no parts, so only the count of pages is pinned;
+* a timeout (not re-sent), a region that answers on a re-send, a crop that
+  cannot be cut, a page with no render, a failed page fetch;
+* a region prompt with a missing section, a truncated witness answer, and the
+  guards on a supplied date (same date as the print stamp, disagreeing
+  `All Dates` line);
+* a header region cut at the first table: these documents have none, so the
+  crop is the top third of the page.
 
 ## Changing a golden
 

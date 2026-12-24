@@ -1,0 +1,115 @@
+{
+  "calls": [
+    {
+      "function": "ExtractHeader"
+    },
+    {
+      "function": "TranscribePage",
+      "page": 1,
+      "prompt": {
+        "file": "prompts/sustainment_transcribe_page.md",
+        "sha256": "abfd2d0da84bd10cf3406fa50ed71fd1663678b30074a694e2a790e6704b91f3"
+      }
+    },
+    {
+      "function": "TranscribePage",
+      "page": 2,
+      "prompt": {
+        "file": "prompts/sustainment_transcribe_page.md",
+        "sha256": "abfd2d0da84bd10cf3406fa50ed71fd1663678b30074a694e2a790e6704b91f3"
+      }
+    }
+  ],
+  "case": "witness_no_region_located",
+  "doc_id": "syn-drop-0010",
+  "elements": [
+    {
+      "text": "SYN Process Change Noce",
+      "type": "Title"
+    },
+    {
+      "text": "Noce Number: PCN-SYN-0010",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Manufaurer: SYN-Meridian ional Works",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Revision: B",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Publicaon Date: 2031-03-14",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Date Printed: 2031-03-20",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Key Dates:",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "La Order Date: 2031-06-30",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "La Ship Date: 2031-09-30",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Descripon of Change",
+      "type": "Title"
+    },
+    {
+      "text": "The faory will change the plang material used on the conneor housing. The r aon of the assembly line will amp a diin marking after the nal inspeion, and the other aons are not aeed.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Cuomers can reque the qualicaon report. The eeive t, form and funion of the xture ay conant after this modicaon, and the a will conrm the teing results with a wrien atement. Oice a oer further informaon in the aached leer.",
+      "type": "NarrativeText"
+    }
+  ],
+  "env": {
+    "DOC_TOOLS_VERSION": "doc-tools@golden",
+    "HEADER_REQUEST_TIMEOUT_MS": "90000",
+    "LLM_NUM_CTX": "8192",
+    "LLM_REQUEST_TIMEOUT_MS": "600000",
+    "VISION_LLM_BASE_URL": "http://replay.invalid",
+    "VISION_LLM_MODEL": "syn-vision",
+    "VISION_MAX_TOKENS": "2048",
+    "VISION_NEAR_CAP_RATIO": "0.85"
+  },
+  "full_text": "SYN Process Change Notice\n\nNotice Number: PCN-SYN-0010\n\nManufacturer: SYN-Meridian Fictional Works\n\nRevision: B\n\nPublication Date: 2031-03-14\n\nDate Printed: 2031-03-20\n\nKey Dates:\n\nLast Order Date: 2031-06-30\n\nLast Ship Date: 2031-09-30\n\nDescription of Change\n\nThe factory will change the plating material used on the connector housing. The first station of the assembly line will stamp a distinct marking after the final inspection, and the other stations are not affected.\n\nCustomers can request the qualification report. The effective fit, form and function of the fixture stay constant after this modification, and the staff will confirm the testing results with a written statement. Office staff offer further information in the attached letter.",
+  "manifest": {
+    "embedded_images": {},
+    "pages": [
+      {
+        "height": 396,
+        "page": 1,
+        "s3_url": "s3://synx-bucket/pages/syn-drop-0010-p1.png",
+        "width": 306
+      },
+      {
+        "height": 396,
+        "page": 2,
+        "s3_url": "s3://synx-bucket/pages/syn-drop-0010-p2.png",
+        "width": 306
+      }
+    ]
+  },
+  "metadata": null,
+  "objects": {
+    "s3://synx-bucket/pages/syn-drop-0010-p1.png": "iVBORw0KGgoAAAANSUhEUgAAATIAAAGMCAAAAAB8bXEcAAAD1ElEQVR4nO3coU1DYRRAYUpYhiEQaBSCERAoJqjqBFUIRkCg0AiGYBwQBAP5Gz5K/keT89kmfTcnV1xK09XbUczx0gMcnpKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZPhK5cTp1CPSz68LWMlYyVjJWMlYyVjJWMlYyVjJWOrviyl2jJWMlYyNv7w53biFLtslx7gq7aMlYyVjJWMlYyVjJWM9Tcma8vY+PrfTJzi99bzH9mWsZKxkrGSsZKxkrGSsa5/1pax8fV/5292s8cgh6MtYyVjJWMlYyVjJWMlY13/rC1j4+v/YeIUn64WeCZry1jJWMlYyVjJWMlYyVjXP2vL2Pj6f542w/m0J/2JtoyVjJWMlYyVjJWMlYx1/bO2jJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyNf/D5id7nYt9BDkdbxkrGSsZKxkrGSsZKxvrBZ9aWsfH1fzpxCvC69ABtmSsZKxkrGSsZKxkrGev6Z20ZG1//ZxOn+JmXpQf40JaxkrGSsZKxkrGSsZKxrn/WlrGSsZKxkrGSsZKxkrGSsZKxkrGSsfFn/9cTp/juftGn79SWsZKxkrGSsZKxkrGSsZKxkrGSsf4px9oyVjJWMjb+8GczcYr/aD16oS1jJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWMlYyVjJWN975+1ZaxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZKxkrGSsZOwdb2saF8HZv8sAAAAASUVORK5CYII=",
+    "s3://synx-bucket/pages/syn-drop-0010-p2.png": "iVBORw0KGgoAAAANSUhEUgAAATIAAAGMCAAAAAB8bXEcAAADSElEQVR4nO3cuQ2AQAwAQQ7RKlVRLFfBBZvwSDOpE2vl2OPeaPa3F/gfyTLJMskyyTLJMskyyTLJMskyyTLJMskyyTLJMskyyTLJMskyyTLJMskyyTLJMskyyTLJMskyybJjOTkf3OKLrtXAlWWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZcOXvMqVZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlkmWSZZJlEzvOBhcXSV/tAAAAAElFTkSuQmCC"
+  },
+  "plugin": "sustainment",
+  "prompt": {
+    "file": "prompts/sustainment_header_instructions.md",
+    "sha256": "96035b985bafc2c79d1c4fd37bc9881d6b0dfd8417530d5ea845bc022129357d"
+  },
+  "says": "A degraded text layer whose elements carry no geometry: no region, pages only.",
+  "schema": "model-replay-case/1"
+}

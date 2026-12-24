@@ -1,0 +1,54 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "doc": "9a4743b55de0",
+        "system_instructions": "cf0eb734b1c6"
+      },
+      "function": "ExtractHeader",
+      "key": "5191f035141b3e2cd8e339fc356a6ae3905e80a0b1702518e0a7bfe238d47f04",
+      "response": "{\"doc_id\": \"PCN-SYN-0007\", \"doc_type\": \"PCN\", \"revision\": \"B\", \"pub_date\": \"2031-03-20\", \"pub_date_source\": \"2031-03-20\", \"mfr\": \"SYN-Meridian ional Works\", \"mfr_source\": \"SYN-Meridian ional Works\", \"mfr_parent\": null, \"mfr_parent_source\": null, \"categories\": [\"Material\"], \"summary\": \"The plating material on an invented connector housing changes.\", \"doc_level_ltb_date\": null, \"doc_level_ltb_date_source\": null}"
+    },
+    {
+      "arguments": {
+        "region_image": "0198cedb7663",
+        "system_instructions": "39e7146d3af6"
+      },
+      "function": "ReadRegion",
+      "key": "4ad21705588a8c356c51eab05445e334d58e448160eca33d5bed823ed647b022",
+      "output_tokens": 60,
+      "response": "Manufacturer: SYN-Meridian Fictional Works\nDocument Number: PCN-SYN-0007\nNotice Date: 2031-03-14\nCurrent Date: 2031-03-20"
+    },
+    {
+      "arguments": {
+        "region_image": "a04e4d3d4c42",
+        "system_instructions": "483f115ac238"
+      },
+      "function": "ReadRegion",
+      "key": "9a33109cec4f0fb16502c12bfb5bb42f927bc2ddaa1e746540daff5e2dff4993",
+      "output_tokens": 70,
+      "response": "Last Order Date: 2031-06-30\nLast Ship Date: 2031-09-30\nAll Dates: Last Order Date = 2031-06-30 | Last Ship Date = 2031-09-30"
+    },
+    {
+      "arguments": {
+        "page_image": "5056afd3cb7e",
+        "system_instructions": "3212cdf1e7e8"
+      },
+      "function": "TranscribePage",
+      "key": "b248e8b1dafd222393250b9edc0d3706db1fd4b98f6f994eb14fbbbb73bb3e01",
+      "output_tokens": 180,
+      "response": "SYN Process Change Notice\nNotice Number: PCN-SYN-0007\nManufacturer: SYN-Meridian Fictional Works\nPublication Date: 2031-03-14\nKey Dates:\nLast Order Date: 2031-06-30"
+    },
+    {
+      "arguments": {
+        "page_image": "b7b1ccf4bc06",
+        "system_instructions": "3212cdf1e7e8"
+      },
+      "function": "TranscribePage",
+      "key": "b09f89e0b6a2e8072fa3390b7e1e8fdf8c1aa9cb47873772de4c800a3496e637",
+      "output_tokens": 40,
+      "response": "Customers can request the qualification report."
+    }
+  ],
+  "version": 1
+}

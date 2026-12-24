@@ -1,0 +1,237 @@
+[
+  {
+    "base_extraction": {
+      "content": "",
+      "level": 0,
+      "node_id": "syn-drop-0010",
+      "page_start": 0,
+      "title": "Sustainment Notice"
+    },
+    "domain_augmentation": {
+      "needs_review": true,
+      "notice": {
+        "categories": [
+          "Material"
+        ],
+        "doc_id": "PCN-SYN-0010",
+        "doc_level_ltb_date": null,
+        "doc_type": "PCN",
+        "impacted_parts": [],
+        "mfr": "",
+        "mfr_parent": null,
+        "pub_date": "2031-03-20",
+        "revision": "B",
+        "summary": "The plating material on an invented connector housing changes."
+      },
+      "review": {
+        "categories": [
+          "Material"
+        ],
+        "categories_source": "model",
+        "doc_id": "PCN-SYN-0010",
+        "doc_id_raw": "PCN-SYN-0010",
+        "doc_review_reasons": [],
+        "doc_type": "PCN",
+        "doc_type_source": "title",
+        "notice_identity": {
+          "complete": false,
+          "doc_id": "PCN-SYN-0010",
+          "key": null,
+          "mfr": null,
+          "normalized_doc_id": null,
+          "normalized_mfr": null,
+          "normalized_revision": null,
+          "note": "no notice_identity key: missing mfr",
+          "revision": "B"
+        },
+        "pages": [],
+        "pipeline_version": "doc-tools@golden",
+        "review_items": [
+          {
+            "approval_state": "pending",
+            "bboxes": [],
+            "field_path": "header.pub_date",
+            "match_confidence": 1.0,
+            "match_method": "unique",
+            "needs_review": false,
+            "page_number": null,
+            "region": "header",
+            "review_reason": null,
+            "source_snippet": "2031-03-20",
+            "value": "2031-03-20"
+          },
+          {
+            "approval_state": "pending",
+            "bboxes": [],
+            "field_path": "header.summary",
+            "match_confidence": 0.0,
+            "match_method": "derived",
+            "needs_review": false,
+            "page_number": null,
+            "region": "derived",
+            "review_reason": null,
+            "source_snippet": null,
+            "value": "The plating material on an invented connector housing changes."
+          },
+          {
+            "approval_state": "pending",
+            "bboxes": [],
+            "field_path": "header.categories",
+            "match_confidence": 0.0,
+            "match_method": "derived",
+            "needs_review": false,
+            "page_number": null,
+            "region": "derived",
+            "review_reason": null,
+            "source_snippet": null,
+            "value": [
+              "Material"
+            ]
+          }
+        ],
+        "trace_id": "syn-drop-0010"
+      },
+      "review_reasons": [
+        "text layer degraded (worst judged ligature retention 0.0, threshold 0.35): verbatim values read from this document's text layer \u2014 part numbers, dates, manufacturer names \u2014 may be MISREAD, not missing. The extraction can silently substitute a different, well-formed string for what is actually printed; treat every value from this document as unverified until checked against the PDF",
+        "doc_id filled by the header pass ('PCN-SYN-0010'); the document does not print a notice number this arm can read",
+        "header.mfr filled by the header pass ('SYN-Meridian ional Works'); the text layer does not yield this field (no text-layer arm for it)",
+        "header.pub_date filled by the header pass ('2031-03-20'); the text layer does not yield this field (no text-layer arm for it)",
+        "header.mfr 'SYN-Meridian ional Works' withdrawn: the text layer is degraded and the region witness supplied no manufacturer reading to corroborate it. Not corroborated is not the same as disproved -- the value was NOT found wrong; it is withdrawn for review",
+        "no Table element detected \u2014 parts pass skipped (header-only)"
+      ],
+      "stats": {
+        "crops_failed": 0,
+        "crops_missing": 0,
+        "crops_near_cap": 0,
+        "crops_resample_recovered": 0,
+        "crops_resampled": 0,
+        "crops_row_short": 0,
+        "crops_truncated": 0,
+        "doc_id_arm": {
+          "agrees": null,
+          "document_value": null,
+          "gated_off_degraded": true,
+          "model_value": "PCN-SYN-0010",
+          "origin": "model"
+        },
+        "grid_forwarded": 0,
+        "grid_label_failed": 0,
+        "grid_no_parts_col": 0,
+        "grid_rows_emitted": 0,
+        "header_identity_arms": {
+          "doc_level_ltb_date": {
+            "agrees": null,
+            "document_displaced_model": false,
+            "document_tier": null,
+            "document_value": null,
+            "gated_off_degraded": true,
+            "has_text_layer_arm": false,
+            "model_value": null,
+            "origin": null
+          },
+          "mfr": {
+            "agrees": null,
+            "document_displaced_model": false,
+            "document_tier": null,
+            "document_value": null,
+            "gated_off_degraded": true,
+            "has_text_layer_arm": true,
+            "model_value": "SYN-Meridian ional Works",
+            "origin": "model"
+          },
+          "pub_date": {
+            "agrees": null,
+            "document_displaced_model": false,
+            "document_tier": null,
+            "document_value": null,
+            "gated_off_degraded": true,
+            "has_text_layer_arm": false,
+            "model_value": "2031-03-20",
+            "origin": "model"
+          }
+        },
+        "header_mfr_witness": {
+          "branch": "no_witness_reading",
+          "degraded": true,
+          "withdrawn": true,
+          "witness_reading_present": false,
+          "written_present": true
+        },
+        "header_pass": {
+          "attempts": [
+            {
+              "n": 1,
+              "outcome": "ok"
+            }
+          ],
+          "bound_ms": 90000,
+          "cut_then_recovered": false,
+          "origin": null,
+          "outcome": "ok",
+          "retried": false
+        },
+        "n_crops_used": 0,
+        "n_tables": 0,
+        "notice_identity": {
+          "complete": false,
+          "doc_id": "PCN-SYN-0010",
+          "key": null,
+          "mfr": null,
+          "normalized_doc_id": null,
+          "normalized_mfr": null,
+          "normalized_revision": null,
+          "note": "no notice_identity key: missing mfr",
+          "revision": "B"
+        },
+        "parts_uncorroborated": 0,
+        "parts_uncorroborated_detail": [],
+        "resample_detail": [],
+        "text_layer_declines": [],
+        "text_layer_degraded": true,
+        "text_layer_detail": {
+          "control_bigram_count": 29,
+          "degraded_bigrams": [
+            "ct",
+            "fi",
+            "st",
+            "ti"
+          ],
+          "judged": {
+            "ct": {
+              "expected": 12.91,
+              "observed": 0,
+              "retention": 0.0
+            },
+            "fi": {
+              "expected": 6.75,
+              "observed": 0,
+              "retention": 0.0
+            },
+            "st": {
+              "expected": 11.42,
+              "observed": 0,
+              "retention": 0.0
+            },
+            "ti": {
+              "expected": 23.84,
+              "observed": 0,
+              "retention": 0.0
+            }
+          },
+          "threshold": 0.35,
+          "unjudgeable": false
+        },
+        "text_layer_pages": 0,
+        "text_layer_parts": 0,
+        "text_layer_repair_detail": [],
+        "text_layer_repairs": 0,
+        "text_layer_retention": 0.0,
+        "text_layer_used": false,
+        "vision_used": false,
+        "witness_pages": 2,
+        "witness_regions": 0,
+        "witness_regions_lost": 0
+      }
+    }
+  }
+]

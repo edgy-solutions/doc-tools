@@ -1,0 +1,303 @@
+[
+  {
+    "base_extraction": {
+      "content": "",
+      "level": 0,
+      "node_id": "syn-drop-0009",
+      "page_start": 0,
+      "title": "Sustainment Notice"
+    },
+    "domain_augmentation": {
+      "needs_review": true,
+      "notice": {
+        "categories": [
+          "Material"
+        ],
+        "doc_id": "PCN-SYN-0009",
+        "doc_level_ltb_date": "2031-06-30",
+        "doc_type": "PCN",
+        "impacted_parts": [],
+        "mfr": "SYN-Meridian Fictional Works",
+        "mfr_parent": null,
+        "pub_date": "2031-03-14",
+        "revision": "B",
+        "summary": "The plating material on an invented connector housing changes."
+      },
+      "review": {
+        "categories": [
+          "Material"
+        ],
+        "categories_source": "model",
+        "doc_id": "PCN-SYN-0009",
+        "doc_id_raw": "PCN-SYN-0009",
+        "doc_review_reasons": [],
+        "doc_type": "PCN",
+        "doc_type_source": "title",
+        "notice_identity": {
+          "complete": true,
+          "doc_id": "PCN-SYN-0009",
+          "key": "syn-meridian fictional works\u001fpcn-syn-0009\u001fb",
+          "mfr": "SYN-Meridian Fictional Works",
+          "normalized_doc_id": "pcn-syn-0009",
+          "normalized_mfr": "syn-meridian fictional works",
+          "normalized_revision": "b",
+          "note": null,
+          "revision": "B"
+        },
+        "pages": [],
+        "pipeline_version": "doc-tools@golden",
+        "review_items": [
+          {
+            "approval_state": "pending",
+            "bboxes": [
+              [
+                0.081699,
+                0.164141,
+                0.457516,
+                0.181818
+              ]
+            ],
+            "field_path": "header.pub_date",
+            "match_confidence": 1.0,
+            "match_method": "unique",
+            "needs_review": false,
+            "page_number": 1,
+            "region": "header",
+            "review_reason": null,
+            "source_snippet": "2031-03-14",
+            "value": "2031-03-14",
+            "wire_evidence_ref": {
+              "bbox": [
+                0.081699,
+                0.164141,
+                0.457516,
+                0.181818
+              ],
+              "page": 1
+            }
+          },
+          {
+            "approval_state": "pending",
+            "bboxes": [],
+            "field_path": "header.mfr",
+            "match_confidence": 0.0,
+            "match_method": "not_found",
+            "needs_review": true,
+            "page_number": null,
+            "region": "header",
+            "review_reason": "source not located in document",
+            "source_snippet": "SYN-Meridian Fictional Works",
+            "value": "SYN-Meridian Fictional Works"
+          },
+          {
+            "approval_state": "pending",
+            "bboxes": [
+              [
+                0.081699,
+                0.40404,
+                0.571895,
+                0.421717
+              ]
+            ],
+            "field_path": "header.doc_level_ltb_date",
+            "match_confidence": 1.0,
+            "match_method": "unique",
+            "needs_review": false,
+            "page_number": 1,
+            "region": "header",
+            "review_reason": null,
+            "source_snippet": "2031-06-30",
+            "value": "2031-06-30",
+            "wire_evidence_ref": {
+              "bbox": [
+                0.081699,
+                0.40404,
+                0.571895,
+                0.421717
+              ],
+              "page": 1
+            }
+          },
+          {
+            "approval_state": "pending",
+            "bboxes": [],
+            "field_path": "header.summary",
+            "match_confidence": 0.0,
+            "match_method": "derived",
+            "needs_review": false,
+            "page_number": null,
+            "region": "derived",
+            "review_reason": null,
+            "source_snippet": null,
+            "value": "The plating material on an invented connector housing changes."
+          },
+          {
+            "approval_state": "pending",
+            "bboxes": [],
+            "field_path": "header.categories",
+            "match_confidence": 0.0,
+            "match_method": "derived",
+            "needs_review": false,
+            "page_number": null,
+            "region": "derived",
+            "review_reason": null,
+            "source_snippet": null,
+            "value": [
+              "Material"
+            ]
+          }
+        ],
+        "trace_id": "syn-drop-0009"
+      },
+      "review_reasons": [
+        "text layer degraded (worst judged ligature retention 0.0, threshold 0.35): verbatim values read from this document's text layer \u2014 part numbers, dates, manufacturer names \u2014 may be MISREAD, not missing. The extraction can silently substitute a different, well-formed string for what is actually printed; treat every value from this document as unverified until checked against the PDF",
+        "doc_id filled by the header pass ('PCN-SYN-0009'); the document does not print a notice number this arm can read",
+        "header.mfr supplied from the region witness: text layer 'SYN-Meridian ional Works' and region witness 'SYN-Meridian Fictional Works' are one printed name; kept 'SYN-Meridian Fictional Works', the fuller reading",
+        "header.mfr citation replaced from the region witness: the value 'SYN-Meridian Fictional Works' already agreed but was cited as 'SYN-Meridian ional Works'; the crop prints 'SYN-Meridian Fictional Works'",
+        "header.doc_id citation replaced from the region witness: the value 'PCN-SYN-0009' already agreed but was cited as 'None'; the crop prints 'PCN-SYN-0009'",
+        "header.pub_date supplied from the region witness: '2031-03-14' read from a crop of the page, replacing the text layer's '2031-03-20'; the text layer is degraded, so the crop is the better source",
+        "header.doc_level_ltb_date supplied from the region witness: '2031-06-30' read from a crop of the page (the header pass returned none); the text layer is degraded, so the crop is the better source",
+        "header.mfr filled by the header pass ('SYN-Meridian Fictional Works'); the text layer does not yield this field (no text-layer arm for it)",
+        "header.pub_date filled by the header pass ('2031-03-14'); the text layer does not yield this field (no text-layer arm for it)",
+        "header.doc_level_ltb_date filled by the header pass ('2031-06-30'); the text layer does not yield this field (no text-layer arm for it)",
+        "header.mfr corroborated by the page image: 'SYN-Meridian Fictional Works' is absent from this document's degraded text layer but is printed on the page (unique)",
+        "header.mfr corroborated by the region witness: text layer 'SYN-Meridian Fictional Works', witness 'SYN-Meridian Fictional Works'; kept 'SYN-Meridian Fictional Works'",
+        "no Table element detected \u2014 parts pass skipped (header-only)",
+        "header.mfr: source not located"
+      ],
+      "stats": {
+        "crops_failed": 0,
+        "crops_missing": 0,
+        "crops_near_cap": 0,
+        "crops_resample_recovered": 0,
+        "crops_resampled": 0,
+        "crops_row_short": 0,
+        "crops_truncated": 0,
+        "doc_id_arm": {
+          "agrees": null,
+          "document_value": null,
+          "gated_off_degraded": true,
+          "model_value": "PCN-SYN-0009",
+          "origin": "model"
+        },
+        "grid_forwarded": 0,
+        "grid_label_failed": 0,
+        "grid_no_parts_col": 0,
+        "grid_rows_emitted": 0,
+        "header_identity_arms": {
+          "doc_level_ltb_date": {
+            "agrees": null,
+            "document_displaced_model": false,
+            "document_tier": null,
+            "document_value": null,
+            "gated_off_degraded": true,
+            "has_text_layer_arm": false,
+            "model_value": "2031-06-30",
+            "origin": "model"
+          },
+          "mfr": {
+            "agrees": null,
+            "document_displaced_model": false,
+            "document_tier": null,
+            "document_value": null,
+            "gated_off_degraded": true,
+            "has_text_layer_arm": true,
+            "model_value": "SYN-Meridian Fictional Works",
+            "origin": "model"
+          },
+          "pub_date": {
+            "agrees": null,
+            "document_displaced_model": false,
+            "document_tier": null,
+            "document_value": null,
+            "gated_off_degraded": true,
+            "has_text_layer_arm": false,
+            "model_value": "2031-03-14",
+            "origin": "model"
+          }
+        },
+        "header_mfr_witness": {
+          "branch": "readings_agree",
+          "degraded": true,
+          "withdrawn": false,
+          "witness_reading_present": true,
+          "written_present": true
+        },
+        "header_pass": {
+          "attempts": [
+            {
+              "n": 1,
+              "outcome": "ok"
+            }
+          ],
+          "bound_ms": 90000,
+          "cut_then_recovered": false,
+          "origin": null,
+          "outcome": "ok",
+          "retried": false
+        },
+        "n_crops_used": 0,
+        "n_tables": 0,
+        "notice_identity": {
+          "complete": true,
+          "doc_id": "PCN-SYN-0009",
+          "key": "syn-meridian fictional works\u001fpcn-syn-0009\u001fb",
+          "mfr": "SYN-Meridian Fictional Works",
+          "normalized_doc_id": "pcn-syn-0009",
+          "normalized_mfr": "syn-meridian fictional works",
+          "normalized_revision": "b",
+          "note": null,
+          "revision": "B"
+        },
+        "parts_uncorroborated": 0,
+        "parts_uncorroborated_detail": [],
+        "resample_detail": [],
+        "text_layer_declines": [],
+        "text_layer_degraded": true,
+        "text_layer_detail": {
+          "control_bigram_count": 29,
+          "degraded_bigrams": [
+            "ct",
+            "fi",
+            "st",
+            "ti"
+          ],
+          "judged": {
+            "ct": {
+              "expected": 12.91,
+              "observed": 0,
+              "retention": 0.0
+            },
+            "fi": {
+              "expected": 6.75,
+              "observed": 0,
+              "retention": 0.0
+            },
+            "st": {
+              "expected": 11.42,
+              "observed": 0,
+              "retention": 0.0
+            },
+            "ti": {
+              "expected": 23.84,
+              "observed": 0,
+              "retention": 0.0
+            }
+          },
+          "threshold": 0.35,
+          "unjudgeable": false
+        },
+        "text_layer_pages": 0,
+        "text_layer_parts": 0,
+        "text_layer_repair_detail": [],
+        "text_layer_repairs": 0,
+        "text_layer_retention": 0.0,
+        "text_layer_used": false,
+        "vision_used": false,
+        "witness_pages": 1,
+        "witness_regions": 2,
+        "witness_regions_lost": 0
+      }
+    }
+  }
+]

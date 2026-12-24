@@ -295,6 +295,11 @@ def _manufacturing_merge(answers):
 # first was cancelled, and in the router cases that reach vision, ExtractParts.
 # The vision endpoint is a dummy that nothing contacts, and no manifest holds a
 # source_key, so the text-layer tier never runs.
+#
+# The witness cases (a degraded text layer with vision on) also make ReadRegion
+# per located region and TranscribePage per page. Each of those declares its
+# prompt; ReadRegion declares its region, page and the pixel box the crop is cut
+# at, typed by hand, so the locator's geometry is checked against it.
 
 SUSTAINMENT_ENV = ("HEADER_REQUEST_TIMEOUT_MS", "DOC_TOOLS_VERSION", "LLM_NUM_CTX",
                    "VISION_MAX_TOKENS", "VISION_NEAR_CAP_RATIO", "LLM_REQUEST_TIMEOUT_MS")
@@ -303,6 +308,13 @@ SUSTAINMENT_VISION_ENV = ("VISION_LLM_BASE_URL", "VISION_LLM_MODEL")
 SUSTAINMENT_DUMMY_URL = "http://replay.invalid"
 SUSTAINMENT_BUCKET = "synx-bucket"
 SUSTAINMENT_PARTS_PROMPT = "prompts/sustainment_parts_instructions.md"
+SUSTAINMENT_WITNESS_PROMPTS = {"ReadRegion": "prompts/sustainment_read_region.md",
+                               "TranscribePage": "prompts/sustainment_transcribe_page.md"}
+# The keys of a declared call, by function.
+SUSTAINMENT_DECLARED = {"ExtractHeader": {"function"},
+                        "ExtractParts": {"function", "prompt"},
+                        "ReadRegion": {"function", "prompt", "region", "page", "box"},
+                        "TranscribePage": {"function", "prompt", "page"}}
 # The calls a caller reads an output token count back from.
 SUSTAINMENT_VISION_CALLS = ("ExtractParts", "LabelGridColumns", "TranscribePage", "ReadRegion")
 SUSTAINMENT_HEADER_CASES = ("header_clean", "header_coerced", "header_cancelled_then_answers",
@@ -310,7 +322,10 @@ SUSTAINMENT_HEADER_CASES = ("header_clean", "header_coerced", "header_cancelled_
 SUSTAINMENT_CROP_CASES = ("crop_parts", "crop_parts_truncated")
 SUSTAINMENT_ROUTER_CASES = ("router_textonly_vision", "router_header_only",
                             "router_tables_no_vision") + SUSTAINMENT_CROP_CASES
-SUSTAINMENT_CASES = SUSTAINMENT_HEADER_CASES + SUSTAINMENT_ROUTER_CASES
+SUSTAINMENT_WITNESS_CASES = ("witness_supplies_header", "witness_region_lost",
+                             "witness_page_fails", "witness_no_region_located")
+SUSTAINMENT_CASES = (SUSTAINMENT_HEADER_CASES + SUSTAINMENT_ROUTER_CASES
+                     + SUSTAINMENT_WITNESS_CASES)
 SUSTAINMENT_CALL_COUNTS = dict(zip(SUSTAINMENT_HEADER_CASES, (1, 1, 2, 2, 1, 1)))
 
 # The wall-clock numbers the plugin writes into review_reasons, each named by the
@@ -429,12 +444,38 @@ def _sustainment_parts_arguments(case, declared):
             "system_instructions": _prompt_text(declared)}
 
 
+def _sustainment_page(case, number):
+    """(media type, base64) of one stored page render."""
+    (entry,) = [page for page in case["manifest"]["pages"] if page["page"] == number]
+    return "image/png", case["objects"][entry["s3_url"]]
+
+
+def _sustainment_witness_arguments(case, declared):
+    """What the witnesses send: a page render whole, or the declared box cut out
+    of it and saved as the plugin saves a crop (JPEG, quality 95)."""
+    from baml_py import Image
+    from doc_tools.utils.witness_regions import region_prompt
+    media, data = _sustainment_page(case, declared["page"])
+    if declared["function"] == "TranscribePage":
+        return {"page_image": Image.from_base64(media, data),
+                "system_instructions": _prompt_text(declared)}
+    from PIL import Image as PILImage
+    crop = io.BytesIO()
+    with PILImage.open(io.BytesIO(base64.b64decode(data))) as page:
+        page.convert("RGB").crop(tuple(declared["box"])).save(crop, format="JPEG", quality=95)
+    return {"region_image": Image.from_base64(
+                "image/jpeg", base64.b64encode(crop.getvalue()).decode("ascii")),
+            "system_instructions": region_prompt(_prompt_text(declared), declared["region"])}
+
+
 def _sustainment_calls(case):
     made = []
     for declared in case["calls"]:
         if declared["function"] == "ExtractHeader":
             arguments = {"doc": case["full_text"],
                          "system_instructions": _sustainment_prompt(case)}
+        elif declared["function"] in SUSTAINMENT_WITNESS_PROMPTS:
+            arguments = _sustainment_witness_arguments(case, declared)
         else:
             assert declared["function"] == "ExtractParts", declared["function"]
             arguments = _sustainment_parts_arguments(case, declared)
@@ -459,21 +500,29 @@ def _sustainment_check_input(case):
     headers = functions.count("ExtractHeader")
     assert headers in {1, 2} and functions[:headers] == ["ExtractHeader"] * headers
     for declared in case["calls"]:
-        assert set(declared) == ({"function"} if declared["function"] == "ExtractHeader"
-                                 else {"function", "prompt"})
+        assert set(declared) == SUSTAINMENT_DECLARED[declared["function"]]
+    witness = case["case"] in SUSTAINMENT_WITNESS_CASES
+    assert witness or not set(functions) & set(SUSTAINMENT_WITNESS_PROMPTS)
+    assert not witness or vision
     assert case["metadata"] is None
     assert isinstance(case["doc_id"], str) and case["doc_id"].strip()
     # A vision call recorded without a count replays as "not truncated", so it
     # would not witness the truncation arm.
     for call in _recording("sustainment", case["case"]).calls:
         counted = call.output_tokens is not None
-        assert counted == (call.function in SUSTAINMENT_VISION_CALLS), call.function
+        # A call that failed answered with no tokens.
+        assert counted == (call.function in SUSTAINMENT_VISION_CALLS
+                           and call.error is None), call.function
     # No source_key: the text-layer tier and the word boxes never open a PDF.
-    assert case["manifest"] is None or set(case["manifest"]) == {"embedded_images"}
-    assert bool(case["objects"]) == (case["case"] in SUSTAINMENT_CROP_CASES)
+    assert case["manifest"] is None or set(case["manifest"]) == (
+        {"embedded_images", "pages"} if witness else {"embedded_images"})
+    assert bool(case["objects"]) == (witness or case["case"] in SUSTAINMENT_CROP_CASES)
+    if witness:
+        _check_page_renders(case)
     full = case["full_text"]
-    # No last-time-buy candidate, so the header prompt is the file alone.
-    assert render_candidate_block(ltb_candidates(full)) == ""
+    # No last-time-buy candidate, so the header prompt is the file alone. A
+    # witness case prints a last order date; its block is part of the header key.
+    assert witness or render_candidate_block(ltb_candidates(full)) == ""
     tables = [element for element in case["elements"] if element["type"] == "Table"]
     # With no table, the text's shape alone decides whether the parts are asked
     # for.
@@ -484,14 +533,38 @@ def _sustainment_check_input(case):
             assert set(element) == ELEMENT_KEYS | {"metadata"}
             assert set(element["metadata"]) - {"image_path"} == {"page_number", "text_as_html"}
         else:
-            assert set(element) == ELEMENT_KEYS
+            # A witness case places its elements on the page, except the one
+            # whose point is that there is no geometry.
+            placed = witness and case["case"] != "witness_no_region_located"
+            assert set(element) == ELEMENT_KEYS | ({"metadata"} if placed else set())
+            if placed:
+                assert set(element["metadata"]) == {"page_number", "coordinates"}
             assert element["type"] in {"Title", "NarrativeText"}
     # The elements are the text; in the degraded case, the text as a font that
     # has lost its ligatures would give it.
-    if case["case"] == "text_layer_degraded":
+    if case["case"] == "text_layer_degraded" or witness:
         full = re.sub("|".join(LIGATURE_BIGRAMS), "", full, flags=re.IGNORECASE)
         assert full != case["full_text"]
     assert "\n\n".join(element["text"] for element in case["elements"]) == full
+
+
+def _check_page_renders(case):
+    """Each page entry's size is its render's own, and its shape is the shape of
+    the elements' coordinate system, so a region can be cut out of it."""
+    from PIL import Image as PILImage
+    pages = case["manifest"]["pages"]
+    assert [page["page"] for page in pages] == [1, 2]
+    for page in pages:
+        assert set(page) == {"page", "s3_url", "width", "height"}
+        data = base64.b64decode(case["objects"][page["s3_url"]])
+        with PILImage.open(io.BytesIO(data)) as render:
+            assert render.size == (page["width"], page["height"])
+    for element in case["elements"]:
+        if "metadata" in element:
+            coordinates = element["metadata"]["coordinates"]
+            page = pages[element["metadata"]["page_number"] - 1]
+            assert (coordinates["layout_width"] * page["height"]
+                    == coordinates["layout_height"] * page["width"])
 
 
 def _sustainment_bases(case):
@@ -1116,3 +1189,97 @@ def test_sustainment_router_a_truncated_crop_is_dropped_and_reported():
                for reason in augmentation["review_reasons"])
     assert any(reason.startswith("PARTS MAY BE MISSING: ")
                for reason in augmentation["review"]["doc_review_reasons"])
+
+
+@pytest.mark.parametrize("name", SUSTAINMENT_WITNESS_CASES)
+def test_sustainment_the_witness_prompts_are_the_prompt_files_today(name):
+    declared = [call for call in _input("sustainment", name)["calls"]
+                if call["function"] != "ExtractHeader"]
+    assert declared
+    for call in declared:
+        file = SUSTAINMENT_WITNESS_PROMPTS[call["function"]]
+        assert call["prompt"]["file"] == file
+        sha = hashlib.sha256(_prompt_text(call).encode("utf-8")).hexdigest()
+        assert sha == call["prompt"]["sha256"], (
+            f"{file} changed since these recordings were keyed on it")
+
+
+@pytest.mark.parametrize("name", SUSTAINMENT_WITNESS_CASES)
+def test_sustainment_s3_is_asked_for_a_render_per_region_and_per_page(name):
+    case = _input("sustainment", name)
+    s3 = _sustainment_s3(case)
+    mr.run_leg(_recording("sustainment", name), _sustainment_leg(case, s3=s3))
+    one, two = [page["s3_url"] for page in case["manifest"]["pages"]]
+    # Each region's crop is cut once, however often its read is re-sent.
+    regions = [] if name == "witness_no_region_located" else [one, one]
+    assert s3.refused == []
+    assert s3.served == regions + [one, two]
+
+
+def _witness_counts(name):
+    stats = _augmentation(name)["stats"]
+    assert stats["text_layer_degraded"] is True
+    return (stats["witness_regions"], stats["witness_regions_lost"], stats["witness_pages"])
+
+
+def _calls_of(name, function):
+    return [call for call in _recording("sustainment", name).calls if call.function == function]
+
+
+def _header_said(name):
+    (call,) = _calls_of(name, "ExtractHeader")
+    return json.loads(call.response)
+
+
+LOST_REASON = "region witness LOST the header_block region on page 1 "
+LOST_BANNER = "header region(s) could not be read "
+
+
+def test_sustainment_witness_supplies_the_header():
+    name = "witness_supplies_header"
+    augmentation = _augmentation(name)
+    notice, said = augmentation["notice"], _header_said(name)
+    assert _witness_counts(name) == (2, 0, 2)
+    assert (said["mfr"], notice["mfr"]) == (
+        "SYN-Meridian ional Works", "SYN-Meridian Fictional Works")
+    assert (said["pub_date"], notice["pub_date"]) == ("2031-03-20", "2031-03-14")
+    assert (said["doc_level_ltb_date"], notice["doc_level_ltb_date"]) == (None, "2031-06-30")
+    assert not any(r.startswith("region witness LOST") for r in augmentation["review_reasons"])
+
+
+def test_sustainment_witness_a_region_that_keeps_failing_is_lost_and_reported():
+    from doc_tools.plugins.sustainment import REGION_READ_RETRIES
+    name = "witness_region_lost"
+    augmentation = _augmentation(name)
+    notice = augmentation["notice"]
+    failed = [call for call in _calls_of(name, "ReadRegion") if call.error is not None]
+    assert len(failed) == 1 + REGION_READ_RETRIES
+    assert len({call.key for call in failed}) == 1
+    assert _witness_counts(name) == (1, 1, 2)
+    (reason,) = [r for r in augmentation["review_reasons"] if r.startswith(LOST_REASON)]
+    assert "header fields mfr, doc_id, pub_date were neither supplied" in reason
+    assert any(r.startswith(LOST_BANNER) for r in augmentation["review"]["doc_review_reasons"])
+    # pub_date stays the text layer's print stamp. mfr does not stay: with no
+    # reading to corroborate it, it is withdrawn.
+    assert notice["pub_date"] == "2031-03-20"
+    assert not notice["mfr"]
+    assert augmentation["stats"]["header_mfr_witness"]["branch"] == "no_witness_reading"
+    # The other region still supplies.
+    assert notice["doc_level_ltb_date"] == "2031-06-30"
+
+
+def test_sustainment_witness_a_failed_page_costs_that_page_alone():
+    name = "witness_page_fails"
+    first, second = _calls_of(name, "TranscribePage")
+    assert first.error is not None and second.error is None
+    assert _witness_counts(name) == (2, 0, 1)
+    assert _augmentation(name)["notice"]["mfr"] == "SYN-Meridian Fictional Works"
+
+
+def test_sustainment_witness_no_geometry_means_no_region_is_asked():
+    name = "witness_no_region_located"
+    augmentation = _augmentation(name)
+    assert _calls_of(name, "ReadRegion") == []
+    assert _witness_counts(name) == (0, 0, 2)
+    assert not augmentation["notice"]["mfr"]
+    assert augmentation["stats"]["header_mfr_witness"]["branch"] == "no_witness_reading"
