@@ -1,0 +1,32 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "0eb9368fe7ec",
+        "text": "d92da5c45f6e"
+      },
+      "function": "ExtractWorkInstructions",
+      "key": "187e0a8e14803ec347df66b1380faeb95ea17c023bd5510f6007d99958376d2f",
+      "response": "{\"steps\": [{\"procedure_id\": \"0413\", \"step_id\": \"1\", \"instruction_text\": \"Weigh base then hardener at ten to one by weight.\", \"action_verb\": \"Weigh\", \"tooling\": [\"Bench scale\"], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"is_value_added\": false, \"is_safety_critical\": false, \"process_category\": \"Inspection\", \"justification\": \"A check, not a change to the part.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"material_and_hardware_slang\": [], \"figure_references\": []}], \"assessment\": {\"proprietary_score\": 0.1, \"outsourceable\": false}}"
+    },
+    {
+      "arguments": {
+        "system_instructions": "0eb9368fe7ec",
+        "text": "5ba8c08d641b"
+      },
+      "function": "ExtractWorkInstructions",
+      "key": "88b56e49efae3c2831e061f79c538205db2730e38af99343382ad25e52522ed0",
+      "response": "{\"steps\": [{\"procedure_id\": \"0413\", \"step_id\": \"2\", \"instruction_text\": \"Solvent-wipe the seam hinge to latch and let it flash off.\", \"action_verb\": \"Clean\", \"tooling\": [], \"consumables\": [\"Solvent\", \"Lint-free cloth\"], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"is_value_added\": false, \"is_safety_critical\": false, \"process_category\": \"Inspection\", \"justification\": \"A check, not a change to the part.\", \"estimated_duration_minutes\": 5, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"material_and_hardware_slang\": [], \"figure_references\": []}], \"assessment\": {\"proprietary_score\": 0.3, \"outsourceable\": false}}"
+    },
+    {
+      "arguments": {
+        "system_instructions": "0eb9368fe7ec",
+        "text": "d92da5c45f6e"
+      },
+      "function": "ExtractWorkInstructions",
+      "key": "187e0a8e14803ec347df66b1380faeb95ea17c023bd5510f6007d99958376d2f",
+      "response": "{\"steps\": [{\"procedure_id\": \"0413\", \"step_id\": \"3\", \"instruction_text\": \"Fold-mix the two parts on the card for a full minute.\", \"action_verb\": \"Mix\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"is_value_added\": true, \"is_safety_critical\": false, \"process_category\": \"Transformation\", \"justification\": \"Mixing makes the sealant that goes on the part.\", \"estimated_duration_minutes\": 1, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"material_and_hardware_slang\": [], \"figure_references\": []}], \"assessment\": {\"proprietary_score\": 0.5, \"outsourceable\": true}}"
+    }
+  ],
+  "version": 1
+}

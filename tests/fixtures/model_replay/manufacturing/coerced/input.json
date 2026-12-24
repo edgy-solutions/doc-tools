@@ -1,0 +1,35 @@
+{
+  "case": "coerced",
+  "chunks": [
+    "Spread the bead of sealant along the flange seam with the flat spatula, keeping the bead the width of a pencil. Work from the hinge end toward the latch end so that the spatula never drags sealant back over a finished length. The sealant stays workable for about twenty minutes once the two parts are mixed, so mix no more than one seam needs. A bead that thins to nothing anywhere along the seam is scraped off and laid again rather than patched over the gap. Keep the mixing card on the bench until the seam is done, so the batch time can be read off it.",
+    "Press the cover plate onto the wet seam and hold it with the four spring clamps for twelve and a half minutes. Set the clamps at the corners first and at the middle of each side last, or the plate rocks and the bead squeezes out. Wipe away any sealant that squeezes out past the plate edge with a lint-free cloth before it starts to skin over. Look along the edge from the side once the clamps are off and mark any gap with the yellow wax pencil for rework. The plate number is stamped near the hinge, and the batch card is clipped to the plate by it.",
+    "Paint the stripe down the cover plate with the brush kept for the purpose, after the seam has fully cured overnight. The stripe shows at a glance that the seam was sealed and cured, and a plate without one goes back to the start. Leave the plate on the drying rack until the stripe is dry to the touch, which takes most of a working morning. Record the plate number and the batch number from the mixing card in the bench book before the plate leaves the bench. A plate that leaves the bench without its book entry is brought back and entered the same shift."
+  ],
+  "doc_id": "synthetic-sealant-bench-plan",
+  "elements": [
+    {
+      "text": "Spread the bead of sealant along the flange seam with the flat spatula, keeping the bead the width of a pencil. Work from the hinge end toward the latch end so that the spatula never drags sealant back over a finished length. The sealant stays workable for about twenty minutes once the two parts are mixed, so mix no more than one seam needs. A bead that thins to nothing anywhere along the seam is scraped off and laid again rather than patched over the gap. Keep the mixing card on the bench until the seam is done, so the batch time can be read off it.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Press the cover plate onto the wet seam and hold it with the four spring clamps for twelve and a half minutes. Set the clamps at the corners first and at the middle of each side last, or the plate rocks and the bead squeezes out. Wipe away any sealant that squeezes out past the plate edge with a lint-free cloth before it starts to skin over. Look along the edge from the side once the clamps are off and mark any gap with the yellow wax pencil for rework. The plate number is stamped near the hinge, and the batch card is clipped to the plate by it.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Paint the stripe down the cover plate with the brush kept for the purpose, after the seam has fully cured overnight. The stripe shows at a glance that the seam was sealed and cured, and a plate without one goes back to the start. Leave the plate on the drying rack until the stripe is dry to the touch, which takes most of a working morning. Record the plate number and the batch number from the mixing card in the bench book before the plate leaves the bench. A plate that leaves the bench without its book entry is brought back and entered the same shift.",
+      "type": "NarrativeText"
+    }
+  ],
+  "env": {
+    "LLM_NUM_CTX": "4360"
+  },
+  "full_text": "Spread the bead of sealant along the flange seam with the flat spatula, keeping the bead the width of a pencil. Work from the hinge end toward the latch end so that the spatula never drags sealant back over a finished length. The sealant stays workable for about twenty minutes once the two parts are mixed, so mix no more than one seam needs. A bead that thins to nothing anywhere along the seam is scraped off and laid again rather than patched over the gap. Keep the mixing card on the bench until the seam is done, so the batch time can be read off it.\n\nPress the cover plate onto the wet seam and hold it with the four spring clamps for twelve and a half minutes. Set the clamps at the corners first and at the middle of each side last, or the plate rocks and the bead squeezes out. Wipe away any sealant that squeezes out past the plate edge with a lint-free cloth before it starts to skin over. Look along the edge from the side once the clamps are off and mark any gap with the yellow wax pencil for rework. The plate number is stamped near the hinge, and the batch card is clipped to the plate by it.\n\nPaint the stripe down the cover plate with the brush kept for the purpose, after the seam has fully cured overnight. The stripe shows at a glance that the seam was sealed and cured, and a plate without one goes back to the start. Leave the plate on the drying rack until the stripe is dry to the touch, which takes most of a working morning. Record the plate number and the batch number from the mixing card in the bench book before the plate leaves the bench. A plate that leaves the bench without its book entry is brought back and entered the same shift.",
+  "overlay": null,
+  "plugin": "manufacturing",
+  "prompt": {
+    "file": "prompts/manufacturing_instructions.md",
+    "sha256": "47cc7b4e8032e316aeaedb271de25eae7c096d1688cae9b57a4e09556b44f932"
+  },
+  "says": "Three chunks whose responses only the parser's coercion reads.",
+  "schema": "model-replay-case/1"
+}

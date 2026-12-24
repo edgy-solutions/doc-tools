@@ -1,0 +1,35 @@
+{
+  "case": "same_call_twice",
+  "chunks": [
+    "Weigh the two parts of the sealant on the bench scale before they are mixed, base first and then the hardener. The base and the hardener go in by weight at ten parts to one, and the scale is zeroed with the empty cup on it first. Mix the two parts on the card with the wooden stick for a full minute, folding rather than stirring so no air goes in. A streaky mix means the hardener has not gone through, and the card is mixed for another minute before it is used. Write the time of mixing on the card in pen, since the working time is counted from that moment.",
+    "Clean the flange seam with solvent on a lint-free cloth and let it flash off for five minutes before any sealant. Wipe in one direction only, from the hinge end to the latch end, and turn the cloth to a clean face for each pass. A seam that still smells of solvent is not ready, and sealant laid on it will lift away from the metal within a day. Put the used cloths in the lidded bin by the bench and close the lid, never in the open waste basket by the door. Open the bench window a hand's width while the solvent is out, and shut it once the bin lid is down.",
+    "Weigh the two parts of the sealant on the bench scale before they are mixed, base first and then the hardener. The base and the hardener go in by weight at ten parts to one, and the scale is zeroed with the empty cup on it first. Mix the two parts on the card with the wooden stick for a full minute, folding rather than stirring so no air goes in. A streaky mix means the hardener has not gone through, and the card is mixed for another minute before it is used. Write the time of mixing on the card in pen, since the working time is counted from that moment."
+  ],
+  "doc_id": "synthetic-sealant-bench-plan",
+  "elements": [
+    {
+      "text": "Weigh the two parts of the sealant on the bench scale before they are mixed, base first and then the hardener. The base and the hardener go in by weight at ten parts to one, and the scale is zeroed with the empty cup on it first. Mix the two parts on the card with the wooden stick for a full minute, folding rather than stirring so no air goes in. A streaky mix means the hardener has not gone through, and the card is mixed for another minute before it is used. Write the time of mixing on the card in pen, since the working time is counted from that moment.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Clean the flange seam with solvent on a lint-free cloth and let it flash off for five minutes before any sealant. Wipe in one direction only, from the hinge end to the latch end, and turn the cloth to a clean face for each pass. A seam that still smells of solvent is not ready, and sealant laid on it will lift away from the metal within a day. Put the used cloths in the lidded bin by the bench and close the lid, never in the open waste basket by the door. Open the bench window a hand's width while the solvent is out, and shut it once the bin lid is down.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Weigh the two parts of the sealant on the bench scale before they are mixed, base first and then the hardener. The base and the hardener go in by weight at ten parts to one, and the scale is zeroed with the empty cup on it first. Mix the two parts on the card with the wooden stick for a full minute, folding rather than stirring so no air goes in. A streaky mix means the hardener has not gone through, and the card is mixed for another minute before it is used. Write the time of mixing on the card in pen, since the working time is counted from that moment.",
+      "type": "NarrativeText"
+    }
+  ],
+  "env": {
+    "LLM_NUM_CTX": "4360"
+  },
+  "full_text": "Weigh the two parts of the sealant on the bench scale before they are mixed, base first and then the hardener. The base and the hardener go in by weight at ten parts to one, and the scale is zeroed with the empty cup on it first. Mix the two parts on the card with the wooden stick for a full minute, folding rather than stirring so no air goes in. A streaky mix means the hardener has not gone through, and the card is mixed for another minute before it is used. Write the time of mixing on the card in pen, since the working time is counted from that moment.\n\nClean the flange seam with solvent on a lint-free cloth and let it flash off for five minutes before any sealant. Wipe in one direction only, from the hinge end to the latch end, and turn the cloth to a clean face for each pass. A seam that still smells of solvent is not ready, and sealant laid on it will lift away from the metal within a day. Put the used cloths in the lidded bin by the bench and close the lid, never in the open waste basket by the door. Open the bench window a hand's width while the solvent is out, and shut it once the bin lid is down.\n\nWeigh the two parts of the sealant on the bench scale before they are mixed, base first and then the hardener. The base and the hardener go in by weight at ten parts to one, and the scale is zeroed with the empty cup on it first. Mix the two parts on the card with the wooden stick for a full minute, folding rather than stirring so no air goes in. A streaky mix means the hardener has not gone through, and the card is mixed for another minute before it is used. Write the time of mixing on the card in pen, since the working time is counted from that moment.",
+  "overlay": null,
+  "plugin": "manufacturing",
+  "prompt": {
+    "file": "prompts/manufacturing_instructions.md",
+    "sha256": "47cc7b4e8032e316aeaedb271de25eae7c096d1688cae9b57a4e09556b44f932"
+  },
+  "says": "The same chunk is sent twice with another call between; the two answers differ, so serving them out of order, or the first twice, changes the output.",
+  "schema": "model-replay-case/1"
+}

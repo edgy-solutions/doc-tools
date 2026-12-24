@@ -1,0 +1,71 @@
+[
+  {
+    "base_extraction": {
+      "content": "",
+      "level": 0,
+      "node_id": "synthetic-sealant-bench-plan",
+      "page_start": 0,
+      "title": "Full Manufacturing Plan"
+    },
+    "domain_augmentation": {
+      "assessment": {
+        "outsourceable": false,
+        "proprietary_score": 0.35
+      },
+      "line_notes": [
+        "One shift.",
+        "The cure room is shared with the paint bench."
+      ],
+      "steps": [
+        {
+          "action_verb": "Put on",
+          "bench_station": "Station 2",
+          "consumables": [],
+          "estimated_duration_minutes": null,
+          "figure_references": [],
+          "hazard_class": "Hazmat 3",
+          "instruction_text": "Put on the vapour mask before the sealant tin is opened.",
+          "internal_part_numbers": [],
+          "is_safety_critical": true,
+          "is_value_added": false,
+          "justification": "The vapour is a hazard to the worker.",
+          "line_notes": null,
+          "material_and_hardware_slang": [],
+          "military_and_industry_standards": [],
+          "procedure_id": "0414",
+          "process_category": "Critical Safety Hold",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "1",
+          "tooling": [
+            "Vapour mask"
+          ]
+        },
+        {
+          "action_verb": "Check",
+          "bench_station": "Station 3",
+          "consumables": [],
+          "estimated_duration_minutes": null,
+          "figure_references": [],
+          "hazard_class": null,
+          "instruction_text": "Check the cured seam with the gap gauge and sign the card.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "is_value_added": false,
+          "justification": "A check, not a change to the part.",
+          "line_notes": null,
+          "material_and_hardware_slang": [],
+          "military_and_industry_standards": [],
+          "procedure_id": "0414",
+          "process_category": "Inspection",
+          "required_cert": "QC Inspector",
+          "standard_ref": null,
+          "step_id": "2",
+          "tooling": [
+            "Gap gauge"
+          ]
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,14 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "0eb9368fe7ec",
+        "text": "4b9dc7d92d94"
+      },
+      "function": "ExtractWorkInstructions",
+      "key": "9d451a28a41b1ed11129cf660f70d37edbd10ac0c1ad403a1db87b7988ba83f0",
+      "response": "{\"steps\": [{\"procedure_id\": \"0414\", \"step_id\": \"1\", \"instruction_text\": \"Put on the vapour mask before the sealant tin is opened.\", \"action_verb\": \"Put on\", \"tooling\": [\"Vapour mask\"], \"consumables\": [], \"hazard_class\": \"Hazmat 3\", \"required_cert\": null, \"standard_ref\": null, \"is_value_added\": false, \"is_safety_critical\": true, \"process_category\": \"Critical Safety Hold\", \"justification\": \"The vapour is a hazard to the worker.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"material_and_hardware_slang\": [], \"figure_references\": [], \"bench_station\": \"Station 2\"}, {\"procedure_id\": \"0414\", \"step_id\": \"2\", \"instruction_text\": \"Check the cured seam with the gap gauge and sign the card.\", \"action_verb\": \"Check\", \"tooling\": [\"Gap gauge\"], \"consumables\": [], \"hazard_class\": null, \"required_cert\": \"QC Inspector\", \"standard_ref\": null, \"is_value_added\": false, \"is_safety_critical\": false, \"process_category\": \"Inspection\", \"justification\": \"A check, not a change to the part.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"material_and_hardware_slang\": [], \"figure_references\": [], \"bench_station\": \"Station 3\"}], \"assessment\": {\"proprietary_score\": 0.35, \"outsourceable\": false}, \"line_notes\": [\"One shift.\", \"The cure room is shared with the paint bench.\"]}"
+    }
+  ],
+  "version": 1
+}

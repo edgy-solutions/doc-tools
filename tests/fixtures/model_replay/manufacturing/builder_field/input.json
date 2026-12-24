@@ -1,0 +1,52 @@
+{
+  "case": "builder_field",
+  "chunks": [
+    "Seal and Cure the Cover Plate\n\nAt station two, put on the vapour mask before the sealant tin is opened.\n\nAt station three, the bench lead checks the cured seam with the gap gauge and signs the card.\n\nThe line runs one shift and the cure room is shared with the paint bench."
+  ],
+  "doc_id": "synthetic-sealant-bench-plan",
+  "elements": [
+    {
+      "text": "Seal and Cure the Cover Plate",
+      "type": "Title"
+    },
+    {
+      "text": "At station two, put on the vapour mask before the sealant tin is opened.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "At station three, the bench lead checks the cured seam with the gap gauge and signs the card.",
+      "type": "ListItem"
+    },
+    {
+      "text": "The line runs one shift and the cure room is shared with the paint bench.",
+      "type": "NarrativeText"
+    }
+  ],
+  "env": {
+    "LLM_NUM_CTX": "8192"
+  },
+  "full_text": "Seal and Cure the Cover Plate\n\nAt station two, put on the vapour mask before the sealant tin is opened.\n\nAt station three, the bench lead checks the cured seam with the gap gauge and signs the card.\n\nThe line runs one shift and the cure room is shared with the paint bench.",
+  "overlay": {
+    "fields": [
+      {
+        "description": "The bench station the step is done at, if the text names one.",
+        "kind": "scalar",
+        "name": "bench_station",
+        "scope": "step"
+      },
+      {
+        "description": "Short notes about the bench line as a whole.",
+        "kind": "list",
+        "name": "line_notes",
+        "scope": "document"
+      }
+    ]
+  },
+  "plugin": "manufacturing",
+  "prompt": {
+    "file": "prompts/manufacturing_instructions.md",
+    "sha256": "47cc7b4e8032e316aeaedb271de25eae7c096d1688cae9b57a4e09556b44f932"
+  },
+  "says": "The overlay spec in this input adds a step field (bench_station) and a document field (line_notes) through the type builder; the response also uses the builder's enum values.",
+  "schema": "model-replay-case/1"
+}
