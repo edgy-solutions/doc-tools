@@ -23,7 +23,9 @@ passes against them has passed against something:
 Every response is authored, synthetic text. No test here calls a model: the
 generated client is used only for its offline parser.
 """
+import base64
 import hashlib
+import io
 import json
 import os
 import re
@@ -288,14 +290,28 @@ def _manufacturing_merge(answers):
                                       for answer in answers)}}]
 
 
-# sustainment: the HEADER leg only. One ExtractHeader call on the whole text,
-# made a second time if the first was cancelled. No vision endpoint and no Table
-# element, so no parts pass.
+# sustainment: the header and the parts router. A case declares its calls in
+# order (`calls`): ExtractHeader on the whole text, made a second time if the
+# first was cancelled, and in the router cases that reach vision, ExtractParts.
+# The vision endpoint is a dummy that nothing contacts, and no manifest holds a
+# source_key, so the text-layer tier never runs.
 
-SUSTAINMENT_ENV = ("HEADER_REQUEST_TIMEOUT_MS", "DOC_TOOLS_VERSION", "LLM_NUM_CTX")
-SUSTAINMENT_CASES = ("header_clean", "header_coerced", "header_cancelled_then_answers",
-                     "header_cancelled_twice", "header_fails", "text_layer_degraded")
-SUSTAINMENT_CALL_COUNTS = dict(zip(SUSTAINMENT_CASES, (1, 1, 2, 2, 1, 1)))
+SUSTAINMENT_ENV = ("HEADER_REQUEST_TIMEOUT_MS", "DOC_TOOLS_VERSION", "LLM_NUM_CTX",
+                   "VISION_MAX_TOKENS", "VISION_NEAR_CAP_RATIO", "LLM_REQUEST_TIMEOUT_MS")
+# Present together (vision on) or not at all (vision off).
+SUSTAINMENT_VISION_ENV = ("VISION_LLM_BASE_URL", "VISION_LLM_MODEL")
+SUSTAINMENT_DUMMY_URL = "http://replay.invalid"
+SUSTAINMENT_BUCKET = "synx-bucket"
+SUSTAINMENT_PARTS_PROMPT = "prompts/sustainment_parts_instructions.md"
+# The calls a caller reads an output token count back from.
+SUSTAINMENT_VISION_CALLS = ("ExtractParts", "LabelGridColumns", "TranscribePage", "ReadRegion")
+SUSTAINMENT_HEADER_CASES = ("header_clean", "header_coerced", "header_cancelled_then_answers",
+                            "header_cancelled_twice", "header_fails", "text_layer_degraded")
+SUSTAINMENT_CROP_CASES = ("crop_parts", "crop_parts_truncated")
+SUSTAINMENT_ROUTER_CASES = ("router_textonly_vision", "router_header_only",
+                            "router_tables_no_vision") + SUSTAINMENT_CROP_CASES
+SUSTAINMENT_CASES = SUSTAINMENT_HEADER_CASES + SUSTAINMENT_ROUTER_CASES
+SUSTAINMENT_CALL_COUNTS = dict(zip(SUSTAINMENT_HEADER_CASES, (1, 1, 2, 2, 1, 1)))
 
 # The wall-clock numbers the plugin writes into review_reasons, each named by the
 # words around it. Which of them a run must hold follows from its header_pass.
@@ -335,21 +351,54 @@ def _without_clocks(nodes):
     return output
 
 
-def _sustainment_leg(case):
-    from doc_tools.plugins.sustainment import SustainmentPlugin
+class _FakeS3:
+    """Serves the case's objects and nothing else. The plugin swallows a failed
+    fetch, so what was asked for is kept and the tests read it."""
+
+    def __init__(self, objects):
+        self._objects = {url: base64.b64decode(data) for url, data in objects.items()}
+        self.served = []
+        self.refused = []
+
+    def get_object(self, Bucket, Key):
+        url = f"s3://{Bucket}/{Key}"
+        if url not in self._objects:
+            self.refused.append(url)
+            raise KeyError(url)
+        self.served.append(url)
+        return {"Body": io.BytesIO(self._objects[url])}
+
+
+def _sustainment_s3(case):
+    # A client only where vision is on: the router asks for one before it routes
+    # a table-less text to vision.
+    return _FakeS3(case["objects"]) if "VISION_LLM_BASE_URL" in case["env"] else None
+
+
+def _sustainment_leg(case, s3="from the case"):
+    from doc_tools.plugins import sustainment
 
     def leg():
-        # The header bound, the request's num_ctx and the version stamp are read
-        # at call time; each case fixes them. No vision endpoint.
-        names = SUSTAINMENT_ENV + ("VISION_LLM_BASE_URL",)
+        # The header bound, the request's num_ctx, the version stamp and the
+        # vision endpoint are read at call time; each case fixes them. The token
+        # cap and its ratio are read once at import, so they are set on the
+        # module too.
+        names = SUSTAINMENT_ENV + SUSTAINMENT_VISION_ENV + ("VISION_LLM_API_KEY",)
         before = {name: os.environ.get(name) for name in names}
+        constants = (sustainment.VISION_MAX_TOKENS, sustainment.VISION_NEAR_CAP_RATIO)
+        for name in names:
+            os.environ.pop(name, None)
         os.environ.update(case["env"])
-        os.environ.pop("VISION_LLM_BASE_URL", None)
+        sustainment.VISION_MAX_TOKENS = int(case["env"]["VISION_MAX_TOKENS"])
+        sustainment.VISION_NEAR_CAP_RATIO = float(case["env"]["VISION_NEAR_CAP_RATIO"])
         try:
-            return _without_clocks(SustainmentPlugin("sustainment").process_fulltext(
+            return _without_clocks(sustainment.SustainmentPlugin("sustainment").process_fulltext(
                 case["full_text"], case["doc_id"], case["metadata"], case["elements"],
-                manifest=None, s3_client=None, bucket=None))
+                manifest=case["manifest"],
+                s3_client=_sustainment_s3(case) if s3 == "from the case" else s3,
+                bucket=None if case["manifest"] is None else SUSTAINMENT_BUCKET))
         finally:
+            sustainment.VISION_MAX_TOKENS, sustainment.VISION_NEAR_CAP_RATIO = constants
             for name, value in before.items():
                 if value is None:
                     os.environ.pop(name, None)
@@ -363,30 +412,80 @@ def _sustainment_prompt(case):
     return _prompt_text(case) + render_candidate_block(ltb_candidates(case["full_text"]))
 
 
+def _sustainment_parts_arguments(case, declared):
+    """What the parts pass sends: the one Table element with its crop, or, with
+    no Table element, the whole text with no html and no image."""
+    from baml_py import Image
+    tables = [element for element in case["elements"] if element["type"] == "Table"]
+    ocr, html, images = case["full_text"], "", []
+    if tables:
+        assert len(tables) == 1
+        ocr = tables[0]["text"]
+        html = tables[0]["metadata"]["text_as_html"]
+        name = os.path.basename(tables[0]["metadata"]["image_path"])
+        url = case["manifest"]["embedded_images"][name]
+        images = [Image.from_base64("image/png", case["objects"][url])]
+    return {"ocr_text": ocr, "html_table": html, "table_images": images,
+            "system_instructions": _prompt_text(declared)}
+
+
 def _sustainment_calls(case):
-    call = ("ExtractHeader", {"doc": case["full_text"],
-                              "system_instructions": _sustainment_prompt(case)})
-    return [call] * case["attempts"]
+    made = []
+    for declared in case["calls"]:
+        if declared["function"] == "ExtractHeader":
+            arguments = {"doc": case["full_text"],
+                         "system_instructions": _sustainment_prompt(case)}
+        else:
+            assert declared["function"] == "ExtractParts", declared["function"]
+            arguments = _sustainment_parts_arguments(case, declared)
+        made.append((declared["function"], arguments))
+    return made
 
 
 def _sustainment_check_input(case):
     from doc_tools.plugins.sustainment import _has_part_shaped_text
     from doc_tools.utils.ltb_candidates import ltb_candidates, render_candidate_block
     from doc_tools.utils.text_layer_health import LIGATURE_BIGRAMS
-    assert set(case["env"]) == set(SUSTAINMENT_ENV)
-    assert case["env"]["HEADER_REQUEST_TIMEOUT_MS"].isdigit()
-    assert case["env"]["LLM_NUM_CTX"].isdigit()
-    assert case["attempts"] in {1, 2}
+    env = case["env"]
+    vision = set(env) & set(SUSTAINMENT_VISION_ENV)
+    assert vision in (set(), set(SUSTAINMENT_VISION_ENV))
+    assert set(env) - vision == set(SUSTAINMENT_ENV)
+    assert not vision or env["VISION_LLM_BASE_URL"] == SUSTAINMENT_DUMMY_URL
+    for name in ("HEADER_REQUEST_TIMEOUT_MS", "LLM_NUM_CTX", "VISION_MAX_TOKENS",
+                 "LLM_REQUEST_TIMEOUT_MS"):
+        assert env[name].isdigit(), name
+    assert 0 < float(env["VISION_NEAR_CAP_RATIO"]) < 1
+    functions = [declared["function"] for declared in case["calls"]]
+    headers = functions.count("ExtractHeader")
+    assert headers in {1, 2} and functions[:headers] == ["ExtractHeader"] * headers
+    for declared in case["calls"]:
+        assert set(declared) == ({"function"} if declared["function"] == "ExtractHeader"
+                                 else {"function", "prompt"})
     assert case["metadata"] is None
     assert isinstance(case["doc_id"], str) and case["doc_id"].strip()
+    # A vision call recorded without a count replays as "not truncated", so it
+    # would not witness the truncation arm.
+    for call in _recording("sustainment", case["case"]).calls:
+        counted = call.output_tokens is not None
+        assert counted == (call.function in SUSTAINMENT_VISION_CALLS), call.function
+    # No source_key: the text-layer tier and the word boxes never open a PDF.
+    assert case["manifest"] is None or set(case["manifest"]) == {"embedded_images"}
+    assert bool(case["objects"]) == (case["case"] in SUSTAINMENT_CROP_CASES)
     full = case["full_text"]
-    # No last-time-buy candidate, so the prompt is the file alone.
+    # No last-time-buy candidate, so the header prompt is the file alone.
     assert render_candidate_block(ltb_candidates(full)) == ""
-    # Header only: the parts router has nothing to route on.
-    assert not _has_part_shaped_text(full)
+    tables = [element for element in case["elements"] if element["type"] == "Table"]
+    # With no table, the text's shape alone decides whether the parts are asked
+    # for.
+    if not tables:
+        assert _has_part_shaped_text(full) == ("ExtractParts" in functions)
     for element in case["elements"]:
-        assert set(element) == ELEMENT_KEYS
-        assert element["type"] in {"Title", "NarrativeText"}
+        if element["type"] == "Table":
+            assert set(element) == ELEMENT_KEYS | {"metadata"}
+            assert set(element["metadata"]) - {"image_path"} == {"page_number", "text_as_html"}
+        else:
+            assert set(element) == ELEMENT_KEYS
+            assert element["type"] in {"Title", "NarrativeText"}
     # The elements are the text; in the degraded case, the text as a font that
     # has lost its ligatures would give it.
     if case["case"] == "text_layer_degraded":
@@ -434,7 +533,7 @@ PLUGINS = {
     # response as given.
     "sustainment": {"cases": SUSTAINMENT_CASES,
                     "input_keys": {"env", "doc_id", "metadata", "elements", "full_text",
-                                   "attempts"},
+                                   "calls", "manifest", "objects"},
                     "leg": _sustainment_leg, "calls": _sustainment_calls,
                     "check_input": _sustainment_check_input, "bases": _sustainment_bases,
                     "answer_to_error": None,
@@ -850,13 +949,13 @@ def _assert_notice_is_the_response(name, response):
     assert notice["impacted_parts"] == []
 
 
-@pytest.mark.parametrize("name", SUSTAINMENT_CASES)
+@pytest.mark.parametrize("name", SUSTAINMENT_HEADER_CASES)
 def test_sustainment_only_the_header_is_called_as_often_as_the_case_says(name):
     case = _input("sustainment", name)
     recording = _recording("sustainment", name)
     leg = mr.run_leg(recording, _sustainment_leg(case))
     count = SUSTAINMENT_CALL_COUNTS[name]
-    assert case["attempts"] == count == len(recording.calls)
+    assert len(case["calls"]) == count == len(recording.calls)
     assert [function for function, _ in leg.calls] == ["ExtractHeader"] * count
     assert leg.misses == () and leg.unused == ()
 
@@ -932,3 +1031,88 @@ def test_sustainment_a_degraded_text_layer_is_measured_and_forces_review():
     assert degraded["needs_review"] is True
     assert any(r.startswith("text layer degraded (") for r in degraded["review_reasons"])
     assert not any(r.startswith("text layer degraded (") for r in clean["review_reasons"])
+
+
+@pytest.mark.parametrize("name", ("router_textonly_vision",) + SUSTAINMENT_CROP_CASES)
+def test_sustainment_the_parts_prompt_is_the_prompt_file_today(name):
+    declared = [call for call in _input("sustainment", name)["calls"]
+                if call["function"] == "ExtractParts"]
+    assert declared
+    for call in declared:
+        assert call["prompt"]["file"] == SUSTAINMENT_PARTS_PROMPT
+        sha = hashlib.sha256(_prompt_text(call).encode("utf-8")).hexdigest()
+        assert sha == call["prompt"]["sha256"], (
+            f"{SUSTAINMENT_PARTS_PROMPT} changed since these recordings were keyed on it")
+
+
+@pytest.mark.parametrize("name", SUSTAINMENT_ROUTER_CASES)
+def test_sustainment_s3_is_asked_for_the_crop_and_nothing_else(name):
+    case = _input("sustainment", name)
+    s3 = _sustainment_s3(case)
+    mr.run_leg(_recording("sustainment", name), _sustainment_leg(case, s3=s3))
+    if s3 is None:
+        assert name == "router_tables_no_vision"
+        return
+    assert s3.refused == []
+    assert s3.served == (list(case["objects"]) if name in SUSTAINMENT_CROP_CASES else [])
+    assert len(s3.served) == (1 if name in SUSTAINMENT_CROP_CASES else 0)
+
+
+def _impacted(name):
+    return [part["affected_mpn"] for part in _augmentation(name)["notice"]["impacted_parts"]]
+
+
+def _said(name):
+    """The part numbers in the recorded ExtractParts answer."""
+    (call,) = [call for call in _recording("sustainment", name).calls
+               if call.function == "ExtractParts"]
+    return [row["affected_mpn"] for row in json.loads(call.response)]
+
+
+def test_sustainment_router_a_text_with_no_table_is_sent_to_vision():
+    augmentation = _augmentation("router_textonly_vision")
+    assert augmentation["stats"]["router_textonly_vision"] is True
+    assert augmentation["stats"]["n_tables"] == 0
+    assert len(_impacted("router_textonly_vision")) == 1
+    assert _impacted("router_textonly_vision") == _said("router_textonly_vision")
+
+
+def test_sustainment_router_a_text_with_no_part_shape_is_header_only():
+    augmentation = _augmentation("router_header_only")
+    assert ("no Table element detected \u2014 parts pass skipped (header-only)"
+            in augmentation["review_reasons"])
+    assert augmentation["stats"]["vision_used"] is False
+    assert _impacted("router_header_only") == []
+
+
+def test_sustainment_router_tables_without_vision_are_reported_not_extracted():
+    augmentation = _augmentation("router_tables_no_vision")
+    assert ("tables present but VISION_LLM_BASE_URL unset \u2014 parts NOT extracted"
+            in augmentation["review_reasons"])
+    assert any(reason.startswith("PARTS NOT EXTRACTED: ")
+               for reason in augmentation["review"]["doc_review_reasons"])
+    assert augmentation["needs_review"] is True
+    assert augmentation["stats"]["n_tables"] == 1
+    assert _impacted("router_tables_no_vision") == []
+
+
+def test_sustainment_router_parts_are_read_from_the_crop():
+    stats = _augmentation("crop_parts")["stats"]
+    assert (stats["n_crops_used"], stats["crops_missing"], stats["crops_failed"],
+            stats["crops_truncated"], stats["crops_near_cap"]) == (1, 0, 0, 0, 0)
+    assert _impacted("crop_parts") == _said("crop_parts") != []
+
+
+def test_sustainment_router_a_truncated_crop_is_dropped_and_reported():
+    augmentation = _augmentation("crop_parts_truncated")
+    stats = augmentation["stats"]
+    assert (stats["n_crops_used"], stats["crops_failed"], stats["crops_truncated"]) == (1, 1, 1)
+    # No tier-1 count to compare a short crop with, so nothing is re-sampled.
+    assert (stats["crops_resampled"], stats["crops_resample_recovered"]) == (0, 0)
+    # The answer held rows; none is kept.
+    assert _said("crop_parts_truncated") and _impacted("crop_parts_truncated") == []
+    assert augmentation["needs_review"] is True
+    assert any("1/1 table crops failed (1 of them hit the 2048-token output bound" in reason
+               for reason in augmentation["review_reasons"])
+    assert any(reason.startswith("PARTS MAY BE MISSING: ")
+               for reason in augmentation["review"]["doc_review_reasons"])

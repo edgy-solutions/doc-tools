@@ -1,5 +1,12 @@
 {
-  "attempts": 2,
+  "calls": [
+    {
+      "function": "ExtractHeader"
+    },
+    {
+      "function": "ExtractHeader"
+    }
+  ],
   "case": "header_cancelled_twice",
   "doc_id": "syn-drop-0001",
   "elements": [
@@ -11,10 +18,15 @@
   "env": {
     "DOC_TOOLS_VERSION": "doc-tools@golden",
     "HEADER_REQUEST_TIMEOUT_MS": "90000",
-    "LLM_NUM_CTX": "8192"
+    "LLM_NUM_CTX": "8192",
+    "LLM_REQUEST_TIMEOUT_MS": "600000",
+    "VISION_MAX_TOKENS": "2048",
+    "VISION_NEAR_CAP_RATIO": "0.85"
   },
   "full_text": "A short invented message. Please wait for a second page.",
+  "manifest": null,
   "metadata": null,
+  "objects": {},
   "plugin": "sustainment",
   "prompt": {
     "file": "prompts/sustainment_header_instructions.md",
