@@ -70,3 +70,26 @@ bytes, in memory, and sorts each step and warning piece, block by block:
 
 It returns counts only. The counts on the fixtures are pinned in
 `tests/test_xml_structure.py`.
+
+## 6. Stage 2: containment (built, not wired)
+
+`doc_tools/utils/step_containment.py` checks a model-returned step against
+source text and writes nothing. Three outcomes: `found` (the step is a
+substring of the source as-is), `found_after_folding` (a substring once every
+whitespace run is one space and the ends are stripped, both sides) and
+`not_found`. An empty or blank step is always `not_found`.
+
+- Steps carry no page, so the comparison is against the chunk text the model
+  was given, not a page. Accepted 2026-12-22 (architect): containment is
+  checked against the chunk, not the page.
+- Case and punctuation are not folded; only whitespace is.
+- Decision 3: a `not_found` step is kept as a `step` piece marked
+  `origin: model`, `review: unreviewed`, with the result in
+  `attrs["containment"]`. Nothing is refused or dropped.
+- A model-found piece's id is `<doc_id>#model-<procedure_id>/<step_id>`, and
+  the n-th repeat of the same pair (n >= 2) ends in `~n`. A model numbers
+  steps again in each procedure, and overlapping chunks can return a step
+  twice, so a step id alone is not unique. Both ids are kept in `attrs`.
+- Nothing in the pipeline calls it yet. Counts on real output need recorded
+  model output or a model host; neither is present. Ruled 2026-12-22
+  (architect): the counts wait for recorded output.
