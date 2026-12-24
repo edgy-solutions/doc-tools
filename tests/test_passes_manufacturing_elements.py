@@ -2,8 +2,9 @@
 
 All values are synthetic. Several tests pin spike behaviour that may look odd
 (each names its quirk); a change to it is a deliberate change, not a refactor.
-The two deliberate deviations from the spike are D1 (a binding carries no
-``step_snippet``) and D2 (an unknown ``prefer`` raises ValueError).
+The deliberate deviations from the spike are D1 (a binding carries no
+``step_snippet``), D2 (an unknown ``prefer`` raises ValueError) and D3 (a type
+in both ``marker_types`` and ``step_types`` raises ValueError).
 """
 from __future__ import annotations
 
@@ -78,6 +79,22 @@ def test_operations_a_unicode_dash_is_folded_so_the_spaced_dash_pattern_hits():
     # The pattern lists en/em dashes, but folding turns them into '-' first.
     res = mfg.operations([el("Title", f"0020 {EN_DASH} Synthetic title")])
     assert res.values == ({"id": "0020", "element_type": "Title", "pattern_index": 2},)
+
+
+@pytest.mark.parametrize("dash", ["−", "‒"])
+def test_operations_a_dash_only_folding_knows_still_hits_the_spaced_dash_pattern(dash):
+    # U+2212 (minus) and U+2012 (figure dash) are in _DASHES but not in the
+    # pattern's own class, so only the fold makes these hit (rev-a, K5 on #301).
+    assert dash not in mfg.OPERATION_PATTERNS[2]
+    res = mfg.operations([el("Title", f"0020 {dash} Synthetic title")])
+    assert res.values == ({"id": "0020", "element_type": "Title", "pattern_index": 2},)
+
+
+@pytest.mark.parametrize("text", ["OPERATION 00201", "OP 00201", "Op. 00201"])
+def test_operations_five_digits_after_the_keyword_is_no_operation(text):
+    # The keyword patterns end in \b, so the first four of five digits are not
+    # read as an operation number (rev-a, K8 on #301).
+    assert mfg.operations([el("Title", text)]).values == ()
 
 
 def test_operations_an_unspaced_dash_is_not_a_title_separator():
@@ -237,6 +254,20 @@ def test_binding_d1_no_step_snippet_and_no_step_text_in_the_value():
 def test_binding_d2_an_unknown_prefer_raises_naming_the_value():
     with pytest.raises(ValueError, match="nearst"):
         mfg.figure_bindings([step("s1"), img()], prefer="nearst")
+
+
+@pytest.mark.parametrize("prefer", ["preceding", "following", "nearest"])
+def test_binding_refuses_a_type_that_is_both_a_marker_and_a_step(prefer):
+    # A figure would be its own candidate at distance 0: "nearest" bound it to
+    # itself and the other two raised IndexError (rev-a, ask 1 on #301).
+    with pytest.raises(ValueError, match="Image"):
+        mfg.figure_bindings([img()], prefer=prefer,
+                            marker_types=("Image",), step_types=("Image", "ListItem"))
+
+
+def test_binding_overlap_is_refused_before_reading_elements():
+    with pytest.raises(ValueError, match="Image"):
+        mfg.figure_bindings(None, marker_types=("Image",), step_types=("Image",))
 
 
 def test_binding_d2_raises_before_reading_elements():
