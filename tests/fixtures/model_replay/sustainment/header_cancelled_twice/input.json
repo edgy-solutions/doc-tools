@@ -1,0 +1,25 @@
+{
+  "attempts": 2,
+  "case": "header_cancelled_twice",
+  "doc_id": "syn-drop-0001",
+  "elements": [
+    {
+      "text": "A short invented message. Please wait for a second page.",
+      "type": "NarrativeText"
+    }
+  ],
+  "env": {
+    "DOC_TOOLS_VERSION": "doc-tools@golden",
+    "HEADER_REQUEST_TIMEOUT_MS": "90000",
+    "LLM_NUM_CTX": "8192"
+  },
+  "full_text": "A short invented message. Please wait for a second page.",
+  "metadata": null,
+  "plugin": "sustainment",
+  "prompt": {
+    "file": "prompts/sustainment_header_instructions.md",
+    "sha256": "96035b985bafc2c79d1c4fd37bc9881d6b0dfd8417530d5ea845bc022129357d"
+  },
+  "says": "Both attempts are cancelled and the header is refused.",
+  "schema": "model-replay-case/1"
+}

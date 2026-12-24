@@ -1,0 +1,23 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "doc": "1eff68b65ac7",
+        "system_instructions": "ff9382071e1e"
+      },
+      "error": "AbortError: the operation was cancelled",
+      "function": "ExtractHeader",
+      "key": "834a981f0fec79a3025bd2ee35a5037293378ac736d00fd97b6128b8c0779ddc"
+    },
+    {
+      "arguments": {
+        "doc": "1eff68b65ac7",
+        "system_instructions": "ff9382071e1e"
+      },
+      "error": "AbortError: the operation was cancelled",
+      "function": "ExtractHeader",
+      "key": "834a981f0fec79a3025bd2ee35a5037293378ac736d00fd97b6128b8c0779ddc"
+    }
+  ],
+  "version": 1
+}
