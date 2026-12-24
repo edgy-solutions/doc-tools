@@ -193,7 +193,8 @@ def test_a_name_the_document_supplies_cannot_be_set(pass_dir, tmp_path, name):
 
 
 def test_the_vocabulary_is_the_dispatchers_context():
-    assert pass_names.VOCABULARY == tuple(
+    # The four names every document has, then the names a kind may supply.
+    assert pass_names.VOCABULARY + pass_names.SUPPLIED == tuple(
         f.name for f in dataclasses.fields(PassContext))
 
 

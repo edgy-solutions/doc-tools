@@ -1,0 +1,18 @@
+{
+  "case": "recorded_error",
+  "plugin": "compliance",
+  "prompt": {
+    "file": "prompts/compliance_instructions.md",
+    "sha256": "5e64832e8c612be4d1cbc3bac5184ee37127fca628b397d588414614fababdfd"
+  },
+  "says": "One section whose recorded call failed; the plugin returns its fallback rule.",
+  "schema": "model-replay-case/1",
+  "sections": [
+    {
+      "content": "The cage key hangs in the lock box. Two people sign for it.",
+      "level": 1,
+      "page_start": 12,
+      "title": "Cage Keys"
+    }
+  ]
+}

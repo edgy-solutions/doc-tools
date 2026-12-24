@@ -50,7 +50,8 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from doc_tools.utils.md_chunks import (
-    MarkdownChunkError, _Line, _scan, document_title, layout, split_markdown,
+    MarkdownChunkError, _Line, _scan, document_title, layout, normalise_newlines,
+    split_markdown,
 )
 
 FOUND_BY_STRUCTURE = "structure"
@@ -250,7 +251,8 @@ def _sections(text: str, doc_id: str, title: Optional[str],
         end = nodes[i + 1].heading.line if i + 1 < len(nodes) else len(scanned)
         out.append({"id": node.section_id, "parent": node.parent_id,
                     "path": tuple(node.path), "first": node.heading.line,
-                    "end": end, "heading": node.heading.heading})
+                    "end": end, "heading": node.heading.heading,
+                    "body": node.heading.body_start})
     return out
 
 
@@ -387,8 +389,10 @@ def step_id(procedure_id: str, path: list) -> str:
 
 
 def _extract(text: str, doc_id: str, title: Optional[str]) -> list[Piece]:
+    text = normalise_newlines(text)
     scanned = _scan(text)
-    headings = frozenset(n.heading.line for n in layout(text, doc_id))
+    headings = frozenset(i for n in layout(text, doc_id)
+                         for i in range(n.heading.line, n.heading.body_start))
     pieces: list[Piece] = []
 
     def piece(kind: str, piece_id: str, parent: str, section: dict,
@@ -410,7 +414,7 @@ def _extract(text: str, doc_id: str, title: Optional[str]) -> list[Piece]:
         has_heading = bool(section["heading"])
         piece("section", sid, section["parent"], section, span[0], span[1],
               {"heading": section["heading"]})
-        body_first = section["first"] + 1 if has_heading else section["first"]
+        body_first = section["body"] if has_heading else section["first"]
         glossary = section["heading"].strip().casefold() in GLOSSARY_HEADINGS
         found = _walk(scanned, body_first, section["end"], glossary, headings)
 
@@ -515,8 +519,12 @@ def check_conservation(text: str, pieces: list[Piece]) -> list[Violation]:
     * ``parent``: a step belongs to a procedure or a step, a warning to a step,
       procedure or section that exists, and no id is used twice.
     """
+    text = normalise_newlines(text)
     scanned = _scan(text)
     out: list[Violation] = []
+
+    def is_setext(first_line: int) -> bool:
+        return 1 <= first_line <= len(scanned) and bool(scanned[first_line - 1].setext)
     by_kind: dict[str, list[Piece]] = {}
     for p in pieces:
         by_kind.setdefault(p.kind, []).append(p)
@@ -525,7 +533,10 @@ def check_conservation(text: str, pieces: list[Piece]) -> list[Violation]:
         return by_kind.get(kind, [])
 
     sections = of("section")
-    headings = frozenset(s.first_line - 1 for s in sections if s.attrs.get("heading"))
+    headings = frozenset(
+        i for s in sections if s.attrs.get("heading")
+        for i in range(s.first_line - 1,
+                       s.first_line + (1 if is_setext(s.first_line) else 0)))
 
     markers: dict[str, int] = {}
     for i in range(len(scanned)):
@@ -544,7 +555,9 @@ def check_conservation(text: str, pieces: list[Piece]) -> list[Violation]:
     procedures = {p.section_id for p in of("procedure")}
     for section in sections:
         heading = str(section.attrs.get("heading", ""))
-        body_first = section.first_line - 1 + (1 if heading else 0)
+        body_first = (section.first_line - 1
+                      + ((2 if is_setext(section.first_line) else 1)
+                         if heading else 0))
         last = min(section.last_line, len(scanned))     # a bad span fails text_hash
         expected = _count_items(scanned, body_first, last, headings)
         total += expected
@@ -586,6 +599,7 @@ def extract_structure(text: str, doc_id: str, title: Optional[str] = None) -> li
     Raises ``ConservationError`` if a conservation check fails, and whatever
     the chunker raises for a file it refuses.
     """
+    text = normalise_newlines(text)
     pieces = _extract(text, doc_id, title)
     for p in pieces:
         if not p.piece_id.startswith(doc_id):

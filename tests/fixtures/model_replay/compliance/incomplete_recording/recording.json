@@ -1,0 +1,14 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "e5e7b03bc0c2",
+        "text": "9feb0463c30a"
+      },
+      "function": "ExtractComplianceRules",
+      "key": "b2ec19052fd4024027622a61b4b27290a7cc09fd350515a063bba15490043420",
+      "response": "{\"rules\": [{\"manual_reference\": \"SYN-STORES 4-2 Section 7.1\", \"rule_type\": \"Safety\", \"applicable_hazard_class\": null, \"target_metric\": null, \"rule_description\": \"Keep a spill kit by the bench door.\"}]}"
+    }
+  ],
+  "version": 1
+}

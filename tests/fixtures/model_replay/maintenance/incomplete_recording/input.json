@@ -1,0 +1,34 @@
+{
+  "case": "incomplete_recording",
+  "chunks": [
+    "Fit the fan tray back on its rails and push it home until the connector at the back seats fully with a firm click. A tray that is not fully home leaves the fans without power, and the cabinet runs hot without any alarm to say so. Feel along both rails as the tray goes in, and stop if it binds rather than forcing it the last few centimetres home. A binding tray usually has a bent rail stop, which is reported and fixed before the tray is pushed in any further. Keep fingers clear of the rail ends as the tray slides in over the last part of its travel.",
+    "Do up the four thumb screws by hand only, switch the cabinet on and check that every fan lamp on the tray shows green. A lamp that shows amber for the first few seconds is the fan running up to speed and clears without anything being done. Report any lamp that stays amber after a minute to the shift lead, together with the tray number from its front label. Write the time the cabinet was switched back on in the tray log, and sign the entry before leaving the cabinet room. Leave the cabinet door shut for ten minutes before the airflow reading is taken again."
+  ],
+  "doc_id": "synthetic-fan-tray-manual",
+  "elements": [
+    {
+      "text": "Fit the fan tray back on its rails and push it home until the connector at the back seats fully with a firm click. A tray that is not fully home leaves the fans without power, and the cabinet runs hot without any alarm to say so. Feel along both rails as the tray goes in, and stop if it binds rather than forcing it the last few centimetres home. A binding tray usually has a bent rail stop, which is reported and fixed before the tray is pushed in any further. Keep fingers clear of the rail ends as the tray slides in over the last part of its travel.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Do up the four thumb screws by hand only, switch the cabinet on and check that every fan lamp on the tray shows green. A lamp that shows amber for the first few seconds is the fan running up to speed and clears without anything being done. Report any lamp that stays amber after a minute to the shift lead, together with the tray number from its front label. Write the time the cabinet was switched back on in the tray log, and sign the entry before leaving the cabinet room. Leave the cabinet door shut for ten minutes before the airflow reading is taken again.",
+      "type": "NarrativeText"
+    }
+  ],
+  "env": {
+    "LLM_NUM_CTX": "4360"
+  },
+  "full_text": "Fit the fan tray back on its rails and push it home until the connector at the back seats fully with a firm click. A tray that is not fully home leaves the fans without power, and the cabinet runs hot without any alarm to say so. Feel along both rails as the tray goes in, and stop if it binds rather than forcing it the last few centimetres home. A binding tray usually has a bent rail stop, which is reported and fixed before the tray is pushed in any further. Keep fingers clear of the rail ends as the tray slides in over the last part of its travel.\n\nDo up the four thumb screws by hand only, switch the cabinet on and check that every fan lamp on the tray shows green. A lamp that shows amber for the first few seconds is the fan running up to speed and clears without anything being done. Report any lamp that stays amber after a minute to the shift lead, together with the tray number from its front label. Write the time the cabinet was switched back on in the tray log, and sign the entry before leaving the cabinet room. Leave the cabinet door shut for ten minutes before the airflow reading is taken again.",
+  "metadata": {
+    "procedure_id_format": "^P-\\d{2}$",
+    "step_id_format": "^\\d+(\\.\\d+)*$"
+  },
+  "path": "elements",
+  "plugin": "maintenance",
+  "prompt": {
+    "file": "prompts/maintenance_instructions.md",
+    "sha256": "0e4a1c12e20f3b1e079c959954ce4c91ad33b6968a9dead8ff37af7a6bcac215"
+  },
+  "says": "Two chunks, but the recording holds only the first call: compare_legs refuses it.",
+  "schema": "model-replay-case/1"
+}

@@ -34,7 +34,7 @@ Nothing here runs a model, an ingest or a store.
 | `repo_path`, `doc_id`, `title` | the path the fixture is read as, the `doc_id` that path gives (`playbooks.` + path without `.md`), and the file stem the preamble chunk is titled with |
 | `outcome` | `chunks`, or `refused` when the contract says the file must raise |
 | `headings` | every heading the outline should hold: 1-based `line`, `level`, verbatim `heading`, its `path` from the top, and `own_prose` (whether it has text of its own before the next heading) |
-| `chunks` | every chunk, in file order. `kind` is `preamble`, `heading` or `synthetic`. `lines` is an inclusive 1-based span: the chunk's text is those lines, line endings removed, joined with `\n`, then stripped. A `heading` chunk's span starts at its heading line. `excluded_lines`, where present, lists the lines in the span that an HTML comment leaves empty once it is cut (contract §3); they are not in the chunk's text, and the self-check requires them to be exactly those lines |
+| `chunks` | every chunk, in file order. `kind` is `preamble`, `heading` or `synthetic`. `lines` is an inclusive 1-based span: the chunk's text is those lines, line endings removed, joined with `\n`, then stripped. A `heading` chunk's span starts at its heading line: for a setext title (contract §3, RULED 2026-12-22) that is the text line, and its underline is in the span but is not the heading's own prose. `excluded_lines`, where present, lists the lines in the span that an HTML comment leaves empty once it is cut (contract §3); they are not in the chunk's text, and the self-check requires them to be exactly those lines |
 | `not_headings` | lines that start with `#` (or are underlined) and must **not** be read as headings, each with the reason |
 | `rulings` | the rule behind each expectation, with its `basis` |
 
@@ -50,5 +50,5 @@ Chunk ids and section ids are left out on purpose. Their encoding is pinned by
 the golden; a quality check asks whether the boundaries and citations are right.
 
 `tests/test_playbook_quality_fixtures.py` checks that each expected file agrees
-with its own fixture: hashes, line numbers, spans, headings and excluded lines. It does **not**
+with its own fixture: hashes, line numbers, spans, headings (ATX and setext) and excluded lines. It does **not**
 run the extractor.

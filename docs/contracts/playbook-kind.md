@@ -1,7 +1,12 @@
 # Contract: the `playbook` kind — markdown playbooks on the existing git source
 
-**Status, measured at `origin/main@54de79c` on 2026-11-16: BUILT, except its
-source.** This file was written as a design ahead of the build, and said so —
+**Status, measured at `origin/main@525e565` on 2026-12-22: BUILT, source
+included, never run — and HELD.** Every section below is built; the source (§2)
+landed on 2026-12-15 and has not yet run against a real repository. The kind has
+been held out of the door since the ruling of 2026-12-12 (`HELD_OUT["playbook"]`
+in `doc_tools/api/kinds.py`) and stays held until one measured run. The previous
+line, measured at `origin/main@54de79c` on 2026-11-16, read *"BUILT, except its
+source"*. This file was written as a design ahead of the build, and said so —
 *"SPEC ONLY. Nothing here is built"*, measured then at `main@5c113ce`. That line
 stood while the build landed and was stale for weeks, so it is replaced by the
 table below, which names a file per claim and can be re-measured. A section
@@ -78,9 +83,11 @@ that must be paid in the *same* change:
 
 ### 1.2 The pass is declared unbuilt on purpose
 
-> **SUPERSEDED by the build, 2026-11-07.** The pass resolves, the kind is
-> advertised, and `UNBUILT_PASSES` no longer lists it. What follows is why the
-> row could be declared before the chunker existed — history, not current state.
+> **SUPERSEDED by the build, 2026-11-07.** The pass resolves and
+> `UNBUILT_PASSES` no longer lists it. The kind was advertised from 2026-11-07
+> and has been held again since 2026-12-12 — by `HELD_OUT`, not by an unbuilt
+> pass (see the table above). What follows is why the row could be declared
+> before the chunker existed — history, not current state.
 
 The SDK model refuses `passes=()` (*"a kind with no pass is not a kind"*), so the
 row must name one. `playbook.playbook_outline` does not exist until the chunker
@@ -106,10 +113,13 @@ glob rather than hardcoding `**/*.md` the way the DDS asset hardcodes `**/*.idl`
 
 ## 2. The source: what already exists, measured
 
-> **This section is the one part still owed**, and it is measured afresh at
-> `origin/main@54de79c`: no asset scans a repo for playbooks, and `rev-parse`
-> appears nowhere under `doc_tools/`. Until it is built, `playbook` is an
-> advertised kind with no way in.
+> **Built 2026-12-15, never run.** Measured at `origin/main@525e565`:
+> `doc_tools/assets/playbook_ingestion.py` clones, scans and records
+> `git rev-parse HEAD`, and `playbook_ingest_job` is registered in
+> `doc_tools/definitions.py`. No sensor or schedule launches it, and it has not
+> run against a real repository, so the kind stays held (`HELD_OUT["playbook"]`).
+> When this note was first written, at `origin/main@54de79c`, no asset scanned a
+> repo and `rev-parse` appeared nowhere; the design below is what was built.
 
 `DDSIngestionConfig` (`doc_tools/assets/dds_ingestion.py`) and
 `RabbitMQIngestionConfig` (`doc_tools/assets/rabbitmq_ingestion.py`) carry the
@@ -162,7 +172,8 @@ pattern from the row's `file_suffixes` (§1.3).
 The only chunker in the tree is `doc_tools/utils/xml_chunks.py` (graph → chunks).
 **There is no markdown chunker and no heading splitter.** The build adds one:
 
-* Split on **ATX headings** (`#`…`######`); one chunk per heading **that has
+* Split on **ATX headings** (`#`…`######`) and **setext titles** (see the
+  setext rule below); one chunk per heading **that has
   prose of its own**, with the ancestor headings carried as the heading path.
   **REVISED 2026-11-07** — this said "one chunk per *leaf* heading", which left
   text under a non-leaf heading in no chunk at all. See the two rules below.
@@ -245,6 +256,40 @@ The only chunker in the tree is `doc_tools/utils/xml_chunks.py` (graph → chunk
   * A file that is front matter and nothing else **raises**: there is nothing
     to cite.
   * Nothing reads the front matter's values. That is not ruled here.
+* **A setext title is a title. RULED 2026-12-22.** A line underlined with `=`
+  or `-` is a heading, the same as its ATX form: `=` is level 1, `-` is level 2.
+  An underline is up to three leading spaces, then only `=` or only `-`
+  (one or more), then optional trailing spaces and tabs.
+  * The heading is the **one line directly above the underline**. It must be
+    paragraph text: not blank; indented at most three spaces; not an ATX
+    heading; not itself an underline; not a list item (`-`, `*`, `+`, or `1.`
+    / `1)` then a space) or a block quote (`>`); not a rule across the page
+    (three or more of one of `*`, `_`, `-`, spaces allowed between, so `***`
+    over `---` is two rules); not inside a fenced block, an
+    open HTML comment or front matter; and still holding text once comments
+    are cut (a line holding only a comment is not a heading, as for ATX).
+  * **This build's choice, not ruled:** the line above the heading line must
+    not be paragraph text either (it is absent, blank, the end of front
+    matter, a heading, an underline, a fence close, or a line that is not
+    paragraph text by the list above). So a paragraph of two or more lines
+    followed by `---` is **not** a heading; it and its `---` stay prose.
+    CommonMark would read the whole paragraph as the heading; the verbatim
+    rule here reads a heading from one line.
+  * A `---` that opens or closes front matter is front matter, never an
+    underline: front matter is decided first.
+  * The heading is the line, stripped, with comments cut exactly as an ATX
+    heading's are. Its line number is the text line's, and the chunk's span
+    starts there. The underline belongs to the heading: it is in the chunk's
+    text verbatim, and it is **not** the heading's own prose, so a setext
+    heading followed by nothing but its underline gets no chunk. The verbatim
+    invariant holds unchanged for the text line.
+* **Line endings are normalised to LF before chunking, and spans count on the
+  normalised text. RULED 2026-12-22.** `\r\n` and a lone `\r` both become `\n`
+  at the entry of the chunker and of the structure extractor. An LF file, a
+  CRLF file and a lone-CR file of the same content give the same headings, line
+  numbers, chunk texts and chunk ids, and no output carries a `\r`. (Lines
+  are still split with Python's `str.splitlines()`, which also splits on form
+  feed, U+2028 and other separators; that is not ruled here.)
 
 `doc_id`: the existing convention on this very path is the DDS asset's
 `f"{repo_name}.{repo_path}"`. A playbook `doc_id` should be built the same way,

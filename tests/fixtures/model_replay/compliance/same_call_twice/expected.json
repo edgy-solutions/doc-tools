@@ -1,0 +1,62 @@
+[
+  {
+    "base_extraction": {
+      "content": "Keep the bench clear of tools when it is not in use.",
+      "level": 1,
+      "node_id": "",
+      "page_start": 14,
+      "title": "Bench Care"
+    },
+    "domain_augmentation": {
+      "rules": [
+        {
+          "applicable_hazard_class": null,
+          "manual_reference": "SYN-STORES 4-2 Section 6.1",
+          "rule_description": "Clear the bench of tools when it is idle.",
+          "rule_type": "Housekeeping",
+          "target_metric": null
+        }
+      ]
+    }
+  },
+  {
+    "base_extraction": {
+      "content": "Count the crates on each shelf at the start of a shift.",
+      "level": 1,
+      "node_id": "",
+      "page_start": 15,
+      "title": "Shelf Check"
+    },
+    "domain_augmentation": {
+      "rules": [
+        {
+          "applicable_hazard_class": null,
+          "manual_reference": "SYN-STORES 4-2 Section 6.2",
+          "rule_description": "Count the crates on each shelf when a shift starts.",
+          "rule_type": "Inspection",
+          "target_metric": "Every shift"
+        }
+      ]
+    }
+  },
+  {
+    "base_extraction": {
+      "content": "Keep the bench clear of tools when it is not in use.",
+      "level": 2,
+      "node_id": "",
+      "page_start": 16,
+      "title": "Bench Care, Night Shift"
+    },
+    "domain_augmentation": {
+      "rules": [
+        {
+          "applicable_hazard_class": null,
+          "manual_reference": "SYN-STORES 4-2 Section 6.3",
+          "rule_description": "Clear the bench of tools before the night shift leaves.",
+          "rule_type": "Housekeeping",
+          "target_metric": "Night shift"
+        }
+      ]
+    }
+  }
+]

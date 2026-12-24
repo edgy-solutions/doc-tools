@@ -1,0 +1,14 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "b1754b028d64",
+        "text": "27b64710745c"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "62da34b61d0a70302052d93e8249b2bd33d3c520ad7dd18b8d9aa464a55099e4",
+      "response": "{\"steps\": [{\"procedure_id\": \"P-13\", \"step_id\": \"1\", \"instruction_text\": \"Check that the door fan turns when the cabinet is on.\", \"action_verb\": \"Check\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}]}"
+    }
+  ],
+  "version": 1
+}

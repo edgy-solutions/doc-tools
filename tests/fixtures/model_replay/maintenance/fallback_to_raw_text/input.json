@@ -1,0 +1,33 @@
+{
+  "case": "fallback_to_raw_text",
+  "chunks": [
+    "Check the Fan Lamps\n\nSwitch the cabinet on and look at each fan lamp on the tray in turn."
+  ],
+  "doc_id": "synthetic-fan-tray-manual",
+  "elements": [
+    {
+      "text": "Check the Fan Lamps",
+      "type": "Title"
+    },
+    {
+      "text": null,
+      "type": "NarrativeText"
+    }
+  ],
+  "env": {
+    "LLM_NUM_CTX": "8192"
+  },
+  "full_text": "Check the Fan Lamps\n\nSwitch the cabinet on and look at each fan lamp on the tray in turn.",
+  "metadata": {
+    "procedure_id_format": "^P-\\d{2}$",
+    "step_id_format": "^\\d+(\\.\\d+)*$"
+  },
+  "path": "raw_text",
+  "plugin": "maintenance",
+  "prompt": {
+    "file": "prompts/maintenance_instructions.md",
+    "sha256": "0e4a1c12e20f3b1e079c959954ce4c91ad33b6968a9dead8ff37af7a6bcac215"
+  },
+  "says": "An element with no text makes the global pass raise before any call; the plugin falls back to the raw text, which fits in one call. The raw path passes no type builder, so the enum values in the response come out null.",
+  "schema": "model-replay-case/1"
+}

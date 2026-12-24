@@ -190,6 +190,11 @@ class ContentKindEntry:
     #: parameters set.
     steps: tuple[PassStep, ...] = ()
 
+    #: Vocabulary names beyond the four every document has that this kind's
+    #: asset supplies to its passes (``elements`` today). Not published: the
+    #: registration carries pass names only.
+    supplies: tuple[str, ...] = ()
+
     def pass_steps(self) -> tuple[PassStep, ...]:
         """The steps to run: as declared, or one per pass name if none were."""
         return self.steps or tuple(PassStep(id=n, uses=n) for n in self.passes)
@@ -327,7 +332,7 @@ PHANTOM_OUTPUTS = (
 def _entry_from_file(row: dict) -> ContentKindEntry:
     """One checked kind file as a table row. Lists become tuples; the row is frozen."""
     fields = dict(row)
-    for key in ("passes", "outputs", "file_suffixes"):
+    for key in ("passes", "outputs", "file_suffixes", "supplies"):
         if key in fields:
             fields[key] = tuple(fields[key])
     if fields.get("refresh") is not None:

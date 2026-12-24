@@ -1,0 +1,81 @@
+[
+  {
+    "base_extraction": {
+      "content": "",
+      "level": 0,
+      "node_id": "synthetic-fan-tray-manual",
+      "page_start": 0,
+      "title": "Full Procedure Outline"
+    },
+    "domain_augmentation": {
+      "steps": [
+        {
+          "action_verb": "Clean",
+          "consumables": [
+            "Dry cloth"
+          ],
+          "estimated_duration_minutes": null,
+          "figure_references": [],
+          "hazard_class": null,
+          "inspection_type": null,
+          "instruction_text": "Wipe each fan blade with a dry cloth, holding the hub still.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "justification": "Routine handling.",
+          "maintenance_level": null,
+          "military_and_industry_standards": [],
+          "procedure_id": "P-04",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "1",
+          "tooling": [],
+          "torque_spec": null
+        },
+        {
+          "action_verb": "Clean",
+          "consumables": [],
+          "estimated_duration_minutes": null,
+          "figure_references": [],
+          "hazard_class": null,
+          "inspection_type": null,
+          "instruction_text": "Vacuum the tray floor with the soft brush head.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "justification": "Routine handling.",
+          "maintenance_level": null,
+          "military_and_industry_standards": [],
+          "procedure_id": "P-04",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "2",
+          "tooling": [
+            "Vacuum"
+          ],
+          "torque_spec": null
+        },
+        {
+          "action_verb": "Clean",
+          "consumables": [
+            "Dry cloth"
+          ],
+          "estimated_duration_minutes": 5,
+          "figure_references": [],
+          "hazard_class": null,
+          "inspection_type": null,
+          "instruction_text": "Wipe the blades again before the tray goes back.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "justification": "Routine handling.",
+          "maintenance_level": null,
+          "military_and_industry_standards": [],
+          "procedure_id": "P-04",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "3",
+          "tooling": [],
+          "torque_spec": null
+        }
+      ]
+    }
+  }
+]

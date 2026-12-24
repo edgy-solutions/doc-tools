@@ -1,0 +1,32 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "3251908746e1"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "5812ed67bb296468af2595c418e039c01610a9e3c4d4f7002e26715d4e843b69",
+      "response": "{\"steps\": [{\"procedure_id\": \"P-09\", \"step_id\": \"1\", \"instruction_text\": \"Check fans 01 to 20 turn freely with guards fitted.\", \"action_verb\": \"Check\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}]}"
+    },
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "ce6f0d14fd13"
+      },
+      "error": "TimeoutError: synthetic: the model call ran past its time limit",
+      "function": "ExtractMaintenanceProcedures",
+      "key": "54747a09f4107ca6023131312573af52ffdc2b6e4c168726ae5024db59953bde"
+    },
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "e78e624c78f0"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "a9c534fd7e465704961522c916f88e1dd8030ed1cfc235c521894b7202f4c7f3",
+      "response": "{\"steps\": [{\"procedure_id\": \"P-09\", \"step_id\": \"3\", \"instruction_text\": \"Check fans 26 to 38 turn freely with guards fitted.\", \"action_verb\": \"Check\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}]}"
+    }
+  ],
+  "version": 1
+}

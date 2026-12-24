@@ -1,0 +1,14 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "e5e7b03bc0c2",
+        "text": "4715c1513239"
+      },
+      "function": "ExtractComplianceRules",
+      "key": "0c03c4c4fbb2172c257ca91c80e56d99dbb455ac2f022e79b3492b2e93c95079",
+      "response": "{\n  \"rules\": [\n    {\n      \"manual_reference\": \"SYN-STORES 4-2 Section 2.1\",\n      \"rule_type\": \"Storage\",\n      \"applicable_hazard_class\": null,\n      \"target_metric\": \"Max 6 crates per shelf\",\n      \"rule_description\": \"Keep no more than six crates on one shelf.\"\n    },\n    {\n      \"manual_reference\": \"SYN-STORES 4-2 Section 2.2\",\n      \"rule_type\": \"Safety\",\n      \"applicable_hazard_class\": \"Band R\",\n      \"target_metric\": null,\n      \"rule_description\": \"Keep a red-band crate in the cage.\"\n    }\n  ]\n}"
+    }
+  ],
+  "version": 1
+}

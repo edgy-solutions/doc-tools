@@ -5,6 +5,9 @@ description = "Generative AI Document Ingestion Tools"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    # The review ledger, its own distribution (packages/review-ledger): standard library only,
+    # so a reviewer tool can pin it without the ingest stack.
+    "doctools-review-ledger",
     "dagster",
     "dagster-webserver",
     "unstructured[all-docs]",
@@ -186,6 +189,12 @@ include = ["doc_tools*"]
 [tool.setuptools.package-data]
 # ship the telemetry mapping (read at runtime by doc_tools/telemetry.py) in the wheel
 doc_tools = ["config/*.yaml", "kinds/*.yaml"]
+
+[tool.uv.workspace]
+members = ["packages/review-ledger"]
+
+[tool.uv.sources]
+doctools-review-ledger = { workspace = true }
 
 [tool.dagster]
 module_name = "doc_tools.definitions"
