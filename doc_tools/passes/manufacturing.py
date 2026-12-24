@@ -305,12 +305,16 @@ def figure_bindings(elements: Sequence[dict], same_page_only: bool = True,
     ``prefer`` is "preceding", "following" or "nearest"; anything else raises
     ValueError. A figure with no step is an anomaly, never dropped and never
     mis-attached. ``None`` for ``marker_types`` / ``step_types`` means the
-    module constants.
+    module constants; a type in both raises ValueError, since a figure would
+    otherwise be its own nearest step.
     """
     if prefer not in _FIGURE_PREFER:
         raise ValueError(f"prefer must be one of {_FIGURE_PREFER}, got {prefer!r}")
     markers = set(FIGURE_MARKER_TYPES if marker_types is None else marker_types)
     steps = set(FIGURE_STEP_TYPES if step_types is None else step_types)
+    if markers & steps:
+        # A type in both would make a figure its own candidate at distance 0.
+        raise ValueError(f"marker_types and step_types overlap: {sorted(markers & steps)}")
     bindings: list = []
     anomalies: list = []
     for i, el in enumerate(elements):
