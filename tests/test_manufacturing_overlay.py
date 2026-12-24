@@ -6,6 +6,8 @@ uncovered lines).
 """
 import json
 
+import pytest
+
 from doc_tools.plugins import manufacturing_overlay as ov
 
 
@@ -173,6 +175,22 @@ def test_coerce_extracted_takes_only_step_scope_fields():
     ]
     out = ov.coerce_extracted(fields, SimpleNamespace(lot_code="LAC-7"))
     assert out == {"lot_code": "LAC-7"}
+
+
+@pytest.mark.parametrize("scope", ["Document", "stage", ""])
+def test_an_unknown_scope_is_step_scope_at_inject_and_at_coerce_alike(scope):
+    """The overlay comes from a secret and `_field_from_dict` checks no scope,
+    so any string can arrive. Every reader takes "not exactly `document`" as
+    step scope: inject puts the field on ManufacturingStep, so coerce must take
+    it off the step too. A coerce that dropped it (`scope != "step"`) would
+    leave the model asked for a value that is never read (rev-a, V2 on #297)."""
+    from types import SimpleNamespace
+    f = ov.OverlayField(name="odd_field", kind="scalar", proprietary=True, scope=scope)
+    tb = _TB()
+    assert ov.inject_proprietary_properties(tb, [f]) == ["odd_field"]
+    assert "odd_field" in tb.ManufacturingStep.added
+    assert "odd_field" not in tb.MatAugmentation.added
+    assert ov.coerce_extracted([f], SimpleNamespace(odd_field="v")) == {"odd_field": "v"}
 
 
 def test_render_object_blocks_builds_node_per_item():
