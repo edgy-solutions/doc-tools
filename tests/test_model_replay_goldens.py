@@ -522,7 +522,8 @@ PLUGINS = {
     "training": {"cases": ("outline_deck_marked", "outline_elements_packed",
                            "outline_elements_at_the_limit", "outline_elements_one_oversize",
                            "outline_one_pack_of_two_raises", "outline_raw_one_call",
-                           "outline_raw_at_the_limit", "outline_raw_chunked",
+                           "outline_raw_at_the_limit", "outline_raw_at_the_limit_call_raises",
+                           "outline_raw_chunked",
                            "outline_raw_chunk_loop_breaks_on_overlap", "outline_call_raises",
                            "concepts_clean", "concepts_missing_page_retried",
                            "concepts_call_raises", "concepts_reply_names_a_foreign_slide"),
@@ -545,7 +546,8 @@ def _having(name):
 # Named, not found by reading the files: a case whose run RAISES holds a
 # raises.json in place of an expected.json. (`incomplete_recording` also holds
 # one, but what it holds is the error compare_legs raises on a short recording.)
-RAISING = [("training", "outline_one_pack_of_two_raises"), ("training", "outline_call_raises")]
+RAISING = [("training", "outline_one_pack_of_two_raises"), ("training", "outline_call_raises"),
+           ("training", "outline_raw_at_the_limit_call_raises")]
 REPLAYED = [(plugin, name) for plugin, name in ALL
             if name != "incomplete_recording" and (plugin, name) not in RAISING]
 # Named, not found by reading the recordings: a fault that removes the error
@@ -1061,6 +1063,28 @@ def test_training_raw_text_at_the_limit_fits_in_one_call():
     case = _input("training", "outline_raw_at_the_limit")
     assert len(case["full_text"]) == _training_max_chars(case)
     assert case["chunks"] == [case["full_text"]]
+
+
+def test_training_raw_text_at_the_limit_is_told_from_a_one_chunk_split_only_by_its_failure():
+    # On success the raw limit cannot be seen: at exactly max_chars a one-chunk
+    # split sends the same single call on the same text, and the outline is
+    # empty either way. A failure tells the two paths apart, because
+    # build_outline names them differently: the fits path's error is "outline
+    # extraction failed: ...", a chunk's is "1 outline chunk(s) failed: chunk
+    # 1/1: ...". This case is the at-the-limit text with its one call raising,
+    # so its raises.json decides `<=` against `<` (rev-a's T6 on #306).
+    ok = _input("training", "outline_raw_at_the_limit")
+    case = _input("training", "outline_raw_at_the_limit_call_raises")
+    assert case["full_text"] == ok["full_text"] and case["env"] == ok["env"]
+    assert len(case["full_text"]) == _training_max_chars(case)
+    assert case["chunks"] == [case["full_text"]]
+    recording = _recording("training", "outline_raw_at_the_limit_call_raises")
+    assert len(recording.calls) == 1 and recording.calls[0].error
+    raised = json.loads((_dir("training", "outline_raw_at_the_limit_call_raises")
+                         / "raises.json").read_text(encoding="utf-8"))
+    assert raised["error"] == "OutlineBuildError"
+    assert raised["message"].startswith("outline extraction failed: ")
+    assert "chunk" not in raised["message"]
 
 
 def test_training_raw_chunked_overlaps_and_its_last_chunk_lies_wholly_inside_the_one_before():

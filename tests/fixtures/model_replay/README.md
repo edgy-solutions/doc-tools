@@ -71,6 +71,11 @@ becomes the calls' arguments:
   the one before. `_chunk_loop_breaks_on_overlap` (max_chars 900, under the
   1000-character overlap) sends ONE chunk and never sends the rest: current
   behaviour, recorded as is.
+* `outline_raw_at_the_limit_call_raises`: the `_at_the_limit` text with its
+  one call raising. On success the raw limit is unobservable (a one-chunk split
+  at max_chars sends the same call), so this is the case that pins it: the
+  fits path fails as `outline extraction failed: ...`, a chunk as
+  `1 outline chunk(s) failed: chunk 1/1: ...`.
 * `concepts_*`: `clean` (three calls), `missing_page_retried` (the same call
   twice, served in order), `call_raises` (both attempts fail, no raise),
   `reply_names_a_foreign_slide` (ignored). A failed call's text reads
