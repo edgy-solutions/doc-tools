@@ -4,7 +4,7 @@ A measurement, not a check: it runs the rules in ``xml_structure`` and the
 graph builder the XML ingest uses today on the same bytes, in memory, and
 counts. It reads no store, writes nothing and returns no document text.
 
-For each step and each warning piece, one of four outcomes. A piece's text is
+For each step and each warning piece, one of five outcomes. A piece's text is
 compared block by block (one block per paragraph), whitespace ignored:
 
 * ``own``: every block is the text of a node of the piece's kind and type. A
@@ -14,6 +14,8 @@ compared block by block (one block per paragraph), whitespace ignored:
 * ``folded``: every block is somewhere in a text the builder wrote, but not as
   a node of its own: inside its parent step's text, for example.
 * ``lost``: at least one block is in no text the builder wrote.
+* ``empty``: the piece has no text of its own, a step holding only sub-steps for
+  example. It has no words to find, so it is counted apart from ``lost``.
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ from doc_tools.parsers.s1000d_rdf import data_module_graph
 from doc_tools.utils import xml_structure as xs
 
 _WS = re.compile(r"\s+")
-OUTCOMES = ("own", "mistyped", "folded", "lost")
+OUTCOMES = ("own", "mistyped", "folded", "lost", "empty")
 
 
 def _squeeze(value: str) -> str:
@@ -58,7 +60,7 @@ def measure(raw: bytes, doc_id: str = "measure") -> dict:
     def outcome(piece, nodes) -> str:
         blocks = [_squeeze(b) for b in piece.text.split("\n") if b.strip()]
         if not blocks:
-            return "lost"
+            return "empty"
         if all(any(b in texts.get(n, ()) for n in nodes) for b in blocks):
             return "own"
         return "folded" if all(any(b in t for t in everything) for b in blocks) else "lost"
