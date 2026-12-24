@@ -1,0 +1,329 @@
+{
+ "schema": "xml-manual-fixture/1",
+ "xml": "03_40051_work_package.xml",
+ "xml_sha256": "96276552a5c25a263d1b2213c8ce606114e64cc1a3d00beb1d4d493eb9aa5e6a",
+ "format": "mil-std-40051",
+ "elements": {
+  "step": [
+   "step1",
+   "step2",
+   "step3",
+   "step4"
+  ],
+  "warning": [
+   "warning",
+   "caution",
+   "note"
+  ]
+ },
+ "title": "FAN TRAY FILTER FRAME REPLACEMENT",
+ "counts": {
+  "step": 10,
+  "step_by_depth": {
+   "1": 5,
+   "2": 2,
+   "3": 2,
+   "4": 1
+  },
+  "warning": 3,
+  "caution": 2,
+  "note": 3,
+  "attached": {
+   "step": {
+    "warning": 1,
+    "caution": 1,
+    "note": 2
+   },
+   "procedure": {
+    "warning": 1,
+    "caution": 1,
+    "note": 1
+   },
+   "section": {
+    "warning": 1,
+    "caution": 0,
+    "note": 0
+   }
+  },
+  "pieces": {
+   "section": 1,
+   "procedure": 2,
+   "step": 10,
+   "warning": 8
+  }
+ },
+ "procedures": [
+  {
+   "lines": [
+    18,
+    56
+   ],
+   "element": "proc",
+   "text": ""
+  },
+  {
+   "lines": [
+    60,
+    77
+   ],
+   "element": "proc",
+   "text": ""
+  }
+ ],
+ "steps": [
+  {
+   "procedure": 1,
+   "number": [
+    1
+   ],
+   "lines": [
+    22,
+    24
+   ],
+   "element": "step1",
+   "text": "Remove the four grille screws."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    2
+   ],
+   "lines": [
+    25,
+    52
+   ],
+   "element": "step1",
+   "text": "Pull the filter frame out.\nSet the frame aside."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    2,
+    1
+   ],
+   "lines": [
+    30,
+    32
+   ],
+   "element": "step2",
+   "text": "Release the two latches."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    2,
+    2
+   ],
+   "lines": [
+    33,
+    50
+   ],
+   "element": "step2",
+   "text": "Slide the frame forward."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    2,
+    2,
+    1
+   ],
+   "lines": [
+    38,
+    40
+   ],
+   "element": "step3",
+   "text": "Hold the frame level as it moves."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    2,
+    2,
+    2
+   ],
+   "lines": [
+    41,
+    49
+   ],
+   "element": "step3",
+   "text": "Clear the frame from the rails."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    2,
+    2,
+    2,
+    1
+   ],
+   "lines": [
+    46,
+    48
+   ],
+   "element": "step4",
+   "text": "Check the rails for dust."
+  },
+  {
+   "procedure": 2,
+   "number": [
+    1
+   ],
+   "lines": [
+    61,
+    63
+   ],
+   "element": "step1",
+   "text": "Fit the new frame with the arrow facing in."
+  },
+  {
+   "procedure": 2,
+   "number": [
+    2
+   ],
+   "lines": [
+    64,
+    70
+   ],
+   "element": "step1",
+   "text": "Push the frame home."
+  },
+  {
+   "procedure": 2,
+   "number": [
+    3
+   ],
+   "lines": [
+    71,
+    73
+   ],
+   "element": "step1",
+   "text": "Refit the four grille screws."
+  }
+ ],
+ "warnings": [
+  {
+   "type": "warning",
+   "lines": [
+    12,
+    14
+   ],
+   "held_by": {},
+   "text": "Fans may start without warning."
+  },
+  {
+   "type": "caution",
+   "lines": [
+    19,
+    21
+   ],
+   "held_by": {
+    "procedure": 1
+   },
+   "text": "Do not lean on the open tray."
+  },
+  {
+   "type": "warning",
+   "lines": [
+    26,
+    28
+   ],
+   "held_by": {
+    "procedure": 1,
+    "step": [
+     2
+    ]
+   },
+   "text": "Fans may start without warning."
+  },
+  {
+   "type": "note",
+   "lines": [
+    34,
+    36
+   ],
+   "held_by": {
+    "procedure": 1,
+    "step": [
+     2,
+     2
+    ]
+   },
+   "text": "The latches are spring loaded."
+  },
+  {
+   "type": "caution",
+   "lines": [
+    42,
+    44
+   ],
+   "held_by": {
+    "procedure": 1,
+    "step": [
+     2,
+     2,
+     2
+    ]
+   },
+   "text": "Do not bend the frame."
+  },
+  {
+   "type": "note",
+   "lines": [
+    53,
+    55
+   ],
+   "held_by": {
+    "procedure": 1
+   },
+   "text": "Discard the old frame seal."
+  },
+  {
+   "type": "note",
+   "lines": [
+    65,
+    68
+   ],
+   "held_by": {
+    "procedure": 2,
+    "step": [
+     2
+    ]
+   },
+   "text": "The latches click when the frame is home.\nNo click means the frame is not seated."
+  },
+  {
+   "type": "warning",
+   "lines": [
+    74,
+    76
+   ],
+   "held_by": {
+    "procedure": 2
+   },
+   "text": "Do not run the fans without the frame."
+  }
+ ],
+ "rulings": [
+  {
+   "case": "the step elements are step1 to step4, and a stepN sits inside a step(N-1): the same rules as S1000D with these names",
+   "status": "UNRULED",
+   "basis": "no 40051 rule exists; stage 1 reads S1000D only"
+  },
+  {
+   "case": "the module's text is the work package title (wpidinfo/title)",
+   "status": "UNRULED",
+   "basis": "stage 1 reads dmTitle only"
+  },
+  {
+   "case": "the procedure is the proc element; the task titles (REMOVAL, INSTALLATION) sit outside it and are in no piece",
+   "status": "UNRULED",
+   "basis": "follows from section 2 (procedure = the parent of a top-level step)"
+  },
+  {
+   "case": "a warning outside every proc, directly under the work package, attaches to the module",
+   "status": "RULED",
+   "basis": "manuals-structure.md section 2, Warning"
+  }
+ ]
+}

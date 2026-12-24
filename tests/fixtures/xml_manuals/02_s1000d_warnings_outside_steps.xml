@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dmodule>
+  <identAndStatusSection>
+    <dmAddress>
+      <dmIdent>
+        <dmCode modelIdentCode="SYNTH" systemDiffCode="A" systemCode="21"
+                subSystemCode="4" subSubSystemCode="0" assyCode="03"
+                disassyCode="00" disassyCodeVariant="A"
+                infoCode="520" infoCodeVariant="A" itemLocationCode="A"/>
+        <language languageIsoCode="en" countryIsoCode="US"/>
+        <issueInfo issueNumber="001" inWork="00"/>
+      </dmIdent>
+      <dmAddressItems>
+        <issueDate year="2026" month="12" day="22"/>
+        <dmTitle>
+          <techName>Fan Tray</techName>
+          <infoName>Change the Filter Mat</infoName>
+        </dmTitle>
+      </dmAddressItems>
+    </dmAddress>
+    <dmStatus issueType="new">
+      <security securityClassification="01"/>
+      <responsiblePartnerCompany enterpriseName="Synthetic"/>
+      <originator enterpriseName="Synthetic"/>
+    </dmStatus>
+  </identAndStatusSection>
+  <content>
+    <warningsAndCautions>
+      <warning id="warn-0001">
+        <warningAndCautionPara>Never run the fans with the grille off.</warningAndCautionPara>
+      </warning>
+    </warningsAndCautions>
+    <procedure>
+      <preliminaryRqmts>
+        <reqSafety>
+          <safetyRqmts>
+            <warning>
+              <warningAndCautionPara>Disconnect the tray from the supply.</warningAndCautionPara>
+              <warningAndCautionPara>Wait two minutes for the fans to stop.</warningAndCautionPara>
+            </warning>
+            <caution>
+              <warningAndCautionPara>Keep the bench free of loose screws.</warningAndCautionPara>
+            </caution>
+          </safetyRqmts>
+        </reqSafety>
+      </preliminaryRqmts>
+      <mainProcedure>
+        <title>Change the mat</title>
+        <caution>
+          <warningAndCautionPara>Work on an antistatic mat.</warningAndCautionPara>
+        </caution>
+        <note>
+          <notePara>Steps 1 and 2 can be done in either order.</notePara>
+        </note>
+        <proceduralStep warningRefs="warn-0001">
+          <para>Remove the front grille.</para>
+        </proceduralStep>
+        <warning>
+          <warningAndCautionPara>Keep your fingers clear of the blades.</warningAndCautionPara>
+        </warning>
+        <proceduralStep>
+          <para>Pull out the old filter mat.</para>
+        </proceduralStep>
+        <note>
+          <notePara>A torn mat goes in the general waste.</notePara>
+        </note>
+        <proceduralStep>
+          <para>Fit the new mat and refit the grille.</para>
+        </proceduralStep>
+        <warning>
+          <warningAndCautionPara>Keep your fingers clear of the blades.</warningAndCautionPara>
+        </warning>
+      </mainProcedure>
+      <closeRqmts>
+        <note>
+          <notePara>Close-up needs no tools.</notePara>
+        </note>
+        <closeStep>
+          <para>Reconnect the supply.</para>
+        </closeStep>
+        <closeStep>
+          <para>Run the fans for one minute.</para>
+        </closeStep>
+        <caution>
+          <warningAndCautionPara>Stop the fans at once if they rattle.</warningAndCautionPara>
+        </caution>
+      </closeRqmts>
+    </procedure>
+  </content>
+</dmodule>
