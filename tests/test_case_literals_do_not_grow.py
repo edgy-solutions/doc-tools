@@ -46,6 +46,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "doc_tools"
 
 # Measured at main 0b891421 (2026-12-24): 28 comparisons in 9 files.
+# Re-measured at main d9d17b66 (2026-12-24): 31 in 9 files, every count
+# at its ceiling.
 CEILINGS = {
     "cad": 1,
     # 12 from #297 (2026-12-24): one more `f.scope == "document"` in
