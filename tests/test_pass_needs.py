@@ -148,9 +148,9 @@ def test_a_need_name_that_is_not_text_is_refused(passes, tmp_path):
         tmp_path, [FIRST, {"uses": "sample.second", "needs": {3: "one"}}])
 
 
-def test_a_model_pass_takes_no_needs_yet(passes, tmp_path):
-    message = _refused(tmp_path, [FIRST, {"uses": MODEL_PASS, "needs": {"x": "one"}}])
-    assert "needs: a model pass takes no input from another pass yet" in message
+def test_a_model_pass_may_need_a_parameter_its_function_has(passes, tmp_path):
+    row = _load(tmp_path, [FIRST, {"id": "m", "uses": MODEL_PASS, "needs": {"doc": "one"}}])
+    assert row["steps"][1]["needs"] == {"doc": "one"}
 
 
 def test_an_unbuilt_pass_takes_no_needs(passes, tmp_path):
