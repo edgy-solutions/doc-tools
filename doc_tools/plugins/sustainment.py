@@ -1787,7 +1787,8 @@ class SustainmentPlugin(AugmentationPlugin):
         # (TYC-PCN-24-210412's dropped `ti` ligature) is a property of the text this
         # document's extraction actually produced, and the positioned index is what every
         # downstream verbatim check (including the witness gate below) reads against.
-        text_layer_assessment = text_layer_health.assess_elements(elements)
+        text_layer_assessment = sustainment_passes.assessment(
+            sustainment_passes.text_layer(elements))
         ocr_norm = provenance._norm(full_text)
         stats = {"n_tables": 0, "n_crops_used": 0, "crops_missing": 0, "crops_failed": 0,
                  "crops_truncated": 0, "crops_near_cap": 0, "crops_row_short": 0,
