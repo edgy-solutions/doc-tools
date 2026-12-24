@@ -1,0 +1,24 @@
+{
+  "case": "incomplete_recording",
+  "plugin": "compliance",
+  "prompt": {
+    "file": "prompts/compliance_instructions.md",
+    "sha256": "5e64832e8c612be4d1cbc3bac5184ee37127fca628b397d588414614fababdfd"
+  },
+  "says": "Two sections, but the recording holds only the first call: compare_legs refuses it.",
+  "schema": "model-replay-case/1",
+  "sections": [
+    {
+      "content": "A spill kit sits by the bench door.",
+      "level": 1,
+      "page_start": 18,
+      "title": "Spill Kit"
+    },
+    {
+      "content": "Report a spill to the stores lead within the hour.",
+      "level": 1,
+      "page_start": 18,
+      "title": "Spill Report"
+    }
+  ]
+}

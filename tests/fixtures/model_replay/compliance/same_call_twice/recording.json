@@ -1,0 +1,32 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "e5e7b03bc0c2",
+        "text": "b2e39494b777"
+      },
+      "function": "ExtractComplianceRules",
+      "key": "b4d8050f5c95bde87b2841cd6807488a84c6eb409174027a037d7fe756cbe458",
+      "response": "{\"rules\": [{\"manual_reference\": \"SYN-STORES 4-2 Section 6.1\", \"rule_type\": \"Housekeeping\", \"applicable_hazard_class\": null, \"target_metric\": null, \"rule_description\": \"Clear the bench of tools when it is idle.\"}]}"
+    },
+    {
+      "arguments": {
+        "system_instructions": "e5e7b03bc0c2",
+        "text": "dd58c4d01b68"
+      },
+      "function": "ExtractComplianceRules",
+      "key": "54b11445201749532e5ac6f1099a44fa26fe0a107b95abdce35165430e11ee6d",
+      "response": "{\"rules\": [{\"manual_reference\": \"SYN-STORES 4-2 Section 6.2\", \"rule_type\": \"Inspection\", \"applicable_hazard_class\": null, \"target_metric\": \"Every shift\", \"rule_description\": \"Count the crates on each shelf when a shift starts.\"}]}"
+    },
+    {
+      "arguments": {
+        "system_instructions": "e5e7b03bc0c2",
+        "text": "b2e39494b777"
+      },
+      "function": "ExtractComplianceRules",
+      "key": "b4d8050f5c95bde87b2841cd6807488a84c6eb409174027a037d7fe756cbe458",
+      "response": "{\"rules\": [{\"manual_reference\": \"SYN-STORES 4-2 Section 6.3\", \"rule_type\": \"Housekeeping\", \"applicable_hazard_class\": null, \"target_metric\": \"Night shift\", \"rule_description\": \"Clear the bench of tools before the night shift leaves.\"}]}"
+    }
+  ],
+  "version": 1
+}

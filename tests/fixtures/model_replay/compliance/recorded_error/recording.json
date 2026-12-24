@@ -1,0 +1,14 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "e5e7b03bc0c2",
+        "text": "0c2c142576c2"
+      },
+      "error": "TimeoutError: synthetic: the model call ran past its time limit",
+      "function": "ExtractComplianceRules",
+      "key": "a23a1b7160c2a0a0e7684fda9264a3a214f8858820a0af9ec04752f75a388883"
+    }
+  ],
+  "version": 1
+}
