@@ -1,6 +1,7 @@
 # ADR-0105 — the AITool binding plane travels as a unit if the repo splits
 
 **Status:** accepted
+**Checked by:** `tests/test_adr_0105_aitool_plane_seam.py` (pins each file's `doc_tools` imports; it does not enforce that the files move together)
 **Date:** no ruling date is recorded; standing guidance in `AGENTS.md` · recorded 2026-11-18
 **Deciders:** this repo's standing agent guidance (`AGENTS.md` §Note on scope); no individual
 decider is recorded
