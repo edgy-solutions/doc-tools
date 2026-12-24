@@ -58,26 +58,31 @@ handled like any other (below).
 
 The maintenance prompt is compiled before it is sent: `{{ procedure_id_format }}`
 and `{{ step_id_format }}` are replaced from the input's `metadata`. The sha is
-of the file before compiling; the key is of the compiled text. The
+of the file before compiling; the key is of the compiled text. With no
+`metadata` (`no_formats_given`) the plugin uses its own formats, `.*` for
+both; the test holds these as literals, not read from the plugin. The
 manufacturing prompt is compiled the same way, but from the plugin's own fixed
 formats (`^\d{4}$` and `^\d+(?:\.\d+)*$`), not from any metadata.
 
 ## Cases
 
 Four per plugin, plus one recording the harness must refuse. Maintenance,
-which passes a type builder to its call, adds `builder_field`, and four cases
-for the branches its element path does not reach. Manufacturing carries
-only `coerced`, `same_call_twice` and `builder_field`.
+which passes a type builder to its call, adds `builder_field`, four cases
+for the branches its element path does not reach, two at the chunk limit and
+one with no formats given. Manufacturing carries only `coerced`,
+`same_call_twice` and `builder_field`.
 
 | case | what it pins |
 | --- | --- |
-| `clean` | strict JSON, nothing else; the output is the response as given |
+| `clean` | strict JSON, nothing else; the output is the response as given. The compliance section starts with an indent and ends with a newline, so the key pins the text exactly as the plugin passes it |
 | `coerced` | responses only the parser's coercion reads (see below) |
 | `recorded_error` | a call failed. compliance returns its fallback rule; maintenance skips the chunk and the other chunks' steps come through alone |
 | `same_call_twice` | two sections (or chunks) send the same text, with another call between; the two answers are served in recorded order |
 | `incomplete_recording` | the recording lacks the second call; `compare_legs` refuses with `RecordingMismatch` |
 | `builder_field` | maintenance: enum values that exist only because the plugin's type builder adds them. manufacturing: two fields (one per step, one per document) that exist only because the input's overlay spec adds them to the builder |
 | `fallback_to_raw_text`, `raw_text_fits`, `raw_text_chunked_one_error`, `raw_text_call_fails` | maintenance only: the raw-text branches (below) |
+| `element_chunk_at_the_limit`, `raw_text_at_the_limit` | maintenance only: the element packer's and the raw path's decision at `max_chars` exactly (below) |
+| `no_formats_given` | maintenance only: no `metadata`, so the prompt is compiled with the plugin's default formats |
 
 ### compliance / coerced
 
@@ -105,12 +110,21 @@ does, not rules anyone wrote:
 The chunk size is `(LLM_NUM_CTX - 4000) * 3` characters. Every case pins
 `LLM_NUM_CTX`, because the chunk boundaries are in every key.
 
-* `clean`, `builder_field` and the raw cases that fit set `8192`: one chunk.
+* `clean`, `builder_field`, `no_formats_given` and the raw cases that fit set
+  `8192`: one chunk.
 * The other element cases set `4360`, a 1080-character chunk, and every
   element is at least 540 characters long, so each element is its own chunk.
+* `element_chunk_at_the_limit` also sets `4360`. The packer adds an element
+  while `len(chunk) + len(element) < max_chars`, not counting the two-character
+  join. Its elements are 540, 540 and 539 characters: the first two make 1080,
+  not under the limit, so they are split; the last two make 1079, so they are
+  joined, into a chunk of 1081 characters, one past `max_chars`.
 * `raw_text_chunked_one_error` sets `4800`: 2400-character slices, each
   starting 1400 characters after the one before (the overlap is
   `max(1000, max_chars // 10)`).
+* `raw_text_at_the_limit` sets `4800` and its text is 2400 characters exactly.
+  The raw path makes one call while `len(full_text) <= max_chars`, so it is one
+  call on the whole text.
 
 Never at or below `4333`: there `max_chars` is at most 1000, the raw chunker
 never advances, and a leg that fell back to raw text would hang rather than

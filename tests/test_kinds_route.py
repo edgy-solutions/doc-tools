@@ -192,3 +192,108 @@ def test_payload_has_no_secret_ish_key_or_value(monkeypatch):
     word = re.compile(r"(^|_)(token|secret|key|password|pass|cred\w*)($|_)", re.I)
     assert not [k for k in p if word.search(k)], "secret-ish payload key"
     assert "s3cr3t-value-xyz" not in repr(p)
+
+
+def _what_reaches(defs, asset_name, job_name):
+    """Every way automation could run ``asset_name``, as readable strings; an
+    empty list means none. Three doors (rev-a T5/T6): the asset's own
+    automation_condition, a sensor whose asset_selection holds it, and any job
+    a sensor or schedule launches whose assets include it -- the named job or
+    any other. Raises if it read nothing, so a blind check cannot pass."""
+    import dagster as dg
+    key = dg.AssetKey(asset_name)
+    graph = defs.resolve_asset_graph()
+    assert graph.has(key), f"{asset_name} is not an asset in these definitions"
+    out = []
+    if graph.get(key).automation_condition is not None:
+        out.append(f"{asset_name} declares an automation_condition")
+    launched = set()
+    for s in defs.sensors or []:
+        if getattr(s, "asset_selection", None) is not None:
+            if key in s.asset_selection.resolve(graph):
+                out.append(f"sensor {s.name} selects {asset_name}")
+            continue
+        # A sensor's targets are the jobs it may launch (reading job_name on a
+        # jobless sensor raises, so only targets are read).
+        launched |= {t.job_name for t in s.targets}
+    launched |= {s.target.job_name for s in (defs.schedules or [])}
+    assert launched or defs.sensors or defs.schedules, "no automation read: the check is blind"
+    for name in sorted(launched):
+        keys = set(defs.resolve_job_def(name).asset_layer.selected_asset_keys)
+        if name == job_name or key in keys:
+            out.append(f"job {name} is launched and runs {asset_name}"
+                       if key in keys else f"job {name} is launched")
+    return out
+
+
+def test_the_playbook_hold_names_the_built_source_that_nothing_launches():
+    # Corrected 2026-12-22 (architect): the reason said no asset or job
+    # delivered a playbook, which stopped being true when the source was built
+    # on 2026-12-15 (#252). The text must name the job, and the job must be the
+    # one registered; nothing may run the asset while the hold stands.
+    from doc_tools.api.kinds import HELD_OUT
+    from doc_tools import definitions
+    from doc_tools.assets.playbook_ingestion import playbook_ingest_job
+
+    row = HELD_OUT["playbook"]
+    assert "never run" in row["reason"]
+    assert "playbook_ingest_job" in row["evidence"]
+    defs = definitions.defs
+    assert playbook_ingest_job.name in {j.name for j in defs.jobs}
+    assert defs.sensors, "no sensor read: the check is blind"
+    reach = _what_reaches(defs, "ingest_playbook_repo", playbook_ingest_job.name)
+    assert reach == [], (
+        f"something runs the playbook source now ({reach}): the hold's reason is stale")
+
+
+def _synthetic_playbook(**asset_kw):
+    import dagster as dg
+
+    @dg.asset(name="ingest_playbook_repo", **asset_kw)
+    def _a():
+        return None
+
+    @dg.asset(name="other_asset")
+    def _b():
+        return None
+
+    other_job = dg.define_asset_job("other_job", selection=[_b])
+
+    @dg.sensor(job=other_job)
+    def unrelated_sensor():
+        return None
+
+    return dg, _a, _b, other_job, unrelated_sensor
+
+
+def test_the_reach_check_sees_an_automation_condition():
+    dg, a, b, other_job, unrelated = _synthetic_playbook(
+        automation_condition=__import__("dagster").AutomationCondition.eager())
+    defs = dg.Definitions(assets=[a, b], jobs=[other_job], sensors=[unrelated])
+    assert _what_reaches(defs, "ingest_playbook_repo", "playbook_ingest_job") == [
+        "ingest_playbook_repo declares an automation_condition"]
+
+
+def test_the_reach_check_sees_a_sensor_selecting_the_asset_with_no_job():
+    dg, a, b, other_job, unrelated = _synthetic_playbook()
+
+    @dg.sensor(asset_selection=[a])
+    def selecting_sensor():
+        return None
+
+    defs = dg.Definitions(assets=[a, b], jobs=[other_job],
+                          sensors=[unrelated, selecting_sensor])
+    assert _what_reaches(defs, "ingest_playbook_repo", "playbook_ingest_job") == [
+        "sensor selecting_sensor selects ingest_playbook_repo"]
+
+
+def test_the_reach_check_sees_another_launched_job_that_runs_the_asset():
+    dg, a, b, other_job, unrelated = _synthetic_playbook()
+    sneaky = dg.define_asset_job("sneaky_job", selection=[a])
+    sched = dg.ScheduleDefinition(job=sneaky, cron_schedule="0 0 * * *")
+    defs = dg.Definitions(assets=[a, b], jobs=[other_job, sneaky],
+                          sensors=[unrelated], schedules=[sched])
+    assert _what_reaches(defs, "ingest_playbook_repo", "playbook_ingest_job") == [
+        "job sneaky_job is launched and runs ingest_playbook_repo"]
+    clean = dg.Definitions(assets=[a, b], jobs=[other_job], sensors=[unrelated])
+    assert _what_reaches(clean, "ingest_playbook_repo", "playbook_ingest_job") == []

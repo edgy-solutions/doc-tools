@@ -409,6 +409,11 @@ The text is still in the section's chunk; it is not a warning piece:
 Built: a ledger of review decisions, a command-line reviewer tool, and a
 read-only hook in the ingest. Nothing else about review is built.
 
+**Where the code lives.** In its own distribution, `packages/review-ledger`
+(import package `doctools_review_ledger`), a uv workspace member with no
+dependency on doc-tools. `doc_tools.review_ledger` and
+`doc_tools.review_ledger.writer` are thin re-exports of it.
+
 **Where it lives.** In an object store or in a directory. Each decision is one
 object. An object is never overwritten and never deleted. For one piece and one
 text hash, the entry with the highest sequence number wins.

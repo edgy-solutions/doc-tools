@@ -89,11 +89,25 @@ def test_the_table_is_the_table_the_python_source_held():
                 changed.append(key)
     assert changed == ["cad", "document", "doors-export", "dxf", "engineering-document",
                        "pcn", "pdf", "pdn", "playbook", "step-ap242", "xml"]
+    # Five rows named an ``extractor_config`` that resolves to nothing; the
+    # architect ruled 2026-12-22 (option A) to clear all five. The snapshot is
+    # history: each old value is checked, then set aside.
+    cleared = {"course": "training_default", "pcn": "sustainment_default",
+               "pdn": "sustainment_default", "s1000d-data-module": "s1000d_default",
+               "work-instructions": "manufacturing_default"}
+    for key, name in cleared.items():
+        assert old[key]["extractor_config"] == name, key
+        old[key]["extractor_config"] = ""
     for key in old:
         # ``steps`` came after the snapshot: it restates ``passes`` with each
         # pass's id and parameters. tests/test_pass_parameters.py pins it.
         new[key].pop("steps")
+        # ``supplies`` came after it too: only course supplies a name.
+        if new[key].pop("supplies") != []:
+            assert key == "course"
         assert new[key] == old[key], key
+    assert {k: e.supplies for k, e in KIND_MAPPING.items() if e.supplies} == {
+        "course": ("elements",)}
 
 
 def test_there_is_one_file_per_row_and_one_row_per_file():
@@ -164,19 +178,26 @@ def test_a_resolvable_extractor_config_loads(tmp_path, monkeypatch):
     assert row["extractor_config"] == "x_default"
 
 
-def test_a_legacy_name_is_tolerated_on_its_own_row_only(tmp_path):
-    # "sample" is not the row "manufacturing_default" was written on.
-    err = _refused(_write(tmp_path, extractor_config="manufacturing_default"))
-    assert err.key == "extractor_config"
+@pytest.mark.parametrize("stem, name", [
+    ("course", "training_default"),
+    ("pcn", "sustainment_default"),
+    ("pdn", "sustainment_default"),
+    ("s1000d-data-module", "s1000d_default"),
+    ("work-instructions", "manufacturing_default"),
+])
+def test_a_former_legacy_name_is_refused_even_on_its_old_row(tmp_path, stem, name):
+    # The old tolerance keyed on the file stem; this is the case that used to
+    # pass. Ruled 2026-12-22 (option A): the five were cleared and the list deleted.
+    path = _write(tmp_path, name=stem, extractor_config=name)
+    assert path.stem == stem
+    assert _refused(path).key == "extractor_config"
 
 
-def test_no_extractor_config_resolves_today_and_the_legacy_names_are_these_five():
+def test_no_extractor_config_resolves_and_no_row_names_one():
     assert kind_files.EXTRACTOR_CONFIGS == frozenset()
-    named = {key: row["extractor_config"]
-             for key, row in load_kind_files(unbuilt=UNBUILT_PASSES).items()
-             if row["extractor_config"]}
-    assert named == kind_files.LEGACY_EXTRACTOR_CONFIGS
-    assert len(named) == 5
+    rows = load_kind_files(unbuilt=UNBUILT_PASSES)
+    assert [k for k, r in rows.items() if r["extractor_config"]] == []
+    assert not hasattr(kind_files, "LEGACY_EXTRACTOR_CONFIGS")
 
 
 def test_an_empty_pass_list_is_left_to_the_registration_model(tmp_path):
@@ -562,3 +583,31 @@ def test_a_bad_kind_file_stops_content_kind_importing(tmp_path, monkeypatch):
 def test_the_kind_files_ship_in_the_wheel():
     text = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert '"kinds/*.yaml"' in text
+
+
+# ---- supplies ---------------------------------------------------------------
+
+def test_supplies_is_accepted_and_carried(tmp_path):
+    row = load_kind_file(_write(tmp_path, supplies=["elements"]))
+    assert row["supplies"] == ["elements"]
+    assert _entry_from_file(row).supplies == ("elements",)
+
+
+def test_a_kind_with_no_supplies_supplies_nothing(tmp_path):
+    assert _entry_from_file(load_kind_file(_write(tmp_path))).supplies == ()
+
+
+@pytest.mark.parametrize("value, message", [
+    (["pages_x"], "'pages_x' is not a name a kind can supply (allowed: ['elements'])"),
+    (["elements", "elements"], "'elements' is listed twice"),
+    ("elements", "must be a list, not 'elements'"),
+    ({"elements": 1}, "must be a list, not {'elements': 1}"),
+    (["text"], "'text' is one of the four names every document has; "
+               "only ['elements'] can be supplied"),
+    (["doc_id"], "'doc_id' is one of the four names every document has; "
+                 "only ['elements'] can be supplied"),
+])
+def test_a_bad_supplies_is_refused_naming_the_file_and_the_value(tmp_path, value, message):
+    err = _refused(_write(tmp_path, supplies=value))
+    assert (err.file, err.key, err.message) == ("sample.yaml", "supplies", message)
+    assert "sample.yaml" in str(err)

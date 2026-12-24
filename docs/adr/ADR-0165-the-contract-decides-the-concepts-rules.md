@@ -1,6 +1,6 @@
 # ADR-0165 — the concepts pass implements the contract's rules, not its own
 
-**Status:** accepted
+**Status:** accepted + built (2026-12-22: the drift check, `tests/test_concepts_contract_drift.py`)
 **Date:** 2026-10-30 (architect's ruling) · recorded 2026-11-18
 **Deciders:** the architect, relayed by Chris
 **Pin:** `2b9e6cbc61178f7086cceade8614dca4d736150a`
@@ -78,6 +78,18 @@ and the code is a defect.**
   ([ADR-0234](ADR-0234-the-training-workbench-seam.md)).
 - The cost is a slower change. Retuning a threshold is a contract edit plus a packet, not a
   one-line commit — a measurement arguing for a different number goes in the packet.
+
+## Built, 2026-12-22
+
+The first two consequences above describe the record at its pin; this closes the gap they name.
+The drift check they call owed is `tests/test_concepts_contract_drift.py`. It
+reads §4.7 from the contract file itself and compares it with `concepts.py`: the three auto
+confidences, the signal table's row order, its intercept, slope and no-vector value for each row
+(run through `_proposal_confidence` at six cosines, the negative one included), the defaults of
+`propose_min` and `proposals_per_course`, and the `align_key` examples. No number is restated in
+the test, so a change on either side alone fails it; a §4.7 the test cannot parse fails, never
+skips. It covers the numbers and the examples, not the prose rules (ranking order, sticky ids,
+pinning, orphans): those stay pinned by `tests/test_concept_normalise.py`, read as the contract's.
 
 ## Alternatives considered
 

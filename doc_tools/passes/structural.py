@@ -193,5 +193,20 @@ def build_outline(elements: Optional[List[dict]], extract: Extract) -> Tuple[Lis
     return outline_from_llm(elements, outlines), "llm"
 
 
-#: The pass entry point under its registered name (``structural.outline``).
-outline = build_outline
+#: Fixed, so no document text can reach the ingest row through it.
+NO_DECK_SECTIONS = "the deck marks no sections of its own"
+
+
+def outline(elements: Iterable[dict]) -> List[CourseSection]:
+    """The pass entry point under its registered name (``structural.outline``).
+
+    Declared input only: the deck's elements, supplied by the asset that parses
+    it. It builds the deck's own sections and nothing else; the model path
+    (``build_outline``'s ``extract``) is not a declared input and stays with the
+    caller. A deck with no section slides raises, so the dispatcher records the
+    pass ``refused`` and the caller falls to the model path.
+    """
+    sections = outline_from_deck(list(elements))
+    if sections is None:
+        raise OutlineBuildError(NO_DECK_SECTIONS)
+    return sections

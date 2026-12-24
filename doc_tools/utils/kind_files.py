@@ -63,6 +63,7 @@ _STR = "text"
 _OPT_STR = "text or null"
 _STR_LIST = "a list of text"
 _PASS_LIST = "a list of passes"
+_SUPPLY_LIST = "a list of vocabulary names"
 
 #: key -> (required, type). The order is the order a file is written in.
 KEYS: dict[str, tuple[bool, str]] = {
@@ -85,6 +86,9 @@ KEYS: dict[str, tuple[bool, str]] = {
     "seeds_workflow": (False, _OPT_STR),
     "branch": (False, _STR),
     "refresh": (False, "a mapping or null"),
+    # Vocabulary names, beyond the four every document has, that the kind's
+    # asset supplies to its passes (today only ``elements``).
+    "supplies": (False, _SUPPLY_LIST),
 }
 
 #: May be the empty string: "not a model extractor" is written as "".
@@ -92,19 +96,9 @@ _MAY_BE_EMPTY = ("extractor_config", "baml_function")
 
 #: The extractor configs a kind file may name. None exists today: nothing in
 #: this repo defines or reads one, so a new row leaves the field out (ruled
-#: 2026-12-22: a row never names a config that does not exist).
+#: 2026-12-22: a row never names a config that does not exist; the five
+#: rows that did were cleared the same day, architect ruling, option A).
 EXTRACTOR_CONFIGS: frozenset[str] = frozenset()
-
-#: Five rows named a config before that ruling, and none of the five names
-#: resolves to anything. Each is tolerated on its own row only, so the code
-#: location still loads; no other row may use one, and no name is added here.
-LEGACY_EXTRACTOR_CONFIGS: dict[str, str] = {
-    "course": "training_default",
-    "pcn": "sustainment_default",
-    "pdn": "sustainment_default",
-    "s1000d-data-module": "s1000d_default",
-    "work-instructions": "manufacturing_default",
-}
 
 REFRESH_KEYS: dict[str, bool] = {"url_template": True, "method": False, "auth": False}
 
@@ -168,9 +162,40 @@ def _check_type(file: str, key: str, value: object) -> None:
     elif kind == _PASS_LIST:
         if not isinstance(value, list):
             raise KindFileError(file, key, "must be a list")
+    elif kind == _SUPPLY_LIST:
+        _check_supplies(file, value)
     else:  # refresh
         if value is not None and not isinstance(value, dict):
             raise KindFileError(file, key, "must be a mapping or null")
+
+
+def _check_supplies(file: str, value: object) -> None:
+    """``supplies`` is a list of the names in ``pass_names.SUPPLIED``, each once.
+
+    The four names every document has are refused by name: a kind cannot
+    "supply" what the document already is.
+    """
+    if not isinstance(value, list):
+        raise KindFileError(file, "supplies", f"must be a list, not {value!r}")
+    seen: list[str] = []
+    for name in value:
+        if name in pass_names.VOCABULARY:
+            raise KindFileError(
+                file, "supplies", f"{name!r} is one of the four names every document "
+                                  f"has; only {list(pass_names.SUPPLIED)} can be supplied")
+        if name not in pass_names.SUPPLIED:
+            raise KindFileError(
+                file, "supplies", f"{name!r} is not a name a kind can supply "
+                                  f"(allowed: {list(pass_names.SUPPLIED)})")
+        if name in seen:
+            raise KindFileError(file, "supplies", f"{name!r} is listed twice")
+        seen.append(name)
+
+
+def _document_names(supplies: Iterable[str]) -> tuple[str, ...]:
+    """The names a pass receives from the document for a kind with these
+    ``supplies``: the four every document has, then what the kind supplies."""
+    return tuple(pass_names.VOCABULARY) + tuple(supplies)
 
 
 @lru_cache(maxsize=None)
@@ -283,7 +308,8 @@ def _same_type(value: object, default: object) -> bool:
     return type(value) is type(default)
 
 
-def _check_with(file: str, uses: str, params: dict, unbuilt: frozenset[str]) -> None:
+def _check_with(file: str, uses: str, params: dict, unbuilt: frozenset[str],
+                supplies: tuple[str, ...] = ()) -> None:
     where = f"passes: {uses}: with"
     if not params:
         return
@@ -300,7 +326,7 @@ def _check_with(file: str, uses: str, params: dict, unbuilt: frozenset[str]) -> 
     for name, value in params.items():
         if not isinstance(name, str):
             raise KindFileError(file, where, f"{name!r} is not a parameter name")
-        if name in pass_names.VOCABULARY:
+        if name in _document_names(supplies):
             raise KindFileError(
                 file, where, f"{name!r} comes from the document and cannot be set")
         word = pass_names.reserved_word(name)
@@ -311,7 +337,7 @@ def _check_with(file: str, uses: str, params: dict, unbuilt: frozenset[str]) -> 
         if name not in signature:
             raise KindFileError(
                 file, where, f"{name!r} is not a parameter of the pass "
-                             f"(it has {sorted(n for n in signature if n not in pass_names.VOCABULARY)})")
+                             f"(it has {sorted(n for n in signature if n not in _document_names(supplies))})")
         if not _is_literal(value):
             raise KindFileError(
                 file, where, f"{name!r} must be text, a number, true, false, "
@@ -323,7 +349,8 @@ def _check_with(file: str, uses: str, params: dict, unbuilt: frozenset[str]) -> 
 
 
 def _check_needs(file: str, uses: str, needs: dict, params: dict,
-                 earlier: list[str], unbuilt: frozenset[str]) -> None:
+                 earlier: list[str], unbuilt: frozenset[str],
+                 supplies: tuple[str, ...] = ()) -> None:
     """``needs`` maps a parameter of the pass to the id of an EARLIER pass.
 
     Earlier, not merely other: the written order is the run order, so a need
@@ -346,13 +373,13 @@ def _check_needs(file: str, uses: str, needs: dict, params: dict,
     for name, source in needs.items():
         if not isinstance(name, str):
             raise KindFileError(file, where, f"{name!r} is not a parameter name")
-        if name in pass_names.VOCABULARY:
+        if name in _document_names(supplies):
             raise KindFileError(
                 file, where, f"{name!r} comes from the document, not from another pass")
         if name not in signature:
             raise KindFileError(
                 file, where, f"{name!r} is not a parameter of the pass "
-                             f"(it has {sorted(n for n in signature if n not in pass_names.VOCABULARY)})")
+                             f"(it has {sorted(n for n in signature if n not in _document_names(supplies))})")
         if name in params:
             raise KindFileError(
                 file, where, f"{name!r} is set by with and cannot also come from a pass")
@@ -362,7 +389,8 @@ def _check_needs(file: str, uses: str, needs: dict, params: dict,
                              f"an earlier pass (earlier: {earlier})")
 
 
-def _pass_entries(file: str, value: list, unbuilt: frozenset[str]) -> list[dict]:
+def _pass_entries(file: str, value: list, unbuilt: frozenset[str],
+                  supplies: tuple[str, ...] = ()) -> list[dict]:
     """Every pass of a kind as ``{id, uses, with, needs}``, checked, in written order."""
     entries: list[dict] = []
     for item in value:
@@ -389,8 +417,9 @@ def _pass_entries(file: str, value: list, unbuilt: frozenset[str]) -> list[dict]
                 file, "passes", "a pass must be its name, or a mapping with uses; "
                                 "none blank or padded")
         _check_pass(file, uses, unbuilt)
-        _check_with(file, uses, params, unbuilt)
-        _check_needs(file, uses, needs, params, [e["id"] for e in entries], unbuilt)
+        _check_with(file, uses, params, unbuilt, supplies)
+        _check_needs(file, uses, needs, params, [e["id"] for e in entries], unbuilt,
+                     supplies)
         entries.append({"id": ident, "uses": uses, "with": dict(params),
                         "needs": dict(needs)})
     for field, what in (("uses", "lists the same pass twice"),
@@ -447,12 +476,12 @@ def load_kind_file(path: Path, *, unbuilt: Iterable[str] = ()) -> dict:
         raise KindFileError(
             file, "file_suffixes", "is required when ingress_prefix is set")
     config = raw.get("extractor_config", "")
-    if config and config not in EXTRACTOR_CONFIGS \
-            and LEGACY_EXTRACTOR_CONFIGS.get(path.stem) != config:
+    if config and config not in EXTRACTOR_CONFIGS:
         raise KindFileError(
             file, "extractor_config",
             f"names {config!r}, which the loader cannot resolve; leave the key out")
-    entries = _pass_entries(file, raw["passes"], frozenset(unbuilt))
+    entries = _pass_entries(file, raw["passes"], frozenset(unbuilt),
+                            tuple(raw.get("supplies", ())))
     _check_refresh(file, raw.get("refresh"))
     row = dict(raw)
     row["extractor_config"] = config
