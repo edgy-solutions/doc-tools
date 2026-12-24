@@ -714,22 +714,54 @@ def test_the_report_tool_prints_counts_and_no_file_name_or_text():
         assert word not in low
 
 
-def test_the_report_prints_a_column_for_every_outcome_and_held_adds_up():
-    # held is the sum over OUTCOMES: a column left out of the print would make
-    # a printed row that does not add up, and its pieces would vanish.
+def _report(paths) -> tuple[list[str], list[dict]]:
+    """Run the report tool; return its header and its total rows by column.
+
+    The header is found by content, not taken as stdout's first line: an
+    import on the way to the tool can print first (a machine without
+    Tesseract gets two warning lines on stdout from `utils/extraction.py`)."""
     run = subprocess.run([sys.executable, str(REPO / "tools" / "xml_structure_report.py"),
-                          *map(str, XMLS)], capture_output=True, text=True, cwd=REPO,
+                          *map(str, paths)], capture_output=True, text=True, cwd=REPO,
                          timeout=300)
     assert run.returncode == 0
     lines = run.stdout.splitlines()
-    header = lines[0].split()
+    at = [i for i, line in enumerate(lines) if line.split()[:3] == ["file", "kind", "held"]]
+    assert len(at) == 1
+    header = lines[at[0]].split()
+    totals = []
+    for line in lines[at[0] + 1:]:
+        if line.startswith("total"):
+            cells = line.split()
+            assert len(cells) == len(header)
+            totals.append({"kind": cells[1], **{k: int(v) for k, v in zip(header[2:], cells[2:])}})
+    return header, totals
+
+
+def _adds_up(row: dict) -> bool:
+    return row["held"] == sum(row[k] for k in OUTCOMES)
+
+
+def test_the_report_prints_a_column_for_every_outcome_and_held_adds_up():
+    # held is the sum over OUTCOMES: a column left out of the print would make
+    # a printed row that does not add up, and its pieces would vanish.
+    header, totals = _report(XMLS)
     assert header[3:] == list(OUTCOMES)
-    totals = [line.split() for line in lines if line.startswith("total")]
     assert totals
-    for row in totals:
-        numbers = [int(n) for n in row[2:]]
-        assert len(numbers) == 1 + len(OUTCOMES)
-        assert numbers[0] == sum(numbers[1:])
+    assert [row["kind"] for row in totals if not _adds_up(row)] == []
+
+
+def test_the_report_counts_an_empty_piece_in_its_total_and_in_held(tmp_path):
+    # No SYNTH file has an empty piece, so the test above cannot see a total
+    # that drops the empties, or a held that leaves them out (rev-a, X3 and X4
+    # on #299). This module's outer step holds only a sub-step.
+    path = tmp_path / "empty-piece.xml"
+    path.write_bytes(_module("<mainProcedure><proceduralStep><proceduralStep><para>inner "
+                             "words</para></proceduralStep></proceduralStep></mainProcedure>"))
+    header, totals = _report([path])
+    step = [row for row in totals if row["kind"] == "step"]
+    assert len(step) == 1
+    assert step[0]["empty"] == 1
+    assert _adds_up(step[0])
 
 
 # ------------------------------------------------------------ not wired in
