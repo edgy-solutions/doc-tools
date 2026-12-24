@@ -1,0 +1,14 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "8243c754b88d"
+      },
+      "error": "TimeoutError: synthetic: the model call ran past its time limit",
+      "function": "ExtractMaintenanceProcedures",
+      "key": "b289449b0829190373a7006a17e5995c2ae82f5a8814a9dd85ee5bfe4519b339"
+    }
+  ],
+  "version": 1
+}

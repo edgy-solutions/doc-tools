@@ -1,0 +1,23 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "3fdcfe78fb58"
+      },
+      "error": "TimeoutError: synthetic: the model call ran past its time limit",
+      "function": "ExtractMaintenanceProcedures",
+      "key": "2c727326d06d3c86aacc472d40e734aa0b6c7eb4bb5ebf8773a9dc5d3c377b57"
+    },
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "f7bc9de89354"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "80e804ae5671af42106327228b4cd644420f48f70b6c1b069e4fadeb45c4e27b",
+      "response": "{\"steps\": [{\"procedure_id\": \"P-03\", \"step_id\": \"2\", \"instruction_text\": \"Slide the clean filter mat into the frame, arrow toward the fans.\", \"action_verb\": \"Install\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}, {\"procedure_id\": \"P-03\", \"step_id\": \"3\", \"instruction_text\": \"Press the four corners down until each clicks, then latch the frame.\", \"action_verb\": \"Secure\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}]}"
+    }
+  ],
+  "version": 1
+}

@@ -1,0 +1,14 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "be5556e7026b"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "31468c866ce0ffbc6760bd2f38bc98f04f334052f9636f592eeab00c110dc66e",
+      "response": "{\n  \"steps\": [\n    {\n      \"procedure_id\": \"P-01\",\n      \"step_id\": \"1\",\n      \"instruction_text\": \"Switch off the cabinet and wait two minutes for the fans to stop.\",\n      \"action_verb\": \"Switch off\",\n      \"tooling\": [],\n      \"consumables\": [],\n      \"hazard_class\": \"Moving parts\",\n      \"required_cert\": null,\n      \"standard_ref\": null,\n      \"inspection_type\": null,\n      \"maintenance_level\": null,\n      \"is_safety_critical\": true,\n      \"torque_spec\": null,\n      \"justification\": \"The fans must stop before a hand goes near them.\",\n      \"estimated_duration_minutes\": 2,\n      \"military_and_industry_standards\": [],\n      \"internal_part_numbers\": [],\n      \"figure_references\": []\n    },\n    {\n      \"procedure_id\": \"P-01\",\n      \"step_id\": \"2\",\n      \"instruction_text\": \"Undo the four thumb screws and slide the fan tray out of its rails.\",\n      \"action_verb\": \"Remove\",\n      \"tooling\": [\n        \"Thumb screw key\"\n      ],\n      \"consumables\": [],\n      \"hazard_class\": null,\n      \"required_cert\": null,\n      \"standard_ref\": null,\n      \"inspection_type\": null,\n      \"maintenance_level\": null,\n      \"is_safety_critical\": false,\n      \"torque_spec\": null,\n      \"justification\": \"Routine handling.\",\n      \"estimated_duration_minutes\": null,\n      \"military_and_industry_standards\": [],\n      \"internal_part_numbers\": [\n        \"FT-200\"\n      ],\n      \"figure_references\": [\n        \"4\"\n      ]\n    }\n  ]\n}"
+    }
+  ],
+  "version": 1
+}

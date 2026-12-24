@@ -1,0 +1,61 @@
+[
+  {
+    "base_extraction": {
+      "content": "",
+      "level": 0,
+      "node_id": "synthetic-fan-tray-manual",
+      "page_start": 0,
+      "title": "Full Procedure Outline"
+    },
+    "domain_augmentation": {
+      "steps": [
+        {
+          "action_verb": "Switch off",
+          "consumables": [],
+          "estimated_duration_minutes": 2,
+          "figure_references": [],
+          "hazard_class": "Moving parts",
+          "inspection_type": null,
+          "instruction_text": "Switch off the cabinet and wait two minutes for the fans to stop.",
+          "internal_part_numbers": [],
+          "is_safety_critical": true,
+          "justification": "The fans must stop before a hand goes near them.",
+          "maintenance_level": null,
+          "military_and_industry_standards": [],
+          "procedure_id": "P-01",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "1",
+          "tooling": [],
+          "torque_spec": null
+        },
+        {
+          "action_verb": "Remove",
+          "consumables": [],
+          "estimated_duration_minutes": null,
+          "figure_references": [
+            "4"
+          ],
+          "hazard_class": null,
+          "inspection_type": null,
+          "instruction_text": "Undo the four thumb screws and slide the fan tray out of its rails.",
+          "internal_part_numbers": [
+            "FT-200"
+          ],
+          "is_safety_critical": false,
+          "justification": "Routine handling.",
+          "maintenance_level": null,
+          "military_and_industry_standards": [],
+          "procedure_id": "P-01",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "2",
+          "tooling": [
+            "Thumb screw key"
+          ],
+          "torque_spec": null
+        }
+      ]
+    }
+  }
+]

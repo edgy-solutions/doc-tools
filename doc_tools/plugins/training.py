@@ -329,7 +329,25 @@ class TrainingPlugin(AugmentationPlugin):
                 return self.execute_global_pass(elements, max_chars)
             return self._extract_raw_text_outlines(full_text, max_chars, overlap_chars)
 
-        final_sections, outline_source = build_outline(elements, extract)
+        # Course's own row declares the outline pass, so for the training domain
+        # (whose only kind is ``course``) it is dispatched through the row. Its
+        # model passes and the rest wait for step 6 of the declared-passes plan,
+        # hence ``only``. A refused outline (the deck marks no sections) falls to
+        # the model path exactly as before. Another domain that reaches this
+        # plugin through the selector's ``else`` is not a course: no dispatch.
+        self._pass_results = ()
+        final_sections = None
+        if elements and self.domain_type == "training":
+            from doc_tools.passes.dispatch import PassContext, run_passes_for_kind
+            self._pass_results = run_passes_for_kind(
+                "course", PassContext(text=full_text, doc_id=doc_id,
+                                      elements=tuple(elements)),
+                only=("structural.outline",))
+            for result in self._pass_results:
+                if result.id == "structural.outline" and result.status == "ok":
+                    final_sections, outline_source = result.value, "deck"
+        if final_sections is None:
+            final_sections, outline_source = build_outline(elements, extract)
         augmentation = OutlineAugmentation(
             sections=final_sections, metadata=metadata, outline_source=outline_source)
 

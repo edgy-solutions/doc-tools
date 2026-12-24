@@ -1,0 +1,29 @@
+[
+  {
+    "base_extraction": {
+      "content": "  Crates rest on the lower shelf of the bench. No more than six crates stand on one shelf. A crate marked with a red band stays in the cage.\n",
+      "level": 1,
+      "node_id": "",
+      "page_start": 4,
+      "title": "Bench Storage"
+    },
+    "domain_augmentation": {
+      "rules": [
+        {
+          "applicable_hazard_class": null,
+          "manual_reference": "SYN-STORES 4-2 Section 2.1",
+          "rule_description": "Keep no more than six crates on one shelf.",
+          "rule_type": "Storage",
+          "target_metric": "Max 6 crates per shelf"
+        },
+        {
+          "applicable_hazard_class": "Band R",
+          "manual_reference": "SYN-STORES 4-2 Section 2.2",
+          "rule_description": "Keep a red-band crate in the cage.",
+          "rule_type": "Safety",
+          "target_metric": null
+        }
+      ]
+    }
+  }
+]

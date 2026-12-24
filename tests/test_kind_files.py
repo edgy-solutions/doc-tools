@@ -102,7 +102,12 @@ def test_the_table_is_the_table_the_python_source_held():
         # ``steps`` came after the snapshot: it restates ``passes`` with each
         # pass's id and parameters. tests/test_pass_parameters.py pins it.
         new[key].pop("steps")
+        # ``supplies`` came after it too: only course supplies a name.
+        if new[key].pop("supplies") != []:
+            assert key == "course"
         assert new[key] == old[key], key
+    assert {k: e.supplies for k, e in KIND_MAPPING.items() if e.supplies} == {
+        "course": ("elements",)}
 
 
 def test_there_is_one_file_per_row_and_one_row_per_file():
@@ -578,3 +583,31 @@ def test_a_bad_kind_file_stops_content_kind_importing(tmp_path, monkeypatch):
 def test_the_kind_files_ship_in_the_wheel():
     text = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert '"kinds/*.yaml"' in text
+
+
+# ---- supplies ---------------------------------------------------------------
+
+def test_supplies_is_accepted_and_carried(tmp_path):
+    row = load_kind_file(_write(tmp_path, supplies=["elements"]))
+    assert row["supplies"] == ["elements"]
+    assert _entry_from_file(row).supplies == ("elements",)
+
+
+def test_a_kind_with_no_supplies_supplies_nothing(tmp_path):
+    assert _entry_from_file(load_kind_file(_write(tmp_path))).supplies == ()
+
+
+@pytest.mark.parametrize("value, message", [
+    (["pages_x"], "'pages_x' is not a name a kind can supply (allowed: ['elements'])"),
+    (["elements", "elements"], "'elements' is listed twice"),
+    ("elements", "must be a list, not 'elements'"),
+    ({"elements": 1}, "must be a list, not {'elements': 1}"),
+    (["text"], "'text' is one of the four names every document has; "
+               "only ['elements'] can be supplied"),
+    (["doc_id"], "'doc_id' is one of the four names every document has; "
+                 "only ['elements'] can be supplied"),
+])
+def test_a_bad_supplies_is_refused_naming_the_file_and_the_value(tmp_path, value, message):
+    err = _refused(_write(tmp_path, supplies=value))
+    assert (err.file, err.key, err.message) == ("sample.yaml", "supplies", message)
+    assert "sample.yaml" in str(err)

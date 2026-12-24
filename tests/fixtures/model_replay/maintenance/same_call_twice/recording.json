@@ -1,0 +1,32 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "1eca5a9ead52"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "dd2da1886da868d9c427aca8ba7e08f8803534fffc87aa272b2ef85a4d9a594e",
+      "response": "{\"steps\": [{\"procedure_id\": \"P-04\", \"step_id\": \"1\", \"instruction_text\": \"Wipe each fan blade with a dry cloth, holding the hub still.\", \"action_verb\": \"Clean\", \"tooling\": [], \"consumables\": [\"Dry cloth\"], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}]}"
+    },
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "33c806a0a20b"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "4631519a108aa2422b0500fe6ee97a3fd6c48ed4431ecc13a087082bbf735d18",
+      "response": "{\"steps\": [{\"procedure_id\": \"P-04\", \"step_id\": \"2\", \"instruction_text\": \"Vacuum the tray floor with the soft brush head.\", \"action_verb\": \"Clean\", \"tooling\": [\"Vacuum\"], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}]}"
+    },
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "1eca5a9ead52"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "dd2da1886da868d9c427aca8ba7e08f8803534fffc87aa272b2ef85a4d9a594e",
+      "response": "{\"steps\": [{\"procedure_id\": \"P-04\", \"step_id\": \"3\", \"instruction_text\": \"Wipe the blades again before the tray goes back.\", \"action_verb\": \"Clean\", \"tooling\": [], \"consumables\": [\"Dry cloth\"], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": 5, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}]}"
+    }
+  ],
+  "version": 1
+}

@@ -50,6 +50,13 @@ def candidate_modules(namespace: str) -> list[str]:
 #: so the kind-file loader can refuse a kind file that tries to set one.
 VOCABULARY: tuple[str, ...] = ("pages", "text", "raw_bytes", "doc_id")
 
+#: Names beyond those four that exist only for a kind whose kind file lists
+#: them under ``supplies`` (the asset that parses the document provides them).
+#: The fifth name of the vocabulary is ``elements``: the parsed elements of a
+#: deck. For any other kind it is an ordinary parameter name, not a document
+#: input.
+SUPPLIED: tuple[str, ...] = ("elements",)
+
 #: Words a declared parameter's name may not contain (ADR-0104 as amended:
 #: what a kind file may never reach). Page-coordinate coherence: no kind names
 #: a coordinate space, a scale, a resolution or a tolerance. The evidence-crop
