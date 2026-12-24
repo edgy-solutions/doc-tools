@@ -51,7 +51,9 @@ LIMITS
   may carry ``output_tokens``; inside ``replaying`` the model library's
   ``Collector`` is a ``ReplayCollector``, and a call that is handed one sets
   its ``last.usage.output_tokens`` to the recorded count, or to ``None`` when
-  none was recorded. Nothing else a collector holds is replayed.
+  none was recorded. A call handed any other collector is refused: one built
+  outside ``replaying`` would read no count. Nothing else a collector holds is
+  replayed.
 * Streaming, raw-request and ``with_options`` access is refused, not faked.
 """
 from __future__ import annotations
@@ -367,6 +369,17 @@ class ReplayClient:
             arguments, options = _split_call(function, name, args, kwargs)
             key = call_key(name, arguments)
             self.calls.append((name, key))
+            foreign = [c for c in _collectors(options) if not isinstance(c, ReplayCollector)]
+            if foreign:
+                # Refused, not skipped: a collector built outside ``replaying`` would
+                # read no token count, and a caller's truncation check would read
+                # "not truncated". Nothing is served, so a caller that swallows this
+                # still leaves the recorded call unused.
+                message = (f"{name} was handed a collector that is not a ReplayCollector "
+                           f"({type(foreign[0]).__name__}); it was built outside "
+                           f"replaying(), so its token count cannot be replayed")
+                self.misses.append(message)
+                raise ReplayError(message)
             recorded = self._by_key.get(key, [])
             served = self._served.get(key, 0)
             if served >= len(recorded):
@@ -378,8 +391,7 @@ class ReplayClient:
             if call.error is not None:
                 raise ReplayedModelError(call.error)
             for collector in _collectors(options):
-                if isinstance(collector, ReplayCollector):
-                    collector.last = _ReplayLog(_ReplayUsage(call.output_tokens))
+                collector.last = _ReplayLog(_ReplayUsage(call.output_tokens))
             passed = {option: options[option] for option in PASSED_TO_PARSE if option in options}
             return getattr(self._real.parse, name)(call.response, baml_options=passed)
 

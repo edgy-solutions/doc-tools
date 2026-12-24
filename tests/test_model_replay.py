@@ -268,7 +268,7 @@ def test_only_the_type_builder_option_reaches_the_parser_and_none_is_in_the_key(
     rec = recording_of(("Extract", {"text": "a"}, "recorded"))
     client = ReplayClient(rec, real=real)
     builder = object()
-    client.Extract(text="a", baml_options={"tb": builder, "collector": object(),
+    client.Extract(text="a", baml_options={"tb": builder, "collector": mr.ReplayCollector(),
                                            "client_registry": object(), "tags": {"k": "v"}})
     assert real.parse.seen == [("recorded", {"tb": builder})]
 
@@ -700,11 +700,26 @@ def test_replay_sets_the_recorded_count_on_a_stand_in_collector(shape):
     rec = Recording()
     rec.add("Extract", {"text": "a"}, response="r", output_tokens=1900)
     collector = mr.ReplayCollector(name="vision")
-    other = FakeCollector()
+    other = mr.ReplayCollector(name="theirs")
     given = collector if shape == "one" else [other, collector]
     ReplayClient(rec, real=FakeReal()).Extract(text="a", baml_options={"collector": given})
     assert collector.last.usage.output_tokens == 1900
-    assert other.last is None
+    if shape == "list":
+        assert other.last.usage.output_tokens == 1900
+
+
+@pytest.mark.parametrize("shape", ["one", "beside_a_stand_in"])
+def test_a_collector_built_outside_replaying_is_refused_and_nothing_is_served(shape):
+    rec = Recording()
+    rec.add("Extract", {"text": "a"}, response="r", output_tokens=1900)
+    foreign, stand_in = FakeCollector(), mr.ReplayCollector()
+    given = foreign if shape == "one" else [stand_in, foreign]
+    client = ReplayClient(rec, real=FakeReal())
+    with pytest.raises(ReplayError, match=r"Extract was handed a collector that is not a "
+                                          r"ReplayCollector \(FakeCollector\)"):
+        client.Extract(text="a", baml_options={"collector": given})
+    assert foreign.last is None and stand_in.last is None
+    assert len(client.unused()) == 1 and len(client.misses) == 1
 
 
 def test_replay_sets_none_when_no_count_was_recorded():
