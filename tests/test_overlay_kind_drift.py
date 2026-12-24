@@ -255,6 +255,44 @@ def test_the_two_registries_share_the_ruled_kinds(overlay_rows, our_rows):
             f"sealing an intersection that no longer contains it.")
 
 
+#: The one tolerated divergence: kind -> (the overlay's passes, ours), exactly.
+#: Ruled by the architect 2026-12-22, option (a). Our row now names the pass
+#: function; the platform's row moves in its #883, which waits for our release
+#: (it bumps its doc-tools pin), so until our own pin reaches a platform commit
+#: with #883 the overlay at the pin still names the class. Any OTHER difference
+#: on this kind is still red. When the overlay at OUR pin matches, the exception
+#: is no longer needed and
+#: test_the_tolerated_pass_divergence_is_still_needed fails until it is deleted.
+TOLERATED_PASS_DIVERGENCE = {
+    "s1000d-data-module": (["s1000d.S1000dGraphBuilder"],
+                           ["s1000d.data_module_graph"]),
+}
+
+
+def _overlay_is_our_pin():
+    """True when the overlay read is proven to be the one at OUR pin: CI sets
+    the REF beside the DIR (and the resolver proves it equal), and the local
+    path reads the pinned objects. The platform's own drift job sets the DIR
+    alone, at ITS head, so there the staleness check must not fire: it would
+    red the very platform PR (#883) the exception is waiting for."""
+    return not os.environ.get(OVERLAY_ENV) or bool(os.environ.get(OVERLAY_REF_ENV))
+
+
+def test_the_tolerated_pass_divergence_is_still_needed(overlay_rows, our_rows):
+    if not _overlay_is_our_pin():
+        # Not a skip: the platform's job fails on ANY skipped arm in its JUnit
+        # report. There the question "is it still needed at OUR pin" has no
+        # answer, and the tolerated pair is still checked by the arm below.
+        return
+    for kind, (theirs, ours) in TOLERATED_PASS_DIVERGENCE.items():
+        assert list(our_rows[kind].get("passes") or []) == ours, (
+            f"{kind}: our passes changed; the tolerated pair no longer applies")
+        assert list(overlay_rows[kind].get("passes") or []) == theirs, (
+            f"{kind}: the overlay at our pin no longer names {theirs}. If it now "
+            f"matches ours, delete {kind!r} from TOLERATED_PASS_DIVERGENCE: the "
+            f"exception is no longer needed.")
+
+
 def test_the_shared_kinds_declare_the_same_passes(overlay_rows, our_rows):
     """The overlay must mirror OUR ``passes``; doc-tools is the source.
 
@@ -282,6 +320,9 @@ def test_the_shared_kinds_declare_the_same_passes(overlay_rows, our_rows):
         for k in shared
         if list(our_rows[k].get("passes") or [])
         != list(overlay_rows[k].get("passes") or [])
+        and TOLERATED_PASS_DIVERGENCE.get(k) != (
+            list(overlay_rows[k].get("passes") or []),
+            list(our_rows[k].get("passes") or []))
     }
     assert not mismatched, (
         f"the overlay's passes do not mirror this registry, which owns them. "
@@ -533,3 +574,40 @@ def test_nothing_resolvable_outside_ci_skips_as_unrun(monkeypatch, tmp_path):
     with pytest.raises(pytest.skip.Exception) as e:
         _resolve_overlay(_NoScratch())
     assert "NOT satisfied, only unrun" in str(e.value)
+
+
+# ---- the tolerated divergence (architect, 2026-12-22, option a) -------------
+
+_OURS_S1000D = {"s1000d-data-module": {"passes": ["s1000d.data_module_graph"]}}
+
+
+def test_the_exception_tolerates_exactly_its_pair_and_nothing_else():
+    test_the_shared_kinds_declare_the_same_passes(
+        {"s1000d-data-module": {"passes": ["s1000d.S1000dGraphBuilder"]}}, _OURS_S1000D)
+    with pytest.raises(AssertionError, match="s1000d-data-module"):
+        test_the_shared_kinds_declare_the_same_passes(
+            {"s1000d-data-module": {"passes": ["s1000d.SomethingElse"]}}, _OURS_S1000D)
+    with pytest.raises(AssertionError, match="s1000d-data-module"):
+        test_the_shared_kinds_declare_the_same_passes(
+            {"s1000d-data-module": {"passes": ["s1000d.S1000dGraphBuilder"]}},
+            {"s1000d-data-module": {"passes": ["s1000d.data_module_graph", "x.y"]}})
+
+
+def test_the_exception_fails_once_the_overlay_at_our_pin_matches(monkeypatch):
+    matched = {"s1000d-data-module": {"passes": ["s1000d.data_module_graph"]}}
+    monkeypatch.delenv(OVERLAY_ENV, raising=False)  # local: the pinned objects
+    with pytest.raises(AssertionError, match="no longer needed"):
+        test_the_tolerated_pass_divergence_is_still_needed(matched, _OURS_S1000D)
+    monkeypatch.setenv(OVERLAY_ENV, "/overlay")
+    monkeypatch.setenv(OVERLAY_REF_ENV, "0" * 40)  # our CI: DIR and REF
+    with pytest.raises(AssertionError, match="no longer needed"):
+        test_the_tolerated_pass_divergence_is_still_needed(matched, _OURS_S1000D)
+    # The platform's own job sets the DIR alone, at its head, after its #883:
+    # it must neither fail (that blocks #883) nor skip (its job reds a skip).
+    # A bare call is not enough: a skip raised here would skip THIS test and
+    # the suite would stay green. Catch it and fail by name.
+    monkeypatch.delenv(OVERLAY_REF_ENV)
+    try:
+        test_the_tolerated_pass_divergence_is_still_needed(matched, _OURS_S1000D)
+    except pytest.skip.Exception as e:
+        pytest.fail(f"the platform-job arm skipped ({e}); its job reds any skip")

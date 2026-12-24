@@ -74,15 +74,18 @@ def test_kinds_is_the_union_of_the_arms_MINUS_the_hold_list():
         "the route and the publisher must serve ONE definition")
 
 
-def test_the_arms_disagree_on_s1000d_and_the_union_sides_with_the_one_that_RAN_it():
-    # THE FINDING THIS ROUTE EXISTS TO NOT REPEAT. `processable_kinds()` excludes
-    # s1000d-data-module because its pass is a class and dispatch refuses a class
-    # by contract -- true of THAT ARM. But the user-drop table routes the kind to
-    # that same class, and on 2026-10-16 ten ODMRAD data modules completed all
-    # five stages of xml_graph_sync_job through it. A door served the python-pass
-    # arm alone would have been told the opposite of what the cluster did.
+def test_both_arms_now_name_s1000d_and_the_union_still_carries_it():
+    # THE FINDING THIS ROUTE EXISTS TO NOT REPEAT. Until declared-passes step 2
+    # `processable_kinds()` excluded s1000d-data-module, because its pass was a
+    # class and dispatch refuses a class by contract -- true of THAT ARM. But the
+    # user-drop table routes the kind to that same class, and on 2026-10-16 ten
+    # ODMRAD data modules completed all five stages of xml_graph_sync_job through
+    # it. A door served the python-pass arm alone would have been told the
+    # opposite of what the cluster did. The row now names a function, so the
+    # arms agree on this kind; the union is still what the route serves, because
+    # the next kind the arms disagree on must stay visible the same way.
     p = processable_kinds_payload()
-    assert "s1000d-data-module" not in p["arms"][ARM_PYTHON_PASS]
+    assert "s1000d-data-module" in p["arms"][ARM_PYTHON_PASS]
     assert "s1000d-data-module" in p["arms"][ARM_INGRESS_USER_XML]
     assert "s1000d-data-module" in p["kinds"], (
         "ten ODMRAD data modules were ingested end to end through this kind; a "

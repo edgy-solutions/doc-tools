@@ -148,9 +148,12 @@ fifth status beside `ok`, `refused`, `unbuilt` and `baml` (`baml`: a model pass 
 not asked to run). The run goes on. A model pass may carry `needs` once the dispatcher runs it
 (the next paragraph but one). No shipped kind uses `needs` yet: course's outline pass takes only the parsed
 elements, which the fifth name below supplies, and its other passes take inputs (a file path,
-store clients, model calls) that no name or earlier pass supplies yet. The S1000D kind's move from the class to the function
-`s1000d.data_module_graph` is the second part of step 2; it waits on the platform overlay row,
-which mirrors `passes` and is sealed by `tests/test_overlay_kind_drift.py`.
+store clients, model calls) that no name or earlier pass supplies yet. Step 2, second part: the
+S1000D kind's pass moved from the class `S1000dGraphBuilder`, which the dispatcher refuses, to the
+function `s1000d.data_module_graph` in the same module, so the dispatcher can run the kind. The
+platform overlay row mirrors `passes` and moved with it (sealed by
+`tests/test_overlay_kind_drift.py`). The XML ingest asset still builds the class itself and does
+not go through the dispatcher, so no ingest changed.
 
 Built next (step 2, course part): a fifth name. The vocabulary gains `elements`, the parsed
 elements of a deck (ruled 2026-12-22). Unlike the four names every document has, it exists only

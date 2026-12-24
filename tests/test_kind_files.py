@@ -74,6 +74,12 @@ def test_the_table_is_the_table_the_python_source_held():
     # row is set aside here and pinned by tests/test_maintenance_procedure_kind.py.
     new.pop("maintenance-procedure")
     assert sorted(new) == sorted(old)
+    # The one row that has moved since the snapshot, and the one field of it:
+    # declared-passes step 2 renamed the S1000D pass from the class to the
+    # function. Everything else in that row is still compared.
+    assert old["s1000d-data-module"]["passes"] == ["s1000d.S1000dGraphBuilder"]
+    assert new["s1000d-data-module"]["passes"] == ["s1000d.data_module_graph"]
+    old["s1000d-data-module"]["passes"] = ["s1000d.data_module_graph"]
     # Eleven rows have moved in one field since the snapshot: the namespace of
     # ``target_ontology_class`` for the mesh and pcn rows, which named IRIs no
     # platform ontology declares. tests/test_kind_target_namespaces.py pins the
