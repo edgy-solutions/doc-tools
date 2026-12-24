@@ -1,0 +1,84 @@
+[
+  {
+    "base_extraction": {
+      "content": "",
+      "level": 0,
+      "node_id": "synthetic-sealant-bench-plan",
+      "page_start": 0,
+      "title": "Full Manufacturing Plan"
+    },
+    "domain_augmentation": {
+      "assessment": {
+        "outsourceable": true,
+        "proprietary_score": 0.5
+      },
+      "steps": [
+        {
+          "action_verb": "Weigh",
+          "consumables": [],
+          "estimated_duration_minutes": null,
+          "figure_references": [],
+          "hazard_class": null,
+          "instruction_text": "Weigh base then hardener at ten to one by weight.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "is_value_added": false,
+          "justification": "A check, not a change to the part.",
+          "material_and_hardware_slang": [],
+          "military_and_industry_standards": [],
+          "procedure_id": "0413",
+          "process_category": "Inspection",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "1",
+          "tooling": [
+            "Bench scale"
+          ]
+        },
+        {
+          "action_verb": "Clean",
+          "consumables": [
+            "Solvent",
+            "Lint-free cloth"
+          ],
+          "estimated_duration_minutes": 5,
+          "figure_references": [],
+          "hazard_class": null,
+          "instruction_text": "Solvent-wipe the seam hinge to latch and let it flash off.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "is_value_added": false,
+          "justification": "A check, not a change to the part.",
+          "material_and_hardware_slang": [],
+          "military_and_industry_standards": [],
+          "procedure_id": "0413",
+          "process_category": "Inspection",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "2",
+          "tooling": []
+        },
+        {
+          "action_verb": "Mix",
+          "consumables": [],
+          "estimated_duration_minutes": 1,
+          "figure_references": [],
+          "hazard_class": null,
+          "instruction_text": "Fold-mix the two parts on the card for a full minute.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "is_value_added": true,
+          "justification": "Mixing makes the sealant that goes on the part.",
+          "material_and_hardware_slang": [],
+          "military_and_industry_standards": [],
+          "procedure_id": "0413",
+          "process_category": "Transformation",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "3",
+          "tooling": []
+        }
+      ]
+    }
+  }
+]

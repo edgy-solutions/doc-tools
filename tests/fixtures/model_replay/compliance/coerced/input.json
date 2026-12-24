@@ -1,0 +1,30 @@
+{
+  "case": "coerced",
+  "plugin": "compliance",
+  "prompt": {
+    "file": "prompts/compliance_instructions.md",
+    "sha256": "5e64832e8c612be4d1cbc3bac5184ee37127fca628b397d588414614fababdfd"
+  },
+  "says": "Three sections whose responses only the parser's coercion reads; the third, one incomplete item and a sentence after the block, comes out with no rules at all.",
+  "schema": "model-replay-case/1",
+  "sections": [
+    {
+      "content": "Load the bench from the left. Twelve crates is the most a bench holds. Seal every crate before it goes on.",
+      "level": 1,
+      "page_start": 7,
+      "title": "Bench Loading"
+    },
+    {
+      "content": "A bench handler carries a card. The card is renewed once a year.",
+      "level": 2,
+      "page_start": 9,
+      "title": "Handler Cards"
+    },
+    {
+      "content": "Report a full bench to the stores lead. Report a broken seal at once.",
+      "level": 1,
+      "page_start": 10,
+      "title": "Bench Reports"
+    }
+  ]
+}

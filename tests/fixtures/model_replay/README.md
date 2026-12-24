@@ -1,0 +1,216 @@
+# Replay goldens
+
+Recorded model responses for the declared-pass steps. A step that moves a
+plugin's model call runs its new code against these recordings with
+`doc_tools.utils.model_replay` and must return what the old code returned.
+`tests/test_model_replay_goldens.py` proves each case is what it says it is.
+
+Every response, section, element, rule and step here is invented. Nothing
+was recorded from a model or from a document. No test calls a model; the
+generated client is used only for its offline parser.
+
+## Layout
+
+```
+model_replay/<plugin>/<case>/
+  input.json       what the plugin is given, and the prompt file the
+                   recording is keyed on (path and sha256 of its stripped text)
+  recording.json   the model calls that input makes, in order, in the
+                   format model_replay.Recording reads
+  expected.json    what the plugin returns, through model_replay.canonical
+                   (what run_leg keeps and compare_legs compares)
+  raises.json      instead of expected.json, for incomplete_recording only:
+                   the error compare_legs raises and its exact message
+```
+
+The test file holds each plugin's leg (`PLUGINS`), next to how the input
+becomes the calls' arguments:
+
+* **compliance**: one plugin instance, `augment` called on each section in
+  order, the list returned. One call per section, one DocumentNode per
+  section, in section order.
+* **maintenance**: `process_fulltext(full_text, doc_id, metadata, elements)`
+  with `LLM_NUM_CTX` set from the input. The elements are packed into chunks,
+  one call per chunk, and the steps of every chunk come back in ONE node
+  ("Full Procedure Outline", node_id = doc_id). The input carries the chunk
+  texts, typed by hand; the self-check proves they are whole elements, in
+  order, joined as the plugin joins them, and keys the calls on them without
+  running the plugin's chunker. The replay then proves the plugin chunks the
+  same way: a different chunk is a miss.
+* **manufacturing**: `process_fulltext(full_text, doc_id, elements=elements)`
+  with `LLM_NUM_CTX` set from the input, and `MANUFACTURING_OVERLAY_SPEC`
+  pointed at a temporary copy of the input's `overlay` (or unset when it is
+  `null`). Chunked as maintenance is, one call per chunk, ONE node ("Full
+  Manufacturing Plan", node_id = doc_id). The steps of every chunk come back
+  in chunk order; the assessment takes the highest `proprietary_score` and is
+  `outsourceable` if any chunk says so. Only three cases: 7f's nine cases in
+  `tests/fixtures/manufacturing_passes/` cover the rest (one chunk, a recorded
+  error, a missing call, the raw-text branches, an empty document, the
+  assessment merge and the builder's enum values).
+
+## The prompt is part of every key
+
+The plugin sends the canonical prompt file's text as an argument, so the
+prompt is in every call key. A change to the prompt file makes every call a
+miss. The self-check reads the prompt's sha first and fails with that reason,
+not with five misses. A prompt change is a change of expected output: it is
+handled like any other (below).
+
+The maintenance prompt is compiled before it is sent: `{{ procedure_id_format }}`
+and `{{ step_id_format }}` are replaced from the input's `metadata`. The sha is
+of the file before compiling; the key is of the compiled text. The
+manufacturing prompt is compiled the same way, but from the plugin's own fixed
+formats (`^\d{4}$` and `^\d+(?:\.\d+)*$`), not from any metadata.
+
+## Cases
+
+Four per plugin, plus one recording the harness must refuse. Maintenance,
+which passes a type builder to its call, adds `builder_field`, and four cases
+for the branches its element path does not reach. Manufacturing carries
+only `coerced`, `same_call_twice` and `builder_field`.
+
+| case | what it pins |
+| --- | --- |
+| `clean` | strict JSON, nothing else; the output is the response as given |
+| `coerced` | responses only the parser's coercion reads (see below) |
+| `recorded_error` | a call failed. compliance returns its fallback rule; maintenance skips the chunk and the other chunks' steps come through alone |
+| `same_call_twice` | two sections (or chunks) send the same text, with another call between; the two answers are served in recorded order |
+| `incomplete_recording` | the recording lacks the second call; `compare_legs` refuses with `RecordingMismatch` |
+| `builder_field` | maintenance: enum values that exist only because the plugin's type builder adds them. manufacturing: two fields (one per step, one per document) that exist only because the input's overlay spec adds them to the builder |
+| `fallback_to_raw_text`, `raw_text_fits`, `raw_text_chunked_one_error`, `raw_text_call_fails` | maintenance only: the raw-text branches (below) |
+
+### compliance / coerced
+
+Measured against the installed parser, offline. These are what the parser
+does, not rules anyone wrote:
+
+* Section 1, after a line of prose, in a fenced block, with single quotes,
+  trailing commas and one unquoted key: the hazard class `1.4` and the metric
+  `12` come out as the strings `"1.4"` and `"12"`; an absent optional field is
+  `null`; an unknown field is dropped; an item with no `rule_description` is
+  dropped; an item whose `rule_type` is `null` is dropped. Four items in, two
+  rules out.
+* Section 2: `rules` is a single object, not a list, and the response is cut
+  off inside the last string. The object is read as a one-rule list, and the
+  cut-off description is kept as it stands.
+* Section 3: a fenced block of two items, the second without a
+  `rule_description`, then a sentence after the block. **No rules come out,
+  the complete item included.** Without the sentence the complete item
+  survives; without the incomplete item it survives too (measured by hand).
+  The test checks the response with and without its sentence against the
+  parser, so a parser change that alters this shows here first.
+
+### maintenance / chunks
+
+The chunk size is `(LLM_NUM_CTX - 4000) * 3` characters. Every case pins
+`LLM_NUM_CTX`, because the chunk boundaries are in every key.
+
+* `clean`, `builder_field` and the raw cases that fit set `8192`: one chunk.
+* The other element cases set `4360`, a 1080-character chunk, and every
+  element is at least 540 characters long, so each element is its own chunk.
+* `raw_text_chunked_one_error` sets `4800`: 2400-character slices, each
+  starting 1400 characters after the one before (the overlap is
+  `max(1000, max_chars // 10)`).
+
+Never at or below `4333`: there `max_chars` is at most 1000, the raw chunker
+never advances, and a leg that fell back to raw text would hang rather than
+fail. That is a known defect, owed a fix; it is not recorded here. The
+self-check refuses such a case.
+
+### maintenance / raw text
+
+`input.json` names the path the calls take (`path`: `elements` or
+`raw_text`).
+
+* `fallback_to_raw_text`: one element has no text, so packing the elements
+  raises (`len(None)`) before any call. The plugin catches that and makes the
+  raw-text call instead. The test runs the global pass alone against an empty
+  recording to show it raises and calls nothing.
+* `raw_text_fits`: no elements; one call on the whole text.
+* `raw_text_chunked_one_error`: no elements, three overlapping slices; the
+  middle call failed, is skipped, and the other two chunks' steps come through.
+* `raw_text_call_fails`: no elements, one call, and it failed. The error is
+  not caught per call on this branch: it reaches the plugin's outer handler,
+  which returns `[]` and raises nothing.
+
+**The raw-text call passes no type builder.** The model's `"Visual"` and
+`"Organizational"` in `fallback_to_raw_text`, and its `"Visual"` in
+`raw_text_fits`, come out as `null`. The test checks this against the parser
+directly.
+
+### maintenance / coerced
+
+Measured against the installed parser, offline, with the plugin's type
+builder:
+
+* Chunk 1, after a line of prose, in a fenced block: `is_safety_critical`
+  `"true"` is read as `true`; `"15 minutes"` as `15`; `tooling` given as one
+  string as a one-item list; the lower-case enum values `"visual"` and
+  `"organizational"` as `"Visual"` and `"Organizational"`. A second step whose
+  `is_safety_critical` is `"yes"` is **dropped whole**. Two steps in, one out.
+* Chunk 2, with trailing commas: `12.5` minutes is read as `13`; figure
+  references `[3, "12A"]` as `["3", "12A"]`; a missing `consumables` as `[]`.
+  A second step with no `justification` is dropped. Two steps in, one out.
+* Chunk 3, in a bare fence: the enum values `"X-Ray"` and `"Field"`, which the
+  builder does not add, are read as `null`; the step is kept.
+
+### maintenance / builder_field
+
+`InspectionType` and `MaintenanceLevel` are dynamic enums with no values of
+their own; the plugin adds them with a type builder. The response is strict
+JSON using `"NDI"`, `"Depot"`, `"Dimensional"` and `"General Support"`. The
+replay passes the builder to the parser (`PASSED_TO_PARSE`), so they come out
+as given. The test parses the same response without the builder: every one
+of them is then `null`, and the steps are otherwise kept. A replay that lost
+the builder would turn these values to `null` without a word, which is what
+this case is for.
+
+### manufacturing / chunks
+
+`LLM_NUM_CTX` is `4360` in `coerced` and `same_call_twice` (max_chars 1080,
+so each element of 540 characters or more is its own chunk) and `8192` in
+`builder_field` (one chunk). Never at or below 4333, as for maintenance. 7f's
+own cases use 4100, which is below that floor; these do not.
+
+### manufacturing / coerced
+
+Measured against the installed parser, offline, with the plugin's type
+builder:
+
+* Chunk 1, after a line of prose, in a fenced block: `is_value_added`
+  `"true"` is read as `true`; `"20 minutes"` as `20`; `tooling` given as one
+  string as a one-item list; the lower-case enum values `"transformation"`
+  and `"journeyman"` as `"Transformation"` and `"Journeyman"`; the hazard
+  class `"Class 9"`, which the builder does not add, as `null` (the field is
+  optional); a missing `consumables` as `[]`. The score `"0.65"`, a string, is
+  read as `0.65`.
+* Chunk 2, with trailing commas: `12.5` minutes is read as `13`; figure
+  references `[3, "12A"]` as `["3", "12A"]`. A second step with no
+  `justification` is dropped. `outsourceable` `"true"` is read as `true`.
+* Chunk 3, in a bare fence: a step whose `process_category` is `"Painting"`,
+  which the builder does not add, is **dropped whole** (the field is
+  required); the next step is kept.
+* The merge: three steps out of six; the score is the highest, `0.65`; the
+  plan is outsourceable because chunk 2 says so.
+
+### manufacturing / builder_field
+
+The input's `overlay` is an invented overlay spec: one step field
+(`bench_station`) and one document field (`line_notes`). The leg writes it to
+a temporary file and points `MANUFACTURING_OVERLAY_SPEC` at it; the plugin's
+type builder then adds both fields. The response is strict JSON and also uses
+the builder's enum values (`"Hazmat 3"`, `"Critical Safety Hold"`,
+`"QC Inspector"`). The test runs the same recording without the overlay: the
+same steps come out, without either field.
+
+A step carries only step-scope overlay fields. The document field is on the
+document augmentation alone and on no step, not even as `null`. This is 7f's
+ruling of 2026-12-23, made in #297; before it, `coerce_extracted` put every
+overlay field on every step, so each step carried `line_notes: null`.
+
+## Changing a golden
+
+The declared-pass lane (7f) never edits these files. When a step changes an
+expected output on purpose, 7f sends the new expectation and its basis by
+packet, and the author (lane tr) re-authors the case. A golden that changes
+without that packet is a regression, not an update.

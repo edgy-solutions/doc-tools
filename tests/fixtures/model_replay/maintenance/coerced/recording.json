@@ -1,0 +1,32 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "59c3aafb5120"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "b66e9a297785a92e5115b029d6c7f336aa33602c02cf6dd0fe0d46a663cad826",
+      "response": "Two steps found.\n\n```json\n{\"steps\": [{\"procedure_id\": \"P-02\", \"step_id\": \"1\", \"instruction_text\": \"Fit the new bearing cartridge and torque its two bolts.\", \"action_verb\": \"Install\", \"tooling\": \"Torque wrench\", \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": \"visual\", \"maintenance_level\": \"organizational\", \"is_safety_critical\": \"true\", \"torque_spec\": \"Label value\", \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": \"15 minutes\", \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}, {\"procedure_id\": \"P-02\", \"step_id\": \"2\", \"instruction_text\": \"Look over the seal for a split or flat spot.\", \"action_verb\": \"Inspect\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": \"yes\", \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}]}\n```"
+    },
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "86023a0b9a51"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "14977b148d0141e94ab631f6bff77532d0b8568df14eb8e2037de4eafb4fab07",
+      "response": "{\"steps\": [{\"procedure_id\": \"P-02\", \"step_id\": \"3\", \"instruction_text\": \"Run the fans and listen for a tick at start-up.\", \"action_verb\": \"Test\", \"tooling\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": 12.5, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": [3, \"12A\"],}, {\"procedure_id\": \"P-02\", \"step_id\": \"4\", \"instruction_text\": \"Replace the grille clip if the grille rattles.\", \"action_verb\": \"Replace\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []},]}"
+    },
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "b6c45fe606b1"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "9e9587e3014c8f667ea55fc24472eb52e3732e2f31afd7a878f1e8d6e17fca7d",
+      "response": "```\n{\"steps\": [{\"procedure_id\": \"P-02\", \"step_id\": \"5\", \"instruction_text\": \"Check the airflow sensor reading against the door card.\", \"action_verb\": \"Check\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": \"X-Ray\", \"maintenance_level\": \"Field\", \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}]}\n```"
+    }
+  ],
+  "version": 1
+}

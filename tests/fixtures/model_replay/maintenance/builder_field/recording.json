@@ -1,0 +1,14 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "82b1a0e2c817"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "23aed699f96f623aecc5329e5d9f9c225d8589c285403c38c572e469c0a73117",
+      "response": "{\n  \"steps\": [\n    {\n      \"procedure_id\": \"P-05\",\n      \"step_id\": \"1\",\n      \"instruction_text\": \"Run a dye check on the hub.\",\n      \"action_verb\": \"Inspect\",\n      \"tooling\": [],\n      \"consumables\": [\n        \"Dye penetrant\"\n      ],\n      \"hazard_class\": null,\n      \"required_cert\": null,\n      \"standard_ref\": null,\n      \"inspection_type\": \"NDI\",\n      \"maintenance_level\": \"Depot\",\n      \"is_safety_critical\": false,\n      \"torque_spec\": null,\n      \"justification\": \"Routine handling.\",\n      \"estimated_duration_minutes\": null,\n      \"military_and_industry_standards\": [],\n      \"internal_part_numbers\": [],\n      \"figure_references\": []\n    },\n    {\n      \"procedure_id\": \"P-05\",\n      \"step_id\": \"2\",\n      \"instruction_text\": \"Measure the shaft play with the dial gauge.\",\n      \"action_verb\": \"Measure\",\n      \"tooling\": [\n        \"Dial gauge\"\n      ],\n      \"consumables\": [],\n      \"hazard_class\": null,\n      \"required_cert\": null,\n      \"standard_ref\": null,\n      \"inspection_type\": \"Dimensional\",\n      \"maintenance_level\": \"General Support\",\n      \"is_safety_critical\": false,\n      \"torque_spec\": null,\n      \"justification\": \"Routine handling.\",\n      \"estimated_duration_minutes\": null,\n      \"military_and_industry_standards\": [],\n      \"internal_part_numbers\": [],\n      \"figure_references\": []\n    }\n  ]\n}"
+    }
+  ],
+  "version": 1
+}
