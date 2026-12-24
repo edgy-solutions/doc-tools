@@ -3,7 +3,8 @@
 The one place that lists which contract is at which version. A contract is listed
 here when its `.md` file declares a version. `tests/test_contract_versions_listed.py`
 reads every `docs/contracts/*.md` and fails if this table and the files disagree,
-in either direction.
+in either direction, or if a contract file is in neither this table nor the list
+below, or in both.
 
 Two declaring forms are in use today, and the test accepts only these:
 

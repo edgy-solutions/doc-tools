@@ -55,3 +55,20 @@ def test_the_training_goldens_carry_the_listed_training_version():
     assert len(goldens) > 1
     for g in goldens:
         assert json.loads(g.read_text(encoding="utf-8"))["contract_version"] == want, g.name
+
+
+def _unversioned() -> list[str]:
+    text = (CONTRACTS / "README.md").read_text(encoding="utf-8")
+    para = re.search(r"^Contracts with no declared `contract_version`(.*?)(?:\n\s*\n|\Z)", text, re.S | re.M)
+    assert para, "README.md has no paragraph of contracts without a version"
+    return re.findall(r"`([a-z0-9]+(?:-[a-z0-9]+)*)`", para.group(1))
+
+
+def test_every_contract_file_is_in_exactly_one_place():
+    stems = {f.stem for f in CONTRACTS.glob("*.md") if f.name != "README.md"}
+    listed, unversioned = set(_listed()), _unversioned()
+    assert len(unversioned) == len(set(unversioned)), "a contract is named twice in the no-version list"
+    assert not (listed & set(unversioned)), f"in both places: {sorted(listed & set(unversioned))}"
+    assert listed | set(unversioned) == stems, (
+        f"missing: {sorted(stems - listed - set(unversioned))}, "
+        f"no such file: {sorted((listed | set(unversioned)) - stems)}")
