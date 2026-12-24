@@ -217,9 +217,10 @@ the builder's enum values (`"Hazmat 3"`, `"Critical Safety Hold"`,
 `"QC Inspector"`). The test runs the same recording without the overlay: the
 same steps come out, without either field.
 
-Measured, and pinned as the plugin does it today: every step also carries the
-document field, always `null`. `coerce_extracted` takes every overlay field,
-document scope included, and the step class has no such property.
+A step carries only step-scope overlay fields. The document field is on the
+document augmentation alone and on no step, not even as `null`. This is 7f's
+ruling of 2026-12-23, made in #297; before it, `coerce_extracted` put every
+overlay field on every step, so each step carried `line_notes: null`.
 
 ## Changing a golden
 

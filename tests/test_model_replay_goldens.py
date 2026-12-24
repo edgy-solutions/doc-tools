@@ -697,19 +697,19 @@ def test_manufacturing_builder_field_is_read_only_through_the_overlay():
     augmentation = expected[0]["domain_augmentation"]
     assert augmentation["steps"] and all(step[step_field] for step in augmentation["steps"])
     assert augmentation[document_field]
-    # The plugin puts every overlay field on every step, the document field
-    # included, where it is always null: the step class has no such property.
-    assert all(step[document_field] is None for step in augmentation["steps"])
+    # A step carries only step-scope overlay fields: the document field is on
+    # the document augmentation alone, not on any step, not even as null
+    # (7f's ruling on this case, 2026-12-23; #297).
+    assert all(document_field not in step for step in augmentation["steps"])
     recording = _recording("manufacturing", "builder_field")
     assert _strictly_json(recording.calls[0].response)
     said = json.loads(recording.calls[0].response)
     assert said[document_field] == augmentation[document_field]
-    assert said["steps"] == [{k: v for k, v in step.items() if k != document_field}
-                             for step in augmentation["steps"]]
+    assert said["steps"] == augmentation["steps"]
     bare = mr.run_leg(recording, _manufacturing_leg(case, overlay=None))
     assert bare.misses == () and bare.unused == ()
     without = json.loads(json.dumps(expected))
     del without[0]["domain_augmentation"][document_field]
     for step in without[0]["domain_augmentation"]["steps"]:
-        del step[step_field], step[document_field]
+        del step[step_field]
     assert mr.differing_paths(without, bare.output) == []
