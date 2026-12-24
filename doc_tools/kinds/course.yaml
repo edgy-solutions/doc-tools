@@ -10,6 +10,10 @@ passes:
   - training.baml::ExtractSectionConcepts
   - concepts.normalise
   - render.pages
+# The asset that parses the deck hands its elements to the passes, so the
+# vocabulary's fifth name, ``elements``, exists for this kind.
+supplies:
+  - elements
 outputs:
   - training:Course
 target_ontology_class: http://edgy-solutions.com/ontology/training#Course

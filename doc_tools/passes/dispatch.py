@@ -8,7 +8,11 @@ THE CONTRACT IS A VOCABULARY, BOUND BY PARAMETER NAME
 -----------------------------------------------------
 A pass declares what it consumes by naming parameters out of
 :class:`PassContext`'s fields (``pages``, ``text``, ``raw_bytes``, ``doc_id``).
-Those four names ARE the contract. They are deliberately format-neutral: no
+Those four names ARE the contract, and every document has them. A fifth,
+``elements`` (the parsed elements of a deck), exists only for a kind whose kind
+file lists it under ``supplies``: the asset that parses the document provides it.
+For any other kind a pass asking for ``elements`` is a contract error like any
+unknown parameter. They are deliberately format-neutral: no
 ``export_text``, no ``xml_bytes``. A pass joins the vocabulary or it is refused.
 
 NEEDS, AND THE FIFTH STATUS
@@ -61,7 +65,7 @@ import copy
 import importlib
 import inspect
 from dataclasses import dataclass, fields
-from typing import Mapping
+from typing import Collection, Mapping
 
 from doc_tools.utils.content_kind import UNBUILT_PASSES, _lookup
 from doc_tools.utils.pass_names import (  # noqa: F401
@@ -80,9 +84,13 @@ class PassContext:
     text: str = ""
     raw_bytes: bytes = b""
     doc_id: str = ""
+    #: The parsed elements, a tuple of dicts. ``None`` means "not supplied".
+    #: Only a kind whose kind file declares ``supplies: [elements]`` has it.
+    elements: tuple[dict, ...] | None = None
 
     def bindings(self) -> Mapping[str, object]:
-        """The vocabulary as a plain mapping; a new field needs no dispatcher edit."""
+        """Every field as a plain mapping; a new field needs no dispatcher edit.
+        Which of them a pass may see is decided by ``_vocabulary``."""
         return {f.name: getattr(self, f.name) for f in fields(self)}
 
 
@@ -124,6 +132,17 @@ def resolve_python_pass(dotted: str) -> list[tuple[str, object]] | None:
 # ---------------------------------------------------------------------------
 # Dispatch
 # ---------------------------------------------------------------------------
+
+def _vocabulary(ctx: PassContext, elements_supplied: bool | None) -> dict[str, object]:
+    """The names a pass may bind from ``ctx``. ``elements`` is in only when the
+    kind supplies it; with no kind (``None``), when the context carries it."""
+    vocab = dict(ctx.bindings())
+    if elements_supplied is None:
+        elements_supplied = ctx.elements is not None
+    if not elements_supplied:
+        vocab.pop("elements", None)
+    return vocab
+
 
 def _bind(dotted: str, modname: str, fn, vocab: Mapping[str, object],
           params: Mapping[str, object] | None = None,
@@ -194,12 +213,14 @@ def _bind(dotted: str, modname: str, fn, vocab: Mapping[str, object],
 def run_pass(dotted: str, ctx: PassContext, *,
              params: Mapping[str, object] | None = None,
              inputs: Mapping[str, object] | None = None,
-             id: str = "") -> PassResult:
+             id: str = "", elements_supplied: bool | None = None) -> PassResult:
     """Run one declared pass. Contract defects raise; document defects record.
 
     ``params`` are the parameters the kind file set for this use of the pass;
     ``inputs`` are the values of the earlier passes it needs, by parameter
     name; ``id`` is what the kind calls it, and defaults to the pass's name.
+    ``elements_supplied`` is whether the kind supplies ``elements``; None (no
+    kind) means it is bound when the context carries it.
     """
     id = id or dotted
     # Not run: never resolved and never called. Parameters or inputs given to
@@ -237,7 +258,8 @@ def run_pass(dotted: str, ctx: PassContext, *,
         raise PassContractError(
             f"pass {dotted!r} (module {modname}) is not callable")
 
-    kwargs = _bind(dotted, modname, fn, ctx.bindings(), params, inputs)
+    kwargs = _bind(dotted, modname, fn, _vocabulary(ctx, elements_supplied),
+                   params, inputs)
     try:
         value = fn(**kwargs)
     except PassContractError:
@@ -247,17 +269,48 @@ def run_pass(dotted: str, ctx: PassContext, *,
     return PassResult(name=dotted, id=id, status="ok", value=value)
 
 
-def run_passes_for_kind(kind: str, ctx: PassContext) -> tuple[PassResult, ...]:
+def run_passes_for_kind(kind: str, ctx: PassContext, *,
+                        only: Collection[str] | None = None) -> tuple[PassResult, ...]:
     """Run every pass the kind's row declares, in declared order.
 
     The row documents its order as meaningful, so it is preserved. An unknown
     kind raises: no default is invented (invincible-agent ADR-0021).
+
+    A kind that supplies ``elements`` must be given them: ``ctx.elements`` of
+    None raises, because the asset broke its own declaration.
+
+    ``only`` runs just the steps whose id it lists, in declared order; every
+    other step is not resolved, not called and not in the result. An id the kind
+    does not have raises, and so does a listed step that needs an unlisted one.
+    It exists because course's render and normalise passes take inputs no
+    vocabulary name supplies yet and wait for step 6 of the declared-passes plan;
+    remove it then.
     """
     entry = _lookup(kind)
     if entry is None:
         raise PassContractError(f"unknown content kind {kind!r}; no default is invented")
+    supplied = "elements" in entry.supplies
+    if supplied and ctx.elements is None:
+        raise PassContractError(
+            f"kind {kind!r} supplies 'elements' but the context carries none")
+    steps = entry.pass_steps()
+    if only is not None:
+        wanted = set(only)
+        known = {step.id for step in steps}
+        if wanted - known:
+            raise PassContractError(
+                f"kind {kind!r} has no pass with the id {sorted(wanted - known)}; "
+                f"its ids are {sorted(known)}")
+        for step in steps:
+            if step.id in wanted:
+                for _, source in step.needs:
+                    if source not in wanted:
+                        raise PassContractError(
+                            f"pass {step.id!r} of kind {kind!r} needs {source!r}, "
+                            f"which is not among the passes asked for")
+        steps = tuple(step for step in steps if step.id in wanted)
     done: dict[str, PassResult] = {}
-    for step in entry.pass_steps():
+    for step in steps:
         inputs: dict[str, object] = {}
         missing = ""
         for pname, source in step.needs:
@@ -279,5 +332,6 @@ def run_passes_for_kind(kind: str, ctx: PassContext) -> tuple[PassResult, ...]:
                                        status="skipped", error=missing)
         else:
             done[step.id] = run_pass(step.uses, ctx, params=copy.deepcopy(dict(step.params)),
-                                     inputs=inputs, id=step.id)
+                                     inputs=inputs, id=step.id,
+                                     elements_supplied=supplied)
     return tuple(done.values())
