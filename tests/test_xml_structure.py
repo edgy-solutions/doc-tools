@@ -273,6 +273,38 @@ def test_an_unlisted_element_named_like_a_step_is_refused(name):
     assert info.value.checks == ["unknown_step"]
 
 
+_NUMBERED_STEPS = (
+    "<step1>\n<para>first action</para>\n"
+    "<warning><para>mind the edge</para></warning>\n"
+    "<step2><para>nested action</para></step2>\n</step1>\n"
+    "<step1><para>second action</para></step1>"
+)
+
+
+def test_numbered_step_names_are_refused_not_read_as_zero_steps():
+    raw = _wrap(_NUMBERED_STEPS)
+    assert source_counts(raw)["unknown_step"] == 3
+    with pytest.raises(ConservationError) as info:
+        extract_xml_structure(raw, DOC)
+    assert [v.got for v in info.value.violations if v.check == "unknown_step"] == [3]
+
+
+@pytest.mark.parametrize("name", ["step1", "step10", "Step1", "STEP2"])
+def test_every_step_then_digits_name_is_refused_in_any_case(name):
+    """M3 says "step followed by digits", and the arm's other clause folds
+    case, so more than one digit and any case refuse too. A stage-1 reader
+    that stopped refusing one of these would read zero steps silently
+    (rev-a, Z4 and Z5 on #298)."""
+    raw = _wrap(f"<{name}><para>x</para></{name}>")
+    assert source_counts(raw)["unknown_step"] == 1
+
+
+@pytest.mark.parametrize("name", ["stepping", "steps", "stepX", "xstep1", "step1a"])
+def test_the_numbered_step_arm_is_no_broader_than_ruled(name):
+    raw = _wrap(f"<{name}><para>x</para></{name}>")
+    assert source_counts(raw)["unknown_step"] == 0
+
+
 def test_a_multi_line_start_tag_cites_the_line_it_opens_on_and_its_closing_line():
     raw = (b"<dmodule>\n<procedure>\n<proceduralStep\n    id=\"a\"\n    other=\"b\">\n"
            b"<para>text</para>\n</proceduralStep>\n</procedure>\n</dmodule>\n")
