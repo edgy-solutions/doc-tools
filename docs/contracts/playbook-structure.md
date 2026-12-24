@@ -386,6 +386,30 @@ The text is still in the section's chunk; it is not a warning piece:
 - `**Warning:**` on a line that does not start a paragraph.
 - `**Important:**` and every other bold label except `**Danger:**`.
 
+**Graph names proposed by the invincible-agent reader, not ruled.** A
+read-only reader of stored pieces has been drafted in invincible-agent and is
+wired to nothing. No writer stores a piece, so none of these names is written
+by any code here. The writer's contract change will rule them. Until then the
+list is a starting point, not a commitment:
+
+- the edge `ATTACHES_TO`, from a warning to the step, procedure or section it
+  attaches to;
+- the edge `CONFLICTS_WITH`;
+- the label `Piece` on every piece, beside its kind label;
+- the label `CanonicalTool` for the shared tool node, beside the existing
+  `CanonicalConcept`;
+- the node property `id` for the piece's id. Today the row calls it
+  `piece_id`, so a writer that stores only `piece_id` is invisible to the
+  reader;
+- `CONTAINS_STEP` from a step to its sub-step as well as from a procedure to
+  a step. A sub-step's `parent_id` is its step today; the edge between them is
+  not named anywhere.
+
+The reader takes the edges `REQUIRES_PROCEDURE`, `CONTAINS_STEP`,
+`REQUIRES_TOOL`, `ALIGNS_TO` and `HAS_CHUNK` from what the plugins write today
+(section 2). The tool those plugins attach is a shared `:Tool` node, which
+this contract does not allow for a playbook: a playbook's tool is a mention.
+
 ### Known gaps in the rules
 
 - **Steps laid out as a table are not found.** tr's chunk fixture 01 has one.
