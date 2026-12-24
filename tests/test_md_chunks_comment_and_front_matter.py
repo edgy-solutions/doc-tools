@@ -27,7 +27,7 @@ def _load(stem):
 
 
 def test_the_fixture_set_is_present():
-    assert len(STEMS) == 7
+    assert len(STEMS) == 8
 
 
 @pytest.mark.parametrize("stem", STEMS)

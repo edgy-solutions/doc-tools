@@ -16,7 +16,7 @@ those five files do not exercise:
 `<stem>.structure.json` is the generated golden for one file: each rule-found
 piece with its kind, id, parent, 1-based inclusive line span and attributes,
 and the text of each step, warning and term. There is one for each of the
-three files here and for each of tr's seven chunk fixtures in
+three files here and for each of tr's eight chunk fixtures in
 `../playbook_quality/`.
 
 These goldens were generated from the extractor and then read line by line, so

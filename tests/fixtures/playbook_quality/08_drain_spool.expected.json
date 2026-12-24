@@ -1,0 +1,122 @@
+{
+  "schema": "playbook-quality-fixture/1",
+  "fixture": "08_drain_spool.md",
+  "md_sha256": "97c64382ddeafa19498f9ea8dc55d1fb542d6c481321dd54fa101b6cadbc43c3",
+  "repo_path": "runbooks/08_drain_spool.md",
+  "doc_id": "playbooks.runbooks/08_drain_spool",
+  "title": "08_drain_spool",
+  "probes": [
+    "a paragraph of two lines over ---",
+    "*** over ---",
+    "an underline with nothing above it (--- and === after a blank line)"
+  ],
+  "outcome": "chunks",
+  "headings": [
+    {
+      "line": 1,
+      "level": 1,
+      "heading": "Drain the spool",
+      "path": [
+        "Drain the spool"
+      ],
+      "own_prose": true
+    },
+    {
+      "line": 8,
+      "level": 2,
+      "heading": "Before you start",
+      "path": [
+        "Drain the spool",
+        "Before you start"
+      ],
+      "own_prose": true
+    },
+    {
+      "line": 22,
+      "level": 2,
+      "heading": "After the drain",
+      "path": [
+        "Drain the spool",
+        "After the drain"
+      ],
+      "own_prose": true
+    }
+  ],
+  "chunks": [
+    {
+      "kind": "heading",
+      "lines": [
+        1,
+        6
+      ],
+      "heading": "Drain the spool",
+      "heading_path": [
+        "Drain the spool"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        8,
+        20
+      ],
+      "heading": "Before you start",
+      "heading_path": [
+        "Drain the spool",
+        "Before you start"
+      ]
+    },
+    {
+      "kind": "heading",
+      "lines": [
+        22,
+        25
+      ],
+      "heading": "After the drain",
+      "heading_path": [
+        "Drain the spool",
+        "After the drain"
+      ]
+    }
+  ],
+  "not_headings": [
+    {
+      "line": 5,
+      "why": "the second line of a two-line paragraph over ---: the line above it is paragraph text too, so it and its --- stay prose (this build's choice)"
+    },
+    {
+      "line": 13,
+      "why": "*** is a rule across the page, so *** over --- is two rules"
+    },
+    {
+      "line": 17,
+      "why": "a blank line: nothing above the --- at line 18 to make a heading"
+    },
+    {
+      "line": 19,
+      "why": "a blank line: nothing above the === at line 20 to make a heading"
+    }
+  ],
+  "rulings": [
+    {
+      "case": "a paragraph of two lines followed by --- (lines 4-6)",
+      "expected": "no heading: the paragraph and its --- are prose in the chunk of the heading above them",
+      "basis": "md_chunks module docstring (code, not the contract)"
+    },
+    {
+      "case": "*** over --- (lines 13-14)",
+      "expected": "no heading: both lines are rules across the page, prose in the chunk of the heading above them",
+      "basis": "contract §3"
+    },
+    {
+      "case": "an underline after a blank line (--- at line 18, === at line 20)",
+      "expected": "no heading: the heading line must not be blank; each underline is prose in the chunk of the heading above it",
+      "basis": "contract §3"
+    },
+    {
+      "case": "setext headings (lines 1-2, 8-9, 22-23)",
+      "expected": "headings: level 1 for =, level 2 for -, and the underline is part of the heading (in the chunk's text, not the heading's own prose)",
+      "basis": "contract §3"
+    }
+  ]
+}

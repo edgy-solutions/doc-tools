@@ -151,7 +151,7 @@ def test_no_point_in_trs_files_is_unruled_beyond_the_ones_the_contract_ruled():
 
 
 # --------------------------------------------------------------------------
-# This lane's goldens: the extractor's output on tr's seven chunk fixtures and
+# This lane's goldens: the extractor's output on tr's eight chunk fixtures and
 # on three files of its own, generated and then read line by line.
 # --------------------------------------------------------------------------
 
@@ -159,7 +159,7 @@ def test_every_fixture_has_a_golden():
     mds = sorted(p for d in (QUALITY, RULES) for p in d.glob("*.md")
                  if p.name != "README.md")
     assert [p.stem for p in mds] == sorted(g.name[: -len(".structure.json")] for g in GOLDENS)
-    assert len(mds) == 10
+    assert len(mds) == 11
 
 
 @pytest.mark.parametrize("golden", GOLDENS, ids=lambda g: g.name.split(".")[0])
@@ -475,7 +475,7 @@ def test_conservation_holds_on_every_fixture():
         text = _read(md)
         assert check_conservation(text, ms._extract(text, _doc_id(md), md.stem)) == []
         seen += 1
-    assert seen == 14
+    assert seen == 15
 
 
 def _without(pieces, kind, index=0):

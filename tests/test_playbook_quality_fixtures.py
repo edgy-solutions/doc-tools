@@ -122,6 +122,16 @@ def _is_paragraph_text(src):
     )
 
 
+def _underlined(lines):
+    """1-based lines directly above an underline-shaped line, outside front
+    matter and fences: each one a setext rule either reads as a heading or not."""
+    blocked = _front_matter_and_fenced_lines(lines)
+    return [
+        n for n in range(1, len(lines))
+        if SETEXT_UNDERLINE.match(lines[n]) and n not in blocked and n + 1 not in blocked
+    ]
+
+
 def _setext_headings(lines):
     """{line: level} for the setext titles contract §3 rules (RULED 2026-12-22).
 
@@ -130,14 +140,10 @@ def _setext_headings(lines):
     Also applied: the build's unruled choice that the line above the text line is
     not paragraph text, so a paragraph of two or more lines over `---` is prose.
     """
-    blocked = _front_matter_and_fenced_lines(lines)
-    shaped = [
-        n for n in range(1, len(lines))
-        if SETEXT_UNDERLINE.match(lines[n]) and n not in blocked and n + 1 not in blocked
-    ]
+    shaped = _underlined(lines)
     if not shaped:
         return {}
-    blocked |= _comment_only_lines(lines)
+    blocked = _front_matter_and_fenced_lines(lines) | _comment_only_lines(lines)
     found = {}
     for n in shaped:
         above = lines[n - 2] if n > 1 else ""
@@ -151,7 +157,7 @@ def _setext_headings(lines):
 def test_every_fixture_has_an_expectation_and_the_set_is_the_one_documented():
     mds = sorted(p.stem for p in HERE.glob("*.md") if p.name != "README.md")
     assert mds == STEMS
-    assert len(STEMS) == 7
+    assert len(STEMS) == 8
     readme = (HERE / "README.md").read_text(encoding="utf-8")
     for stem in STEMS:
         assert f"`{stem}`" in readme, stem
@@ -215,6 +221,11 @@ def test_every_expected_heading_is_on_its_line_verbatim(stem):
     for n, src in enumerate(lines, 1):
         if ATX.match(src) or n in setext:
             assert n in by_line or n in not_heads, (stem, n)
+    # And every line directly above an underline is decided, as a heading or as
+    # a line not read as one, so an entry the test's own setext reading does
+    # not need (the build's choice, a rule, a blank line) is still held.
+    for n in _underlined(lines):
+        assert n in by_line or n in not_heads, (stem, n)
 
 
 @pytest.mark.parametrize("stem", STEMS)
