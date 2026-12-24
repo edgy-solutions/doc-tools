@@ -73,6 +73,7 @@ def test_plane_imports_match_the_pinned_allowlist():
 def test_collector_finds_absolute_and_relative_imports():
     src = (
         "import json\n"
+        "import doc_tools.utils.plain\n"
         "from doc_tools.utils.extra import thing\n"
         "from ..utils.other import x\n"
         "from . import sibling\n"
@@ -82,4 +83,5 @@ def test_collector_finds_absolute_and_relative_imports():
         "doc_tools.assets.sibling",
         "doc_tools.utils.extra",
         "doc_tools.utils.other",
+        "doc_tools.utils.plain",
     ]
