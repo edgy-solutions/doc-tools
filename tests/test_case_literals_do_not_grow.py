@@ -9,9 +9,18 @@ new one appears.
 
 WHAT IS COUNTED. Every comparison (``==``, ``!=``, ``in``, ``not in``) in
 ``doc_tools/`` (the generated ``baml_client`` excluded) with a string literal,
-or a tuple, list or set of them, that is a CASE NAME: a ``KIND_MAPPING`` key or a
-``domain_type`` of one of its rows, read from the registry at test time, so a new
-row is covered with no edit here. Each literal counts once per comparison.
+or a tuple, list or set holding one, that is a CASE NAME: a ``KIND_MAPPING`` key
+or a ``domain_type`` of one of its rows, read from the registry at test time, so a
+new row is covered with no edit here. Each literal counts once per comparison. A
+mixed collection counts its string elements (``k in ("pcn", None)`` counts
+``pcn``). A ``match`` statement is a comparison too: each ``case "pcn":`` value
+pattern counts once, including each arm of ``case "pcn" | "pdn":``.
+
+WHAT IS NOT COUNTED. A case name the source builds rather than writes
+(``"p" + "cn"``, an f-string, a name read from a variable or a constant defined
+elsewhere), and a comparison through a method (``k.startswith("pcn")``,
+``{"pcn": ...}.get(k)``). An AST census sees literals, not values; those forms
+are left to review.
 
 WHY PER LITERAL, NOT PER FILE. The declared-passes slices move this dispatch code
 between modules. A per-file count would fail every such move; a package-wide
@@ -61,9 +70,9 @@ def case_names():
 def _literals(node):
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return [node.value]
-    if isinstance(node, (ast.Tuple, ast.List, ast.Set)) and node.elts and all(
-            isinstance(e, ast.Constant) and isinstance(e.value, str) for e in node.elts):
-        return [e.value for e in node.elts]
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return [e.value for e in node.elts
+                if isinstance(e, ast.Constant) and isinstance(e.value, str)]
     return []
 
 
@@ -71,6 +80,9 @@ def sites(source, names):
     """(lineno, literal) for each case literal in each comparison of ``source``."""
     found = []
     for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.MatchValue):
+            found += [(node.lineno, name) for name in _literals(node.value) if name in names]
+            continue
         if not isinstance(node, ast.Compare):
             continue
         if not all(isinstance(op, (ast.Eq, ast.NotEq, ast.In, ast.NotIn)) for op in node.ops):
@@ -127,3 +139,31 @@ def test_the_walker_counts_each_comparison_form_once_per_literal():
     )
     assert sites(src, names) == [(1, "pcn"), (2, "training"), (3, "pcn"), (3, "pdn"),
                                  (4, "training"), (7, "pcn")]
+
+
+def test_the_walker_counts_a_mixed_collection_and_a_match_case():
+    names = {"pcn", "pdn", "training"}
+    src = (
+        'a = kind in ("pcn", None)\n'
+        'b = kind not in [0, "training", "other"]\n'
+        'match kind:\n'
+        '    case "pdn":\n'
+        '        pass\n'
+        '    case "pcn" | "training":\n'
+        '        pass\n'
+        '    case "other":\n'
+        '        pass\n'
+    )
+    assert sorted(sites(src, names)) == [(1, "pcn"), (2, "training"), (4, "pdn"),
+                                         (6, "pcn"), (6, "training")]
+
+
+def test_the_walker_does_not_count_a_built_name_or_a_method_call():
+    # The named limit, pinned so that a change to it is a deliberate one.
+    names = {"pcn"}
+    src = (
+        'a = kind == "p" + "cn"\n'
+        'b = kind == f"{p}cn"\n'
+        'c = kind.startswith("pcn")\n'
+    )
+    assert sites(src, names) == []
