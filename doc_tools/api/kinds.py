@@ -102,11 +102,15 @@ HELD_OUT = {
         ),
         "ruled": "2026-10-16",
     },
-    #: `playbook` IS HELD AGAIN, RULED 2026-12-12. Retrieval is its purpose and
-    #: retrieval has no caller: no asset clones a repository of playbooks, no
-    #: job or sensor names the kind, and no revision is recorded
-    #: (docs/contracts/playbook-kind.md, section 2, still owed). The door was
-    #: advertising a kind nothing could deliver.
+    #: `playbook` IS HELD AGAIN, RULED 2026-12-12. Retrieval is its purpose and,
+    #: when the hold was ruled, nothing could deliver one: no asset cloned a
+    #: repository of playbooks and no revision was recorded. Since 2026-12-15
+    #: the source is built (docs/contracts/playbook-kind.md, section 2):
+    #: `ingest_playbook_repo` clones, scans and records the revision, and
+    #: `playbook_ingest_job` is registered. Nothing launches that job (no
+    #: sensor, no schedule) and it has never run, so the hold stands until one
+    #: measured run -- the reason below says so (corrected 2026-12-22,
+    #: architect).
     #:
     #: HISTORY, kept because the failure mode is the reusable part. First held
     #: by 7f on 2026-11-07: building the chunker made the pass resolve, so arm
@@ -117,11 +121,15 @@ HELD_OUT = {
     #: does -- which is how a kind with a pass and no way in stayed advertised
     #: for five weeks.
     "playbook": {
-        "reason": "no asset, job or sensor delivers a playbook to the pipeline",
+        "reason": (
+            "the playbook source is built but has never run: no sensor or "
+            "schedule launches it, and no playbook has been ingested"
+        ),
         "evidence": (
-            "the pass and the plugin resolve, but the only clone sites in the "
-            "tree serve other assets, nothing names the kind as a run's "
-            "domain, and no playbook has been ingested through this path"
+            "the pass and the plugin resolve, and the clone asset "
+            "(ingest_playbook_repo, which records the resolved revision) is "
+            "registered as playbook_ingest_job, but nothing launches that job "
+            "and no measured run exists"
         ),
         "unblocks_when": (
             "a clone asset with a recorded revision feeds markdown files "
