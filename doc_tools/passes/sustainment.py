@@ -1,5 +1,5 @@
 """Sustainment rule passes: ``sustainment.categories``, ``sustainment.text_layer``
-and ``sustainment.parts_normalize``.
+``sustainment.parts_normalize`` and ``sustainment.review_items``.
 
 ``categories`` is the failed-header category recovery; ``text_layer`` is the
 text-layer health assessment, the first rung of the sustainment ladder;
@@ -102,4 +102,42 @@ def normalize_stats(result: RuleResult) -> dict:
                       ("parts_collapsed_no_mpn", "collapsed_no_mpn")):
         if v[name]:
             out[key] = v[name]
+    return out
+
+
+def review_items(header, parts, index, ocr_text_norm) -> RuleResult:
+    """The review items and the informational count cross-check.
+
+    Wraps ``sustainment_merge.build_review_items`` and then
+    ``sustainment_merge.validate_count``, in that order, and copies no rule.
+    The count note is informational: it never sets review (the plugin's comment
+    says why). ``anomalies`` stays empty in this slice; which of these belong in
+    anomalies is for the ``when`` slice. None of the four parameters is in the
+    document vocabulary, so the dispatcher binds them through ``inputs``.
+    """
+    items, item_reasons = sustainment_merge.build_review_items(
+        header, parts, index, ocr_text_norm)
+    cnt = sustainment_merge.validate_count(header, len(parts))
+    return RuleResult(values=(("items", tuple(items)),
+                              ("reasons", tuple(item_reasons)),
+                              ("count_note", cnt)),
+                      anomalies=())
+
+
+def review_item_list(result: RuleResult) -> list:
+    """The review items, in order, as a list."""
+    return list(dict(result.values)["items"])
+
+
+def count_note(result: RuleResult):
+    """The informational count note, or None."""
+    return dict(result.values)["count_note"]
+
+
+def review_reasons(result: RuleResult) -> list:
+    """The item reasons, then the count note if truthy: what the plugin appends."""
+    out = list(dict(result.values)["reasons"])
+    note = count_note(result)
+    if note:
+        out.append(note)
     return out

@@ -56,7 +56,7 @@ from doc_tools.utils import parts_text_list
 from doc_tools.utils import witness_regions
 from doc_tools.utils.sustainment_merge import (
     header_to_dict, part_to_dict,
-    build_review_items, validate_count, empty_header,
+    empty_header,
 )
 
 # Telemetry (invincible-agent ADR-0038) — the thin seam lives in doc_tools.telemetry so the mapping
@@ -2467,20 +2467,18 @@ class SustainmentPlugin(AugmentationPlugin):
             needs_review = True
 
         # ---- Validation + review payload ----
-        items, item_reasons = build_review_items(header_d, parts_d, index, ocr_norm)
-        reasons += item_reasons
-        cnt = validate_count(header_d, len(parts_d))
-        if cnt:
-            # INFORMATIONAL ONLY — deliberately does NOT set needs_review.
-            # This cross-check reads the LLM-GENERATED summary, so its input varies run to
-            # run for the SAME document: onsemi PD26044X1 reviewed fine once, then failed
-            # later with nothing about the document changed. A gate whose input is
-            # nondeterministic produces FLAKY refusals, and its two observed firings in
-            # production were BOTH false positives (a part number's digits, then a year).
-            # So it degrades to a note a human can read in review_reasons, never a flag.
-            # A real under-extraction check wants a DETERMINISTIC reference — extracted rows
-            # vs the parts TABLE's row count (structure vs structure), not prose vs structure.
-            reasons.append(cnt)
+        review_pass = sustainment_passes.review_items(header_d, parts_d, index, ocr_norm)
+        items = sustainment_passes.review_item_list(review_pass)
+        # The count note in review_reasons is INFORMATIONAL ONLY: deliberately does NOT set needs_review.
+        # This cross-check reads the LLM-GENERATED summary, so its input varies run to
+        # run for the SAME document: one notice reviewed fine once, then failed
+        # later with nothing about the document changed. A gate whose input is
+        # nondeterministic produces FLAKY refusals, and its two observed firings in
+        # production were BOTH false positives (a part number's digits, then a year).
+        # So it degrades to a note a human can read in review_reasons, never a flag.
+        # A real under-extraction check wants a DETERMINISTIC reference — extracted rows
+        # vs the parts TABLE's row count (structure vs structure), not prose vs structure.
+        reasons += sustainment_passes.review_reasons(review_pass)
         # `or reasons` REMOVED (2026-07-29): it promoted EVERY diagnostic — including notes the
         # code deliberately declines to flag on (the "no Table element detected" instrumentation
         # above explicitly sets no flag, then this line set it anyway) — into a doc-level review
