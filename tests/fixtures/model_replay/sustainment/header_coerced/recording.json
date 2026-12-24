@@ -1,0 +1,14 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "doc": "6f3a962a790f",
+        "system_instructions": "ff9382071e1e"
+      },
+      "function": "ExtractHeader",
+      "key": "ccbf15f92cc4f77fd2a3213d8c6c8910046544417af3492f37f9043e6c443370",
+      "response": "Here is the notice header.\n{\n \"doc_id\": \"PCN-SYN-0001\",\n \"doc_type\": \"PCN\",\n \"revision\": \"B\",\n \"pub_date\": \"2031-03-14\",\n \"pub_date_source\": \"2031-03-14\",\n \"mfr\": \"SYN-Meridian Fictional Works\",\n \"mfr_source\": \"SYN-Meridian Fictional Works\",\n \"mfr_parent\": null,\n \"mfr_parent_source\": null,\n \"categories\": [\n  \"Material\"\n ],\n \"summary\": \"An invented plating material change.\",\n \"doc_level_ltb_date\": null,\n \"doc_level_ltb_date_source\": null,\n}\nThat is all the document states."
+    }
+  ],
+  "version": 1
+}

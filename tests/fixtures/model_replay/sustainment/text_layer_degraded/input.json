@@ -1,0 +1,49 @@
+{
+  "attempts": 1,
+  "case": "text_layer_degraded",
+  "doc_id": "syn-drop-0001",
+  "elements": [
+    {
+      "text": "SYN Process Change Noce",
+      "type": "Title"
+    },
+    {
+      "text": "Noce Number: PCN-SYN-0001",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Manufaurer: SYN-Meridian ional Works",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Revision: B",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Publicaon Date: 2031-03-14",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "The faory will change the plang material used on the conneor housing. The r aon of the assembly line will amp a diin marking after the nal inspeion, and the other aons are not aeed.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Cuomers can reque the qualicaon report. The eeive t, form and funion of the xture ay conant after this modicaon, and the a will conrm the teing results with a wrien atement. Oice a oer further informaon in the aached leer.",
+      "type": "NarrativeText"
+    }
+  ],
+  "env": {
+    "DOC_TOOLS_VERSION": "doc-tools@golden",
+    "HEADER_REQUEST_TIMEOUT_MS": "90000",
+    "LLM_NUM_CTX": "8192"
+  },
+  "full_text": "SYN Process Change Notice\n\nNotice Number: PCN-SYN-0001\n\nManufacturer: SYN-Meridian Fictional Works\n\nRevision: B\n\nPublication Date: 2031-03-14\n\nThe factory will change the plating material used on the connector housing. The first station of the assembly line will stamp a distinct marking after the final inspection, and the other stations are not affected.\n\nCustomers can request the qualification report. The effective fit, form and function of the fixture stay constant after this modification, and the staff will confirm the testing results with a written statement. Office staff offer further information in the attached letter.",
+  "metadata": null,
+  "plugin": "sustainment",
+  "prompt": {
+    "file": "prompts/sustainment_header_instructions.md",
+    "sha256": "96035b985bafc2c79d1c4fd37bc9881d6b0dfd8417530d5ea845bc022129357d"
+  },
+  "says": "The header_clean notice with every ligature pair lost from the elements.",
+  "schema": "model-replay-case/1"
+}
