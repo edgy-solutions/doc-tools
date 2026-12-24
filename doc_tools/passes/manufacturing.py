@@ -5,7 +5,10 @@ unchanged: same patterns, same normalisation, same ordering and
 de-duplication, same anomalies. These fill the pattern and lookup fields that
 a regex does better than a reasoning model.
 
-Every pass takes ``text`` (the dispatcher's vocabulary) and returns a
+Every pass takes ``text`` OR ``elements`` (the dispatcher's vocabulary) and
+returns a ``RuleResult``. ``elements`` is a sequence of dicts, parsed elements
+in the unstructured style: ``type``, ``text``, ``element_id``,
+``metadata.page_number`` and ``metadata.image_path``. The result is a
 ``RuleResult``: its values AND its anomalies. An anomaly is a token that
 matched a known prefix but is malformed; it is reported for review, never
 dropped silently.
@@ -13,15 +16,18 @@ dropped silently.
 TUNABLES. A kind file may set only what ``python_pass_parameters`` can read:
 literal keyword defaults. The family and pattern lists (``STANDARD_FAMILIES``,
 ``PART_NUMBER_PATTERNS``, ``HAZARD_PATTERNS``, ``DURATION_PATTERN``,
-``DURATION_TO_MINUTES``, ``STANDARD_NEAR_MISS``) are mappings of patterns and
-stay module constants. The two plain word lists (``lexicon``, ``gazetteer``)
-are parameters whose ``None`` default means the module constant.
+``DURATION_TO_MINUTES``, ``STANDARD_NEAR_MISS``, ``OPERATION_TITLE_TYPES``,
+``OPERATION_PATTERNS``, ``FIGURE_MARKER_TYPES``, ``FIGURE_STEP_TYPES``) are
+mappings or lists of patterns and stay module constants. The plain word lists
+(``lexicon``, ``gazetteer``, ``marker_types``, ``step_types``) are parameters
+whose ``None`` default means the module constant.
 
 No environment variable and no config file: the defaults below are the only
 source. They carry public, industry-wide families only.
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 from typing import Optional, Sequence
@@ -90,6 +96,23 @@ TERM_GAZETTEER: tuple = (
     "loctite", "rtv", "epoxy", "zip tie", "safety wire", "hex nut",
     "silicone", "isopropyl alcohol", "alcohol", "ipa",
     "anti-static foam", "threadlocker", "sealant")
+
+# Operation (procedure) numbers are read from these element types; each pattern
+# has the four-digit number in group 1. The spaced-separator rule is the whole
+# discriminant between '0020 - Final Inspect' and a part number '7685-1234'.
+OPERATION_TITLE_TYPES: tuple = (
+    "Title", "Header", "Footer", "NarrativeText", "UncategorizedText", "ListItem")
+OPERATION_PATTERNS: tuple = (
+    r"\bOPERATION\s*[#:.\-]?\s*(\d{4})\b",
+    r"\bOP\.?\s*[#:.\-]?\s*(\d{4})\b",
+    r"^\s*(\d{4})\s+[-–—:]\s+\S",   # '0020 - Final Inspect' (spaced!)
+    r"^\s*(\d{4})\s*$",             # a line that is only the number
+)
+
+# Figure binding: marker elements are bound to a nearby step element.
+FIGURE_MARKER_TYPES: tuple = ("Image", "Figure")
+FIGURE_STEP_TYPES: tuple = ("NarrativeText", "ListItem")
+_FIGURE_PREFER: tuple = ("preceding", "following", "nearest")
 
 
 # Unicode dashes / spaces that real documents use and ASCII-only patterns miss.
@@ -232,3 +255,95 @@ def terms(text: str, gazetteer: Optional[Sequence[str]] = None) -> RuleResult:
     words = TERM_GAZETTEER if gazetteer is None else gazetteer
     return RuleResult(tuple(
         g for g in words if re.search(rf"\b{re.escape(g)}\b", text or "", re.I)), ())
+
+
+def _page(el: dict):
+    return (el.get("metadata") or {}).get("page_number")
+
+
+def _operation_hits(elements: Sequence[dict]):
+    """(element index, element, pattern index, id) in element, pattern, match order."""
+    ttypes = set(OPERATION_TITLE_TYPES)
+    for idx, el in enumerate(elements):
+        if el.get("type") not in ttypes:
+            continue
+        text = _normalize_text(el.get("text", ""))
+        for pi, pat in enumerate(OPERATION_PATTERNS):
+            for m in re.finditer(pat, text, re.I | re.M):
+                yield idx, el, pi, m.group(1)
+
+
+def operations(elements: Sequence[dict]) -> RuleResult:
+    """Operation ids with provenance (element type, pattern index), de-duplicated
+    by id (first hit wins) and sorted by id."""
+    hits: dict = {}
+    for _idx, el, pi, v in _operation_hits(elements):
+        if v not in hits:
+            hits[v] = {"id": v, "element_type": el.get("type"), "pattern_index": pi}
+    return RuleResult(tuple(sorted(hits.values(), key=lambda h: h["id"])), ())
+
+
+def operation_occurrences(elements: Sequence[dict]) -> RuleResult:
+    """EVERY occurrence of an operation id with its page and element position.
+    Ids repeat in page headers and footers; that repetition says which page
+    belongs to which operation."""
+    return RuleResult(tuple(
+        {"id": v, "page": _page(el), "element_index": idx,
+         "element_type": el.get("type"), "pattern_index": pi}
+        for idx, el, pi, v in _operation_hits(elements)), ())
+
+
+def _basename(p: Optional[str]) -> Optional[str]:
+    return os.path.basename(str(p).replace("\\", "/")) if p else None
+
+
+def figure_bindings(elements: Sequence[dict], same_page_only: bool = True,
+                    prefer: str = "preceding", marker_types=None,
+                    step_types=None) -> RuleResult:
+    """Bind each figure element to a step element by page and reading order.
+
+    ``prefer`` is "preceding", "following" or "nearest"; anything else raises
+    ValueError. A figure with no step is an anomaly, never dropped and never
+    mis-attached. ``None`` for ``marker_types`` / ``step_types`` means the
+    module constants; a type in both raises ValueError, since a figure would
+    otherwise be its own nearest step.
+    """
+    if prefer not in _FIGURE_PREFER:
+        raise ValueError(f"prefer must be one of {_FIGURE_PREFER}, got {prefer!r}")
+    markers = set(FIGURE_MARKER_TYPES if marker_types is None else marker_types)
+    steps = set(FIGURE_STEP_TYPES if step_types is None else step_types)
+    if markers & steps:
+        # A type in both would make a figure its own candidate at distance 0.
+        raise ValueError(f"marker_types and step_types overlap: {sorted(markers & steps)}")
+    bindings: list = []
+    anomalies: list = []
+    for i, el in enumerate(elements):
+        if el.get("type") not in markers:
+            continue
+        fname = _basename((el.get("metadata") or {}).get("image_path"))
+        pg = _page(el)
+        cand = [(abs(j - i), j, e) for j, e in enumerate(elements)
+                if e.get("type") in steps and (not same_page_only or _page(e) == pg)]
+        if not cand:
+            anomalies.append({"kind": "figure_unbound",
+                              "detail": f"figure on page {pg} has no step to bind to",
+                              "figure": fname})
+            continue
+        preceding = sorted([c for c in cand if c[1] < i], key=lambda c: c[0])
+        following = sorted([c for c in cand if c[1] > i], key=lambda c: c[0])
+        if prefer == "preceding":
+            chosen = (preceding or following)[0]
+        elif prefer == "following":
+            chosen = (following or preceding)[0]
+        else:
+            chosen = sorted(cand, key=lambda c: c[0])[0]
+        if not fname:
+            anomalies.append({"kind": "figure_no_target",
+                              "detail": f"[FIGURE] on page {pg} has no resolvable filename"})
+            continue
+        bindings.append({
+            "figure": fname, "page_number": pg,
+            "step_element_id": chosen[2].get("element_id"),
+            "direction": "preceding" if chosen in preceding else "following",
+        })
+    return RuleResult(tuple(bindings), tuple(anomalies))
