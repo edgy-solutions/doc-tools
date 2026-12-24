@@ -1,0 +1,32 @@
+[
+  {
+    "base_extraction": {
+      "content": "",
+      "level": 0,
+      "node_id": "synthetic-grinder-safety-course",
+      "page_start": 0,
+      "title": "Course Outline"
+    },
+    "domain_augmentation": {
+      "metadata": {},
+      "outline_source": "llm",
+      "section_notes": {},
+      "sections": [
+        {
+          "end_page": 1,
+          "level": 1,
+          "start_page": 1,
+          "subsections": [],
+          "title": "Grinder Wheel Checks"
+        },
+        {
+          "end_page": 2,
+          "level": 1,
+          "start_page": 2,
+          "subsections": [],
+          "title": "Tool Rest Setting"
+        }
+      ]
+    }
+  }
+]

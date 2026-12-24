@@ -1,0 +1,14 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "section_text": "0e49cf415a32",
+        "system_instructions": "5efbbeb400a3"
+      },
+      "function": "ExtractSectionConcepts",
+      "key": "e43f76335926bc5d3642f5476fc04021bb56671384b1905738b28f0c00ffbab5",
+      "response": "{\n  \"slides\": [\n    {\n      \"slide\": 1,\n      \"concepts\": [\n        {\n          \"name\": \"Eye Protection\",\n          \"salience\": 0.9,\n          \"related_terms\": [\n            \"Safety Glasses\"\n          ]\n        }\n      ],\n      \"figure_references\": []\n    },\n    {\n      \"slide\": 7,\n      \"concepts\": [\n        {\n          \"name\": \"Foreign Concept\",\n          \"salience\": 0.9,\n          \"related_terms\": []\n        }\n      ],\n      \"figure_references\": []\n    },\n    {\n      \"slide\": 2,\n      \"concepts\": [\n        {\n          \"name\": \"Wheel Guard\",\n          \"salience\": 0.9,\n          \"related_terms\": []\n        },\n        {\n          \"name\": \"Tool Rest Gap\",\n          \"salience\": 0.8,\n          \"related_terms\": [\n            \"Rest Clearance\"\n          ]\n        }\n      ],\n      \"figure_references\": [\n        \"Figure 1\"\n      ]\n    },\n    {\n      \"slide\": 3,\n      \"concepts\": [\n        {\n          \"name\": \"Ring Test\",\n          \"salience\": 0.95,\n          \"related_terms\": [\n            \"Tap Test\"\n          ]\n        }\n      ],\n      \"figure_references\": []\n    }\n  ],\n  \"sections\": [\n    {\n      \"section\": \"Before You Start\",\n      \"summary\": \"Why eye and face protection come first.\",\n      \"objectives\": [\n        \"Put on the right eye protection\"\n      ]\n    },\n    {\n      \"section\": \"Guards and Rests\",\n      \"summary\": \"How the guard and the tool rest are set, and how a wheel is tapped.\",\n      \"objectives\": [\n        \"Set the tool rest gap\",\n        \"Tap test a wheel\"\n      ]\n    }\n  ]\n}"
+    }
+  ],
+  "version": 1
+}

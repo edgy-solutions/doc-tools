@@ -1,0 +1,23 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "document_text": "60aea5244584",
+        "system_instructions": "f2e8b1294736"
+      },
+      "function": "ExtractOutline",
+      "key": "c9641dac9cc72479cf9d7f5cfd599a2a53ece8b4d9ec60f8e21b400b939a8c8d",
+      "response": "{\n  \"sections\": [\n    {\n      \"title\": \"Grinder Wheel Checks\",\n      \"level\": 1,\n      \"start_page\": 1,\n      \"end_page\": 1,\n      \"subsections\": []\n    }\n  ]\n}"
+    },
+    {
+      "arguments": {
+        "document_text": "715a89d1c8d5",
+        "system_instructions": "f2e8b1294736"
+      },
+      "function": "ExtractOutline",
+      "key": "f480d09b576d84cb7933153f7fe0276106804acd4a4212e321cf677cea00a5ee",
+      "response": "{\n  \"sections\": [\n    {\n      \"title\": \"Tool Rest Setting\",\n      \"level\": 1,\n      \"start_page\": 2,\n      \"end_page\": 2,\n      \"subsections\": []\n    }\n  ]\n}"
+    }
+  ],
+  "version": 1
+}
