@@ -48,7 +48,9 @@ PACKAGE = ROOT / "doc_tools"
 # Measured at main 0b891421 (2026-12-24): 28 comparisons in 9 files.
 CEILINGS = {
     "cad": 1,
-    "document": 11,
+    # 12 from #297 (2026-12-24): one more `f.scope == "document"` in
+    # manufacturing_overlay, an overlay field scope and not a case.
+    "document": 12,
     "maintenance": 1,
     "manufacturing": 2,
     "pcn": 2,
