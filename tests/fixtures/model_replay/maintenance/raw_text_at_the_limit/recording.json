@@ -1,0 +1,14 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "70f40bad8ac4"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "3e68413c4809335674bcac9238018f14df87f768ee9d94a0634d0e3b28b4d1c9",
+      "response": "{\"steps\": [{\"procedure_id\": \"P-12\", \"step_id\": \"1\", \"instruction_text\": \"Check each spare fan on shelves 01 to 26 is bagged, labelled and stored blades down.\", \"action_verb\": \"Check\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}]}"
+    }
+  ],
+  "version": 1
+}

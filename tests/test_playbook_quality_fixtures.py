@@ -21,6 +21,9 @@ ATX_MARKER = re.compile(r"^ {0,3}#{1,6}(.*)$")
 CLOSING_HASHES = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
 SETEXT_UNDERLINE = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+LIST_ITEM = re.compile(r"^ {0,3}([-*+]|\d+[.)])[ \t]")
+BLOCK_QUOTE = re.compile(r"^ {0,3}>")
+PAGE_RULE = re.compile(r"^ {0,3}([*_-])(?:[ \t]*\1){2,}[ \t]*$")
 BASES = {
     "contract §3",
     "md_chunks module docstring (code, not the contract)",
@@ -85,10 +88,76 @@ def _comment_only_lines(lines):
     return found
 
 
+
+def _front_matter_and_fenced_lines(lines):
+    """Lines no heading can sit on: front matter (decided first) and fenced blocks."""
+    out, start = set(), 1
+    if lines and lines[0].rstrip() == "---":
+        close = next((n for n in range(2, len(lines) + 1) if lines[n - 1].rstrip() == "---"), None)
+        if close:
+            out.update(range(1, close + 1))
+            start = close + 1
+    fence = None
+    for n in range(start, len(lines) + 1):
+        m = FENCE.match(lines[n - 1])
+        if fence:
+            out.add(n)
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not m.group(2).strip():
+                fence = None
+        elif m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+            fence = m.group(1)
+            out.add(n)
+    return out
+
+
+def _is_paragraph_text(src):
+    return bool(
+        src.strip()
+        and not src.startswith("    ")
+        and not src.lstrip().startswith("#")
+        and not SETEXT_UNDERLINE.match(src)
+        and not LIST_ITEM.match(src)
+        and not BLOCK_QUOTE.match(src)
+        and not PAGE_RULE.match(src)
+    )
+
+
+def _underlined(lines):
+    """1-based lines directly above an underline-shaped line, outside front
+    matter and fences: each one a setext rule either reads as a heading or not."""
+    blocked = _front_matter_and_fenced_lines(lines)
+    return [
+        n for n in range(1, len(lines))
+        if SETEXT_UNDERLINE.match(lines[n]) and n not in blocked and n + 1 not in blocked
+    ]
+
+
+def _setext_headings(lines):
+    """{line: level} for the setext titles contract §3 rules (RULED 2026-12-22).
+
+    The text line is the one line directly above an `=` (level 1) or `-` (level 2)
+    underline, and is paragraph text outside front matter, fences and comments.
+    Also applied: the build's unruled choice that the line above the text line is
+    not paragraph text, so a paragraph of two or more lines over `---` is prose.
+    """
+    shaped = _underlined(lines)
+    if not shaped:
+        return {}
+    blocked = _front_matter_and_fenced_lines(lines) | _comment_only_lines(lines)
+    found = {}
+    for n in shaped:
+        above = lines[n - 2] if n > 1 else ""
+        if n in blocked or not _is_paragraph_text(lines[n - 1]):
+            continue
+        if n > 1 and n - 1 not in blocked and _is_paragraph_text(above):
+            continue
+        found[n] = 1 if lines[n].strip()[0] == "=" else 2
+    return found
+
 def test_every_fixture_has_an_expectation_and_the_set_is_the_one_documented():
     mds = sorted(p.stem for p in HERE.glob("*.md") if p.name != "README.md")
     assert mds == STEMS
-    assert len(STEMS) == 7
+    assert len(STEMS) == 8
     readme = (HERE / "README.md").read_text(encoding="utf-8")
     for stem in STEMS:
         assert f"`{stem}`" in readme, stem
@@ -113,14 +182,18 @@ def test_the_expectation_pins_its_fixture_and_derives_its_ids(stem):
 @pytest.mark.parametrize("stem", STEMS)
 def test_every_expected_heading_is_on_its_line_verbatim(stem):
     _raw, lines, exp = _load(stem)
+    setext = _setext_headings(lines)
     by_line = {}
     for h in exp["headings"]:
         src = lines[h["line"] - 1]
         m = ATX.match(src)
-        assert m, (stem, h["line"])
-        assert len(m.group(1)) == h["level"], (stem, h["line"])
-        # Equal, not contained: a shortened heading is a fixture error.
-        assert h["heading"] == _heading_text(src), (stem, h["line"])
+        if m:
+            assert len(m.group(1)) == h["level"], (stem, h["line"])
+            # Equal, not contained: a shortened heading is a fixture error.
+            assert h["heading"] == _heading_text(src), (stem, h["line"])
+        else:
+            assert setext.get(h["line"]) == h["level"], (stem, h["line"])
+            assert h["heading"] == src.strip(), (stem, h["line"])
         assert h["path"] and h["path"][-1] == h["heading"]
         by_line[h["line"]] = h
     # A path's ancestors are the nearest earlier headings of lower level.
@@ -143,11 +216,16 @@ def test_every_expected_heading_is_on_its_line_verbatim(stem):
         nxt = lines[nh["line"]] if nh["line"] < len(lines) else ""
         assert src.strip().startswith("#") or SETEXT_UNDERLINE.match(nxt), (stem, nh["line"])
         not_heads.add(nh["line"])
-    # Complete: every line with an ATX heading's shape is accounted for, as an
-    # expected heading or as a line that must not be read as one.
+    # Complete: every line with an ATX heading's shape, and every setext title,
+    # is accounted for, as an expected heading or as a line not read as one.
     for n, src in enumerate(lines, 1):
-        if ATX.match(src):
+        if ATX.match(src) or n in setext:
             assert n in by_line or n in not_heads, (stem, n)
+    # And every line directly above an underline is decided, as a heading or as
+    # a line not read as one, so an entry the test's own setext reading does
+    # not need (the build's choice, a rule, a blank line) is still held.
+    for n in _underlined(lines):
+        assert n in by_line or n in not_heads, (stem, n)
 
 
 @pytest.mark.parametrize("stem", STEMS)

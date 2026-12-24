@@ -232,7 +232,7 @@ def test_a_raising_pass_is_recorded_not_propagated(monkeypatch):
     _patch_resolver(monkeypatch, fn)
     steps = (PassStep(id="first", uses="ns.fn"), PassStep(id="second", uses="ns.fn"))
     monkeypatch.setattr(dispatch, "_lookup", lambda k: type(
-        "E", (), {"pass_steps": lambda self: steps})())
+        "E", (), {"pass_steps": lambda self: steps, "supplies": ()})())
     results = run_passes_for_kind("anything", PassContext())
     assert len(results) == 2
     assert all(r.status == "refused" and "cannot read" in r.error for r in results)

@@ -254,7 +254,7 @@ component records, one flow record, and this repo's half of the not-established 
 | [ADR-0209 — session files are placed, never committed](ADR-0209-session-files-are-placed-never-committed.md) | accepted |
 | [ADR-0210 — worktrees live outside the scratchpad](ADR-0210-worktrees-live-outside-the-scratchpad.md) | accepted |
 | [ADR-0211 — the Dockerfile is generated inside the workflow](ADR-0211-the-dockerfile-is-generated-in-the-workflow.md) | built |
-| [ADR-0212 — dynamic Cypher is bounded to one interpolated name](ADR-0212-dynamic-cypher-is-bounded-to-one-name.md) | accepted |
+| [ADR-0212 — dynamic Cypher is bounded to one interpolated name](ADR-0212-dynamic-cypher-is-bounded-to-one-name.md) | accepted; partially built |
 
 ### Retractions and standing cautions
 
@@ -276,7 +276,7 @@ re-cited.
 |---|---|
 | [ADR-0230 — the batch column map, and the two header fields lane 1 serves](ADR-0230-the-batch-column-map-seam.md) | built; one half accepted |
 | [ADR-0231 — the `document` kind is declared here and not routable end to end](ADR-0231-the-document-kind-seam.md) | accepted, blocked |
-| [ADR-0232 — the `playbook` kind: the contract's status line is stale](ADR-0232-the-playbook-kind-seam.md) | accepted; partially built |
+| [ADR-0232 — the `playbook` kind: the contract's status line is stale](ADR-0232-the-playbook-kind-seam.md) | accepted; built, never run; held since 2026-12-12 |
 | [ADR-0233 — the scrub ledger seam is a contract with no scrubber](ADR-0233-the-scrub-ledger-seam.md) | proposed |
 | [ADR-0234 — the training workbench contract, and which side owns which write](ADR-0234-the-training-workbench-seam.md) | accepted (draft) |
 | [ADR-0235 — the notice-identity seam, and whose docstring wins](ADR-0235-the-notice-identity-seam.md) | accepted + built |
