@@ -1,0 +1,59 @@
+[
+  {
+    "base_extraction": {
+      "content": "",
+      "level": 0,
+      "node_id": "synthetic-fan-tray-manual",
+      "page_start": 0,
+      "title": "Full Procedure Outline"
+    },
+    "domain_augmentation": {
+      "steps": [
+        {
+          "action_verb": "Inspect",
+          "consumables": [
+            "Dye penetrant"
+          ],
+          "estimated_duration_minutes": null,
+          "figure_references": [],
+          "hazard_class": null,
+          "inspection_type": "NDI",
+          "instruction_text": "Run a dye check on the hub.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "justification": "Routine handling.",
+          "maintenance_level": "Depot",
+          "military_and_industry_standards": [],
+          "procedure_id": "P-05",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "1",
+          "tooling": [],
+          "torque_spec": null
+        },
+        {
+          "action_verb": "Measure",
+          "consumables": [],
+          "estimated_duration_minutes": null,
+          "figure_references": [],
+          "hazard_class": null,
+          "inspection_type": "Dimensional",
+          "instruction_text": "Measure the shaft play with the dial gauge.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "justification": "Routine handling.",
+          "maintenance_level": "General Support",
+          "military_and_industry_standards": [],
+          "procedure_id": "P-05",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "2",
+          "tooling": [
+            "Dial gauge"
+          ],
+          "torque_spec": null
+        }
+      ]
+    }
+  }
+]

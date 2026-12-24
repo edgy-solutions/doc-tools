@@ -1,0 +1,14 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "3a36df7d828e"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "123b94441ac12517f5a40cec5b299cb9f468439a59f337270f78905f351b7a92",
+      "response": "{\"steps\": [{\"procedure_id\": \"P-07\", \"step_id\": \"1\", \"instruction_text\": \"Switch the cabinet on and look at each fan lamp in turn.\", \"action_verb\": \"Inspect\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": \"Visual\", \"maintenance_level\": \"Organizational\", \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}]}"
+    }
+  ],
+  "version": 1
+}

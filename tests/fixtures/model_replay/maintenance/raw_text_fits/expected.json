@@ -1,0 +1,55 @@
+[
+  {
+    "base_extraction": {
+      "content": "",
+      "level": 0,
+      "node_id": "synthetic-fan-tray-manual",
+      "page_start": 0,
+      "title": "Full Procedure Outline"
+    },
+    "domain_augmentation": {
+      "steps": [
+        {
+          "action_verb": "Inspect",
+          "consumables": [],
+          "estimated_duration_minutes": null,
+          "figure_references": [],
+          "hazard_class": null,
+          "inspection_type": null,
+          "instruction_text": "Check the door seal is whole along all four sides.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "justification": "Routine handling.",
+          "maintenance_level": null,
+          "military_and_industry_standards": [],
+          "procedure_id": "P-08",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "1",
+          "tooling": [],
+          "torque_spec": null
+        },
+        {
+          "action_verb": "Check",
+          "consumables": [],
+          "estimated_duration_minutes": null,
+          "figure_references": [],
+          "hazard_class": null,
+          "inspection_type": null,
+          "instruction_text": "Close the door and check the latch holds.",
+          "internal_part_numbers": [],
+          "is_safety_critical": false,
+          "justification": "Routine handling.",
+          "maintenance_level": null,
+          "military_and_industry_standards": [],
+          "procedure_id": "P-08",
+          "required_cert": null,
+          "standard_ref": null,
+          "step_id": "2",
+          "tooling": [],
+          "torque_spec": null
+        }
+      ]
+    }
+  }
+]

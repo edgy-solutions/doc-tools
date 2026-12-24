@@ -1,0 +1,14 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "system_instructions": "139020456973",
+        "text": "78cf85657ce6"
+      },
+      "function": "ExtractMaintenanceProcedures",
+      "key": "2f92030b2571d6d1bccda369bb18b049c3ac425f92d4fc6edd8a86fe51628042",
+      "response": "{\"steps\": [{\"procedure_id\": \"P-08\", \"step_id\": \"1\", \"instruction_text\": \"Check the door seal is whole along all four sides.\", \"action_verb\": \"Inspect\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": \"Visual\", \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}, {\"procedure_id\": \"P-08\", \"step_id\": \"2\", \"instruction_text\": \"Close the door and check the latch holds.\", \"action_verb\": \"Check\", \"tooling\": [], \"consumables\": [], \"hazard_class\": null, \"required_cert\": null, \"standard_ref\": null, \"inspection_type\": null, \"maintenance_level\": null, \"is_safety_critical\": false, \"torque_spec\": null, \"justification\": \"Routine handling.\", \"estimated_duration_minutes\": null, \"military_and_industry_standards\": [], \"internal_part_numbers\": [], \"figure_references\": []}]}"
+    }
+  ],
+  "version": 1
+}
