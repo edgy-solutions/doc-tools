@@ -68,6 +68,15 @@ into a transcript. And do not make the scorer normalise before comparing - not
 case, not whitespace, not date form - because a scorer that normalises again
 hides the defect it exists to find.
 
+## The review ledger is its own package, and stays standard-library only
+
+The review ledger lives in `packages/review-ledger` (distribution `doctools-review-ledger`, import
+package `doctools_review_ledger`), a uv workspace member. `doc_tools.review_ledger` and its
+`.writer` are re-export shims. The rule: it imports the standard library only (`boto3` lazily, for
+`s3://`) and never `doc_tools` or Dagster, so a reviewer tool in another repo can pin it by commit
+sha without the ingest stack. A test in `tests/test_review_ledger.py` fails if it does, and the
+ingest still may not import the writer, by either path.
+
 ## Workflow Guide
 0. **Pre-flight Environment**: Substrate priming (graph constraints, vector schemas, foundational ontologies) lives in the `invincible-agent` chart's `primeSubstrate` Helm Job, which runs `invincible-agent/setup/prime_databases.py`. The historical `setup/setup_env.py` was retired 2026-06-17. The custom TBox extension TTLs (`mro_extension`, `maintenance_extension`, `mil_extension`, `idp_extension`, `mesh_system`) ALSO moved out of doc-tools — they now live at `invincible-agent/setup/ontologies/*.ttl` to eliminate the cross-repo URL coupling that priming used to depend on. Run `helm install/upgrade` on the invincible-agent chart with `--set primeSubstrate.enabled=true` before deploying doc-tools, or Dagster sink adapters will fail against unindexed databases. When you need to edit a class definition (e.g., add a new `mil:*` content kind), edit the TTL in invincible-agent and re-deploy the invincible-agent chart — do NOT add a TTL or priming script back into doc-tools.
 1. **Understanding the Pipeline**: Configured sensors polling MinIO bucket/directory targets dynamically inject a `domain_type` workflow tag string. The pipeline processes documents (PDFs via `unstructured`, PPTXs via `python-pptx`), dynamically dispatches the extracted structure to the correct Plugin mapping, and orchestrates them into Neo4j, Weaviate, and Apache Jena using SPARQL.
