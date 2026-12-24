@@ -167,3 +167,46 @@ def identity(header) -> RuleResult:
 def identity_record(result: RuleResult) -> dict:
     """The identity record ``build_identity`` returned."""
     return dict(result.values)["identity"]
+
+
+def header_survivors(identity_arms, doc_id_arm) -> RuleResult:
+    """After a failed header pass: which identity fields the text layer still has.
+
+    ``from_text`` are the fields whose arm origin is ``"document"`` (the text
+    layer's own reading); ``absent`` are those whose origin is None. Both are
+    sorted tuples. ``doc_id_arm`` overrides any ``doc_id`` key in
+    ``identity_arms``; neither input is mutated. Absent means absent and never
+    a filename: ``doc_id_extracted`` was set to None on the failed pass, so
+    nothing here can present the pipeline key as an extracted value.
+    ``anomalies`` is always empty.
+    """
+    arms = dict(identity_arms)
+    arms["doc_id"] = doc_id_arm
+    from_text = tuple(sorted(f for f, a in arms.items()
+                             if a.get("origin") == "document"))
+    absent = tuple(sorted(f for f, a in arms.items() if a.get("origin") is None))
+    return RuleResult(values=(("from_text", from_text), ("absent", absent)),
+                      anomalies=())
+
+
+def survivor_reasons(result: RuleResult) -> list:
+    """The trust reasons the plugin appends: from-text first, then absent."""
+    values = dict(result.values)
+    out = []
+    if values["from_text"]:
+        out.append(
+            "the header pass failed, but these identity fields are the text "
+            "layer's own reading and are not affected by it: "
+            + ", ".join(values["from_text"])
+        )
+    if values["absent"]:
+        out.append(
+            "the header pass failed and the text layer yields no value for: "
+            + ", ".join(values["absent"]) + " — absent, not defaulted"
+        )
+    return out
+
+
+def survivors_need_review(result: RuleResult) -> bool:
+    """True when any identity field is absent from the text layer."""
+    return bool(dict(result.values)["absent"])

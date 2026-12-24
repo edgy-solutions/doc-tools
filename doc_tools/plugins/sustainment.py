@@ -2144,25 +2144,10 @@ class SustainmentPlugin(AugmentationPlugin):
         # `PCN-24_0003`, read off the page. So name the survivors explicitly, and name
         # the casualties as absent rather than leaving a reader to infer either.
         if header is None:
-            _arms = dict(stats["header_identity_arms"])
-            _arms["doc_id"] = stats["doc_id_arm"]
-            _from_text = sorted(f for f, a in _arms.items()
-                                if a.get("origin") == "document")
-            _absent = sorted(f for f, a in _arms.items() if a.get("origin") is None)
-            if _from_text:
-                trust_reasons.append(
-                    "the header pass failed, but these identity fields are the text "
-                    "layer's own reading and are not affected by it: "
-                    + ", ".join(_from_text)
-                )
-            if _absent:
-                # Absent, and never a filename: `doc_id_extracted` was set to None on a
-                # failed pass further up, and `doc_id_raw` follows it, so nothing here
-                # can present the pipeline key as an extracted value.
-                trust_reasons.append(
-                    "the header pass failed and the text layer yields no value for: "
-                    + ", ".join(_absent) + " — absent, not defaulted"
-                )
+            survivors = sustainment_passes.header_survivors(
+                stats["header_identity_arms"], stats["doc_id_arm"])
+            trust_reasons += sustainment_passes.survivor_reasons(survivors)
+            if sustainment_passes.survivors_need_review(survivors):
                 needs_review = True
         trust_reasons += header_trust.refuse_unsourced_header_values(
             header_d, index, witness_index=header_witness,
