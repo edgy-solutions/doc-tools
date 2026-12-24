@@ -276,7 +276,7 @@ re-cited.
 |---|---|
 | [ADR-0230 — the batch column map, and the two header fields lane 1 serves](ADR-0230-the-batch-column-map-seam.md) | built; one half accepted |
 | [ADR-0231 — the `document` kind is declared here and not routable end to end](ADR-0231-the-document-kind-seam.md) | accepted, blocked |
-| [ADR-0232 — the `playbook` kind: the contract's status line is stale](ADR-0232-the-playbook-kind-seam.md) | accepted; partially built |
+| [ADR-0232 — the `playbook` kind: the contract's status line is stale](ADR-0232-the-playbook-kind-seam.md) | accepted; built, never run; held since 2026-12-12 |
 | [ADR-0233 — the scrub ledger seam is a contract with no scrubber](ADR-0233-the-scrub-ledger-seam.md) | proposed |
 | [ADR-0234 — the training workbench contract, and which side owns which write](ADR-0234-the-training-workbench-seam.md) | accepted (draft) |
 | [ADR-0235 — the notice-identity seam, and whose docstring wins](ADR-0235-the-notice-identity-seam.md) | accepted + built |

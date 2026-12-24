@@ -1,7 +1,12 @@
 # Contract: the `playbook` kind — markdown playbooks on the existing git source
 
-**Status, measured at `origin/main@54de79c` on 2026-11-16: BUILT, except its
-source.** This file was written as a design ahead of the build, and said so —
+**Status, measured at `origin/main@525e565` on 2026-12-22: BUILT, source
+included, never run — and HELD.** Every section below is built; the source (§2)
+landed on 2026-12-15 and has not yet run against a real repository. The kind has
+been held out of the door since the ruling of 2026-12-12 (`HELD_OUT["playbook"]`
+in `doc_tools/api/kinds.py`) and stays held until one measured run. The previous
+line, measured at `origin/main@54de79c` on 2026-11-16, read *"BUILT, except its
+source"*. This file was written as a design ahead of the build, and said so —
 *"SPEC ONLY. Nothing here is built"*, measured then at `main@5c113ce`. That line
 stood while the build landed and was stale for weeks, so it is replaced by the
 table below, which names a file per claim and can be re-measured. A section
@@ -78,9 +83,11 @@ that must be paid in the *same* change:
 
 ### 1.2 The pass is declared unbuilt on purpose
 
-> **SUPERSEDED by the build, 2026-11-07.** The pass resolves, the kind is
-> advertised, and `UNBUILT_PASSES` no longer lists it. What follows is why the
-> row could be declared before the chunker existed — history, not current state.
+> **SUPERSEDED by the build, 2026-11-07.** The pass resolves and
+> `UNBUILT_PASSES` no longer lists it. The kind was advertised from 2026-11-07
+> and has been held again since 2026-12-12 — by `HELD_OUT`, not by an unbuilt
+> pass (see the table above). What follows is why the row could be declared
+> before the chunker existed — history, not current state.
 
 The SDK model refuses `passes=()` (*"a kind with no pass is not a kind"*), so the
 row must name one. `playbook.playbook_outline` does not exist until the chunker
@@ -106,10 +113,13 @@ glob rather than hardcoding `**/*.md` the way the DDS asset hardcodes `**/*.idl`
 
 ## 2. The source: what already exists, measured
 
-> **This section is the one part still owed**, and it is measured afresh at
-> `origin/main@54de79c`: no asset scans a repo for playbooks, and `rev-parse`
-> appears nowhere under `doc_tools/`. Until it is built, `playbook` is an
-> advertised kind with no way in.
+> **Built 2026-12-15, never run.** Measured at `origin/main@525e565`:
+> `doc_tools/assets/playbook_ingestion.py` clones, scans and records
+> `git rev-parse HEAD`, and `playbook_ingest_job` is registered in
+> `doc_tools/definitions.py`. No sensor or schedule launches it, and it has not
+> run against a real repository, so the kind stays held (`HELD_OUT["playbook"]`).
+> When this note was first written, at `origin/main@54de79c`, no asset scanned a
+> repo and `rev-parse` appeared nowhere; the design below is what was built.
 
 `DDSIngestionConfig` (`doc_tools/assets/dds_ingestion.py`) and
 `RabbitMQIngestionConfig` (`doc_tools/assets/rabbitmq_ingestion.py`) carry the
