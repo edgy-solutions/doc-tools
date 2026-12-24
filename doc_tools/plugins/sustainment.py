@@ -47,6 +47,7 @@ from doc_tools.utils.pass_failure import (
 )
 from doc_tools.utils import sustainment_normalize as norm
 from doc_tools.utils import sustainment_header_trust as header_trust
+from doc_tools.passes import sustainment as sustainment_passes
 from doc_tools.utils import notice_identity
 from doc_tools.utils.ltb_candidates import ltb_candidates, render_candidate_block
 from doc_tools.utils import table_text_layer as text_layer
@@ -1974,13 +1975,16 @@ class SustainmentPlugin(AugmentationPlugin):
         # -- so what this adds is a usable proposal plus the banner that says the
         # categories behind it are keyword-derived.
         if header is None:
-            recovered, cat_source = header_trust.categories_from_text(full_text)
+            cat_result = sustainment_passes.categories(full_text)
+            recovered = sustainment_passes.category_list(cat_result)
+            cat_source = sustainment_passes.category_source(cat_result)
             header_d["categories"] = recovered
             header_d["categories_source"] = cat_source
             if recovered:
-                # A second call, not a second walk: `categories_from_text` is defined
-                # as a projection of `category_signals`, so these cannot disagree.
-                signals = header_trust.category_signals(full_text)
+                # One pass result, not two walks: the category list, the source and
+                # these (category, term) pairs are all read from `cat_result`, so
+                # they cannot disagree.
+                signals = dict(cat_result.values)
                 reasons.append(
                     "the header pass failed; change categories recovered from the "
                     "document text: "

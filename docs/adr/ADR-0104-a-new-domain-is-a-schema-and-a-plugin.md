@@ -222,7 +222,7 @@ the old code, and the table shrinks with each step. Line counts are at this amen
 | 4 | `maintenance.py` | 366 | The kind file `maintenance-procedure` is built (2026-12-22), held out, and awaits the owner's word before merge; the plugin still makes its own model call. After the call goes through the dispatcher, the switch becomes a lookup by kind that raises on a miss. |
 | 5 | `manufacturing.py`, `manufacturing_overlay.py` | 443, 468 | |
 | 6 | `training.py` | 620 | |
-| 7 | `sustainment.py` | 2,862 | One seam per change. |
+| 7 | `sustainment.py` | 2,862 | One seam per change. Slice 1: `sustainment.categories` carved from the failed-header arm (`doc_tools/passes/sustainment.py`); the plugin calls it; no behaviour change. |
 
 Until step 4, the consequence recorded above still holds: the switch's `else` is the training
 plugin, so a domain missing from it does not crash.
