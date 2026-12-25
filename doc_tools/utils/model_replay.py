@@ -45,11 +45,15 @@ LIMITS
 ------
 * The options of a call (client registry, abort controller, collector, tags)
   are not part of its key, and on replay only the type builder (``tb``) is
-  passed on, because the offline parser needs it. A caller that reads its own
-  collector after the call (sustainment's truncation check reads the output
-  token count) reads nothing on replay. That has to be solved before
-  sustainment is replayed; compliance, maintenance and manufacturing do not
-  read a collector.
+  passed on, because the offline parser needs it.
+* One thing a caller reads back from its own collector is replayed: the output
+  token count of the call (sustainment's truncation check). A recorded call
+  may carry ``output_tokens``; inside ``replaying`` the model library's
+  ``Collector`` is a ``ReplayCollector``, and a call that is handed one sets
+  its ``last.usage.output_tokens`` to the recorded count, or to ``None`` when
+  none was recorded. A call handed any other collector is refused: one built
+  outside ``replaying`` would read no count. Nothing else a collector holds is
+  replayed.
 * Streaming, raw-request and ``with_options`` access is refused, not faked.
 """
 from __future__ import annotations
@@ -165,6 +169,9 @@ class RecordedCall:
     arguments: Tuple[Tuple[str, str], ...]   # (name, short hash), never a value
     response: Optional[str] = None
     error: Optional[str] = None
+    #: The call's output token count, when one was recorded. Written only when
+    #: present, so a recording without it is byte-unchanged.
+    output_tokens: Optional[int] = None
 
     def as_json(self) -> Dict[str, Any]:
         out: Dict[str, Any] = {"key": self.key, "function": self.function,
@@ -173,13 +180,20 @@ class RecordedCall:
             out["error"] = self.error
         else:
             out["response"] = self.response
+        if self.output_tokens is not None:
+            out["output_tokens"] = self.output_tokens
         return out
+
+
+def _valid_tokens(value: Any) -> bool:
+    return type(value) is int and value >= 0
 
 
 def _recorded_call(entry: Any, where: str) -> RecordedCall:
     if not isinstance(entry, dict):
         raise RecordingFormatError(f"{where}: a call must be a mapping")
-    unknown = sorted(set(entry) - {"key", "function", "arguments", "response", "error"})
+    unknown = sorted(set(entry) - {"key", "function", "arguments", "response", "error",
+                                   "output_tokens"})
     if unknown:
         raise RecordingFormatError(f"{where}: unknown field {unknown[0]!r}")
     key = entry.get("key")
@@ -201,9 +215,17 @@ def _recorded_call(entry: Any, where: str) -> RecordedCall:
     field = "response" if has_response else "error"
     if not isinstance(entry[field], str):
         raise RecordingFormatError(f"{where}: {field!r} must be text")
+    if "output_tokens" in entry:
+        if has_error:
+            raise RecordingFormatError(
+                f"{where}: 'output_tokens' belongs to a call that answered, not to an error")
+        if not _valid_tokens(entry["output_tokens"]):
+            raise RecordingFormatError(
+                f"{where}: 'output_tokens' must be a whole number, zero or more")
     return RecordedCall(key=key, function=function,
                         arguments=tuple(sorted(arguments.items())),
-                        response=entry.get("response"), error=entry.get("error"))
+                        response=entry.get("response"), error=entry.get("error"),
+                        output_tokens=entry.get("output_tokens"))
 
 
 class Recording:
@@ -213,12 +235,16 @@ class Recording:
         self.calls: List[RecordedCall] = list(calls or [])
 
     def add(self, function: str, arguments: Dict[str, Any], *,
-            response: Optional[str] = None, error: Optional[str] = None) -> RecordedCall:
+            response: Optional[str] = None, error: Optional[str] = None,
+            output_tokens: Optional[int] = None) -> RecordedCall:
         if (response is None) == (error is None):
             raise ReplayError("a recorded call carries exactly one of a response and an error")
+        if output_tokens is not None and (error is not None or not _valid_tokens(output_tokens)):
+            raise ReplayError(
+                "output_tokens is a whole number, zero or more, of a call that answered")
         call = RecordedCall(key=call_key(function, arguments), function=function,
                             arguments=tuple(argument_digests(arguments).items()),
-                            response=response, error=error)
+                            response=response, error=error, output_tokens=output_tokens)
         self.calls.append(call)
         return call
 
@@ -292,6 +318,35 @@ def _split_call(function: Callable[..., Any], name: str, args: tuple,
     return arguments, dict(options)
 
 
+@dataclasses.dataclass(frozen=True)
+class _ReplayUsage:
+    output_tokens: Optional[int]
+
+
+@dataclasses.dataclass(frozen=True)
+class _ReplayLog:
+    usage: _ReplayUsage
+
+
+class ReplayCollector:
+    """Stands where the model library's ``Collector`` stands, inside ``replaying``.
+
+    It holds one thing: ``last.usage.output_tokens`` of the last call it was
+    handed to, as recorded. ``last`` is ``None`` until a call answers.
+    """
+
+    def __init__(self, name: Optional[str] = None, *args: Any, **kwargs: Any):
+        self.name = name
+        self.last: Optional[_ReplayLog] = None
+
+
+def _collectors(options: Dict[str, Any]) -> List[Any]:
+    given = options.get("collector")
+    if given is None:
+        return []
+    return list(given) if isinstance(given, (list, tuple)) else [given]
+
+
 class ReplayClient:
     """Stands in for the model client and answers from a recording only."""
 
@@ -314,6 +369,17 @@ class ReplayClient:
             arguments, options = _split_call(function, name, args, kwargs)
             key = call_key(name, arguments)
             self.calls.append((name, key))
+            foreign = [c for c in _collectors(options) if not isinstance(c, ReplayCollector)]
+            if foreign:
+                # Refused, not skipped: a collector built outside ``replaying`` would
+                # read no token count, and a caller's truncation check would read
+                # "not truncated". Nothing is served, so a caller that swallows this
+                # still leaves the recorded call unused.
+                message = (f"{name} was handed a collector that is not a ReplayCollector "
+                           f"({type(foreign[0]).__name__}); it was built outside "
+                           f"replaying(), so its token count cannot be replayed")
+                self.misses.append(message)
+                raise ReplayError(message)
             recorded = self._by_key.get(key, [])
             served = self._served.get(key, 0)
             if served >= len(recorded):
@@ -324,6 +390,8 @@ class ReplayClient:
             call = recorded[served]
             if call.error is not None:
                 raise ReplayedModelError(call.error)
+            for collector in _collectors(options):
+                collector.last = _ReplayLog(_ReplayUsage(call.output_tokens))
             passed = {option: options[option] for option in PASSED_TO_PARSE if option in options}
             return getattr(self._real.parse, name)(call.response, baml_options=passed)
 
@@ -394,7 +462,9 @@ class RecordingClient:
                 raise ReplayError(
                     f"{name} returned but its raw response text was not captured, so "
                     f"the call cannot be recorded")
-            self._recording.add(name, arguments, response=raw)
+            tokens = getattr(getattr(last, "usage", None), "output_tokens", None)
+            self._recording.add(name, arguments, response=raw,
+                                output_tokens=tokens if _valid_tokens(tokens) else None)
             return result
 
         return recorded
@@ -402,15 +472,23 @@ class RecordingClient:
 
 @contextlib.contextmanager
 def replaying(recording: Recording, *, real: Any = None) -> Iterator[ReplayClient]:
-    """Put a ``ReplayClient`` where the plugins find the model client."""
+    """Put a ``ReplayClient`` where the plugins find the model client.
+
+    For the same block the model library's ``Collector`` is a
+    ``ReplayCollector``, so a caller that builds its own collector (``from
+    baml_py import Collector`` at call time) is handed one the replay can fill.
+    """
+    import baml_py
     from doc_tools.baml_client import sync_client
-    original = sync_client.b
+    original, original_collector = sync_client.b, baml_py.Collector
     client = ReplayClient(recording, real=real if real is not None else original)
     sync_client.b = client
+    baml_py.Collector = ReplayCollector
     try:
         yield client
     finally:
         sync_client.b = original
+        baml_py.Collector = original_collector
 
 
 # ---------------------------------------------------------------------------

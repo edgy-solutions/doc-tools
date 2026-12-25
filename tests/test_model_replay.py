@@ -7,6 +7,7 @@ import dataclasses
 import enum
 import json
 
+import baml_py
 import pytest
 
 from doc_tools.utils import model_replay as mr
@@ -14,6 +15,10 @@ from doc_tools.utils.model_replay import (
     Recording, RecordingClient, RecordingFormatError, RecordingMismatch,
     ReplayClient, ReplayError, ReplayedModelError, ReplayMiss,
 )
+
+# Taken when this module is imported, before any test runs: a replay that
+# leaked its stand-in would otherwise be the "original" a later test reads.
+REAL_COLLECTOR = baml_py.Collector
 
 RULE = {
     "manual_reference": "SYN-MANUAL 1-1 Section 2",
@@ -263,7 +268,7 @@ def test_only_the_type_builder_option_reaches_the_parser_and_none_is_in_the_key(
     rec = recording_of(("Extract", {"text": "a"}, "recorded"))
     client = ReplayClient(rec, real=real)
     builder = object()
-    client.Extract(text="a", baml_options={"tb": builder, "collector": object(),
+    client.Extract(text="a", baml_options={"tb": builder, "collector": mr.ReplayCollector(),
                                            "client_registry": object(), "tags": {"k": "v"}})
     assert real.parse.seen == [("recorded", {"tb": builder})]
 
@@ -600,3 +605,192 @@ def test_outputs_python_calls_equal_but_of_another_type_are_a_change(old, new):
 ])
 def test_differing_paths(old, new, expected):
     assert mr.differing_paths(old, new) == expected
+
+
+# --------------------------------------------------------------------------
+# The output token count: recorded, and replayed into a stand-in collector
+# --------------------------------------------------------------------------
+
+@dataclasses.dataclass
+class FakeUsage:
+    output_tokens: object
+
+
+@dataclasses.dataclass
+class FakeLogWithUsage:
+    raw_llm_response: str
+    usage: FakeUsage
+
+
+class TokenReal(FakeReal):
+    """Answers like FakeReal, and its collector log carries a token count."""
+
+    def __init__(self, tokens, **kwargs):
+        super().__init__(**kwargs)
+        self._tokens = tokens
+
+    def Extract(self, text, system_instructions="", baml_options={}):
+        self.model_calls.append(("Extract", text, system_instructions, dict(baml_options)))
+        collectors = baml_options.get("collector")
+        for collector in collectors if isinstance(collectors, list) else [collectors]:
+            collector.last = FakeLogWithUsage(self._answer, FakeUsage(self._tokens))
+        return {"parsed": self._answer}
+
+
+def test_a_token_count_round_trips_and_a_recording_without_one_is_byte_unchanged(tmp_path):
+    rec = Recording()
+    rec.add("Extract", {"text": "a"}, response="r1", output_tokens=17)
+    rec.add("Extract", {"text": "b"}, response="r2")
+    rec.save(tmp_path / "rec.json")
+    loaded = Recording.load(tmp_path / "rec.json")
+    assert [c.output_tokens for c in loaded.calls] == [17, None]
+    entries = json.loads((tmp_path / "rec.json").read_text())["calls"]
+    assert entries[0]["output_tokens"] == 17
+    assert "output_tokens" not in entries[1]
+    assert loaded.to_json() == rec.to_json()
+
+
+def _entry(**extra):
+    base = {"key": "0" * 64, "function": "Extract", "arguments": {"text": "0" * 12}}
+    return {"version": mr.FORMAT_VERSION, "calls": [{**base, **extra}]}
+
+
+@pytest.mark.parametrize("extra, message", [
+    ({"response": "r", "output_tokens": True}, "whole number"),
+    ({"response": "r", "output_tokens": -1}, "whole number"),
+    ({"response": "r", "output_tokens": "12"}, "whole number"),
+    ({"response": "r", "output_tokens": 1.5}, "whole number"),
+    ({"error": "E: x", "output_tokens": 3}, "not to an error"),
+])
+def test_a_bad_token_count_is_refused(extra, message):
+    with pytest.raises(RecordingFormatError, match=message):
+        Recording.from_json(_entry(**extra))
+
+
+def test_a_token_count_of_zero_loads():
+    assert Recording.from_json(_entry(response="r", output_tokens=0)).calls[0].output_tokens == 0
+
+
+@pytest.mark.parametrize("bad", [True, -1, "3", 2.0])
+def test_add_refuses_a_bad_token_count(bad):
+    with pytest.raises(ReplayError, match="output_tokens"):
+        Recording().add("Extract", {"text": "a"}, response="r", output_tokens=bad)
+
+
+def test_add_refuses_a_token_count_on_an_error():
+    with pytest.raises(ReplayError, match="output_tokens"):
+        Recording().add("Extract", {"text": "a"}, error="E: x", output_tokens=3)
+
+
+def test_recording_keeps_the_token_count_its_collector_saw():
+    rec = Recording()
+    RecordingClient(TokenReal(41), rec, collector_factory=FakeCollector).Extract(text="a")
+    assert rec.calls[0].output_tokens == 41
+
+
+@pytest.mark.parametrize("tokens", [None, "41", True, -2])
+def test_recording_with_no_usable_token_count_records_none_and_does_not_raise(tokens):
+    rec = Recording()
+    RecordingClient(TokenReal(tokens), rec, collector_factory=FakeCollector).Extract(text="a")
+    assert rec.calls[0].output_tokens is None
+
+
+@pytest.mark.parametrize("shape", ["one", "list"])
+def test_replay_sets_the_recorded_count_on_a_stand_in_collector(shape):
+    rec = Recording()
+    rec.add("Extract", {"text": "a"}, response="r", output_tokens=1900)
+    collector = mr.ReplayCollector(name="vision")
+    other = mr.ReplayCollector(name="theirs")
+    given = collector if shape == "one" else [other, collector]
+    ReplayClient(rec, real=FakeReal()).Extract(text="a", baml_options={"collector": given})
+    assert collector.last.usage.output_tokens == 1900
+    if shape == "list":
+        assert other.last.usage.output_tokens == 1900
+
+
+@pytest.mark.parametrize("shape", ["one", "beside_a_stand_in"])
+def test_a_collector_built_outside_replaying_is_refused_and_nothing_is_served(shape):
+    rec = Recording()
+    rec.add("Extract", {"text": "a"}, response="r", output_tokens=1900)
+    foreign, stand_in = FakeCollector(), mr.ReplayCollector()
+    given = foreign if shape == "one" else [stand_in, foreign]
+    client = ReplayClient(rec, real=FakeReal())
+    with pytest.raises(ReplayError, match=r"Extract was handed a collector that is not a "
+                                          r"ReplayCollector \(FakeCollector\)"):
+        client.Extract(text="a", baml_options={"collector": given})
+    assert foreign.last is None and stand_in.last is None
+    assert len(client.unused()) == 1 and len(client.misses) == 1
+
+
+def test_replay_sets_none_when_no_count_was_recorded():
+    rec = recording_of(("Extract", {"text": "a"}, "r"))
+    collector = mr.ReplayCollector()
+    ReplayClient(rec, real=FakeReal()).Extract(text="a", baml_options={"collector": collector})
+    assert collector.last is not None and collector.last.usage.output_tokens is None
+
+
+def test_each_call_sets_its_own_count_in_recorded_order():
+    rec = Recording()
+    rec.add("Extract", {"text": "a"}, response="r1", output_tokens=10)
+    rec.add("Extract", {"text": "a"}, response="r2", output_tokens=2048)
+    client = ReplayClient(rec, real=FakeReal())
+    seen = []
+    for _ in range(2):
+        collector = mr.ReplayCollector()
+        client.Extract(text="a", baml_options={"collector": collector})
+        seen.append(collector.last.usage.output_tokens)
+    assert seen == [10, 2048]
+
+
+def test_a_replayed_error_leaves_the_collector_untouched():
+    rec = Recording()
+    rec.add("Extract", {"text": "a"}, error="RuntimeError: down")
+    collector = mr.ReplayCollector()
+    with pytest.raises(ReplayedModelError):
+        ReplayClient(rec, real=FakeReal()).Extract(text="a", baml_options={"collector": collector})
+    assert collector.last is None
+
+
+def test_the_token_count_is_not_part_of_the_key():
+    with_count, without = Recording(), Recording()
+    with_count.add("Extract", {"text": "a"}, response="r", output_tokens=5)
+    without.add("Extract", {"text": "a"}, response="r")
+    assert with_count.calls[0].key == without.calls[0].key
+
+
+def test_replaying_swaps_the_collector_class_and_puts_it_back_even_on_an_error():
+    assert REAL_COLLECTOR is not mr.ReplayCollector
+    assert baml_py.Collector is REAL_COLLECTOR
+    with pytest.raises(RuntimeError):
+        with mr.replaying(Recording(), real=FakeReal()):
+            from baml_py import Collector
+            assert Collector is mr.ReplayCollector
+            raise RuntimeError("inside")
+    assert baml_py.Collector is REAL_COLLECTOR
+
+
+def test_replaying_puts_the_collector_class_back_on_a_clean_exit():
+    with mr.replaying(Recording(), real=FakeReal()):
+        assert baml_py.Collector is mr.ReplayCollector
+    assert baml_py.Collector is REAL_COLLECTOR
+
+
+def test_sustainments_own_token_read_sees_the_recorded_count_on_replay():
+    # The plugin builds its collector itself and reads it back itself. Replay
+    # reaches that read with no patch on the plugin, so a pass that moves the
+    # read keeps it under test.
+    import base64
+    from baml_py import Image
+    from doc_tools.plugins import sustainment
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16).decode("ascii")
+    images = [Image.from_base64("image/png", png)]
+    arguments = {"ocr_text": "SYN-OCR", "html_table": "<table></table>",
+                 "table_images": images, "system_instructions": "SYN-PROMPT"}
+    rec = Recording()
+    rec.add("ExtractParts", arguments, response="[]", output_tokens=sustainment.VISION_MAX_TOKENS)
+    with mr.replaying(rec) as client:
+        res, collector = sustainment._extract_parts_once(
+            client, "SYN-OCR", "<table></table>", images, "SYN-PROMPT")
+    assert res == []
+    assert sustainment._vision_output_tokens(collector) == sustainment.VISION_MAX_TOKENS
+    assert client.misses == [] and client.unused() == []
