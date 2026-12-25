@@ -784,8 +784,11 @@ def test_an_incomplete_recording_is_refused_by_compare_legs(plugin):
 # Each case shows what its name says
 # --------------------------------------------------------------------------
 
-@pytest.mark.parametrize("plugin", [p for p in _having("clean") if PLUGINS[p]["merge"]])
+@pytest.mark.parametrize("plugin", _having("clean"))
 def test_clean_responses_are_strict_json_and_are_the_output_as_given(plugin):
+    # A plugin that carries `clean` must say how its answers merge: a filter on
+    # `merge` here would drop such a plugin from the test without a word.
+    assert PLUGINS[plugin]["merge"], f"{plugin} carries `clean` but has no merge"
     recording = _recording(plugin, "clean")
     expected = _expected(plugin, "clean")
     assert all(call.error is None for call in recording.calls)
