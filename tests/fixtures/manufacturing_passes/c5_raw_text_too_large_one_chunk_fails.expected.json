@@ -1,0 +1,97 @@
+{
+ "calls": [
+  [
+   "ExtractWorkInstructions",
+   "6afb2debedd6d6133303bbbdf363ad5092a7bc47e459f1f78b810b1d269bb787"
+  ],
+  [
+   "ExtractWorkInstructions",
+   "a344995f8f55d47b2fcdfb9df5d64b3d21bf0daf32c0a42e6101a9855ed06144"
+  ],
+  [
+   "ExtractWorkInstructions",
+   "d47adfbad1945aff2579b294f6cf40f4f819e33a3626b3df23f616167313ac00"
+  ]
+ ],
+ "case": "c5_raw_text_too_large_one_chunk_fails",
+ "describe": "raw-text fallback, three overlapping chunks, the second fails",
+ "generated_from_commit": "8f454268dad8d275c0e4a1aad97c07932fdcf710",
+ "misses": [],
+ "output": [
+  {
+   "base_extraction": {
+    "content": "",
+    "level": 0,
+    "node_id": "toy-doc-1",
+    "page_start": 0,
+    "title": "Full Manufacturing Plan"
+   },
+   "domain_augmentation": {
+    "assessment": {
+     "outsourceable": false,
+     "proprietary_score": 0.2
+    },
+    "steps": [
+     {
+      "action_verb": "Wipe",
+      "consumables": [
+       "Solvent Q"
+      ],
+      "estimated_duration_minutes": null,
+      "figure_references": [],
+      "hazard_class": null,
+      "instruction_text": "Wipe the toy housing with a lint-free cloth (1.1).",
+      "internal_part_numbers": [],
+      "is_safety_critical": false,
+      "is_value_added": false,
+      "justification": "Cleaning only.",
+      "material_and_hardware_slang": [],
+      "military_and_industry_standards": [],
+      "procedure_id": "1000",
+      "process_category": "Transformation",
+      "required_cert": null,
+      "standard_ref": null,
+      "step_id": "1.1",
+      "tooling": [
+       "Cloth Gripper"
+      ]
+     },
+     {
+      "action_verb": "Wipe",
+      "consumables": [
+       "Solvent Q"
+      ],
+      "estimated_duration_minutes": null,
+      "figure_references": [],
+      "hazard_class": null,
+      "instruction_text": "Wipe the toy housing with a lint-free cloth (4.1).",
+      "internal_part_numbers": [],
+      "is_safety_critical": false,
+      "is_value_added": false,
+      "justification": "Cleaning only.",
+      "material_and_hardware_slang": [],
+      "military_and_industry_standards": [],
+      "procedure_id": "1000",
+      "process_category": "Transformation",
+      "required_cert": null,
+      "standard_ref": null,
+      "step_id": "4.1",
+      "tooling": [
+       "Cloth Gripper"
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "printed": [
+  "[ManufacturingPlugin] Using Markdown pre-processor on 1 elements",
+  "[ManufacturingPlugin] Global pass failed, falling back to raw text chunking: synthetic prompt lookup failure",
+  "[ManufacturingPlugin] Document too large (4500 chars), chunking...",
+  "[ManufacturingPlugin] Processing chunk 1/3",
+  "[ManufacturingPlugin] Processing chunk 2/3",
+  "[ManufacturingPlugin] Chunk 2 failed: TimeoutError: synthetic outage",
+  "[ManufacturingPlugin] Processing chunk 3/3"
+ ],
+ "unused": 0
+}

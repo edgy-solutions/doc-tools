@@ -1,0 +1,118 @@
+{
+ "calls": [
+  [
+   "ExtractWorkInstructions",
+   "e6a2e5b3ca85b8259e180def4b774f067550bd13b2eab0b51857d135b5173bd8"
+  ],
+  [
+   "ExtractWorkInstructions",
+   "8a41cad6fd7b19a7aecf09393e327c4eab79a4bb3a4c0230a23ef005d9bf7469"
+  ],
+  [
+   "ExtractWorkInstructions",
+   "2b2e6be41a6597e91575ad6e926976033155ca96f14a417a19996fc2cab4d8ca"
+  ]
+ ],
+ "case": "c8_assessment_merge",
+ "describe": "three chunks: max score, any outsourceable",
+ "generated_from_commit": "8f454268dad8d275c0e4a1aad97c07932fdcf710",
+ "misses": [],
+ "output": [
+  {
+   "base_extraction": {
+    "content": "",
+    "level": 0,
+    "node_id": "toy-doc-1",
+    "page_start": 0,
+    "title": "Full Manufacturing Plan"
+   },
+   "domain_augmentation": {
+    "assessment": {
+     "outsourceable": true,
+     "proprietary_score": 0.9
+    },
+    "steps": [
+     {
+      "action_verb": "Wipe",
+      "consumables": [
+       "Solvent Q"
+      ],
+      "estimated_duration_minutes": null,
+      "figure_references": [],
+      "hazard_class": null,
+      "instruction_text": "Wipe the toy housing with a lint-free cloth (1.1).",
+      "internal_part_numbers": [],
+      "is_safety_critical": false,
+      "is_value_added": false,
+      "justification": "Cleaning only.",
+      "material_and_hardware_slang": [],
+      "military_and_industry_standards": [],
+      "procedure_id": "1000",
+      "process_category": "Transformation",
+      "required_cert": null,
+      "standard_ref": null,
+      "step_id": "1.1",
+      "tooling": [
+       "Cloth Gripper"
+      ]
+     },
+     {
+      "action_verb": "Wipe",
+      "consumables": [
+       "Solvent Q"
+      ],
+      "estimated_duration_minutes": null,
+      "figure_references": [],
+      "hazard_class": null,
+      "instruction_text": "Wipe the toy housing with a lint-free cloth (2.1).",
+      "internal_part_numbers": [],
+      "is_safety_critical": false,
+      "is_value_added": false,
+      "justification": "Cleaning only.",
+      "material_and_hardware_slang": [],
+      "military_and_industry_standards": [],
+      "procedure_id": "1000",
+      "process_category": "Transformation",
+      "required_cert": null,
+      "standard_ref": null,
+      "step_id": "2.1",
+      "tooling": [
+       "Cloth Gripper"
+      ]
+     },
+     {
+      "action_verb": "Wipe",
+      "consumables": [
+       "Solvent Q"
+      ],
+      "estimated_duration_minutes": null,
+      "figure_references": [],
+      "hazard_class": null,
+      "instruction_text": "Wipe the toy housing with a lint-free cloth (3.1).",
+      "internal_part_numbers": [],
+      "is_safety_critical": false,
+      "is_value_added": false,
+      "justification": "Cleaning only.",
+      "material_and_hardware_slang": [],
+      "military_and_industry_standards": [],
+      "procedure_id": "1000",
+      "process_category": "Transformation",
+      "required_cert": null,
+      "standard_ref": null,
+      "step_id": "3.1",
+      "tooling": [
+       "Cloth Gripper"
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "printed": [
+  "[ManufacturingPlugin] Using Markdown pre-processor on 3 elements",
+  "[ManufacturingPlugin] Processing Markdown chunk 1/3",
+  "[ManufacturingPlugin] Processing Markdown chunk 2/3",
+  "[ManufacturingPlugin] Processing Markdown chunk 3/3"
+ ],
+ "unused": 0
+}
