@@ -103,16 +103,17 @@ does, not rules anyone wrote:
 * Section 1, after a line of prose, in a fenced block, with single quotes,
   trailing commas and one unquoted key: the hazard class `1.4` and the metric
   `12` come out as the strings `"1.4"` and `"12"`; an absent optional field is
-  `null`; an unknown field is dropped; an item with no `rule_description` is
-  dropped; an item whose `rule_type` is `null` is dropped. Four items in, two
-  rules out.
+  `null`; an unknown field is dropped. The parser keeps all four items; the
+  plugin, not the parser, drops the item with no `rule_description` and the
+  item whose `rule_type` is `null` (since #295). Four items in, two rules out.
 * Section 2: `rules` is a single object, not a list, and the response is cut
   off inside the last string. The object is read as a one-rule list, and the
   cut-off description is kept as it stands.
 * Section 3: a fenced block of two items, the second without a
-  `rule_description`, then a sentence after the block. **No rules come out,
-  the complete item included.** Without the sentence the complete item
-  survives; without the incomplete item it survives too (measured by hand).
+  `rule_description`, then a sentence after the block. The parser keeps both
+  items, with or without the sentence; the plugin drops the one without a
+  description, so **one rule comes out**. Before #295 the parser dropped both
+  items when the sentence was there, and the section came out with no rules.
   The test checks the response with and without its sentence against the
   parser, so a parser change that alters this shows here first.
 

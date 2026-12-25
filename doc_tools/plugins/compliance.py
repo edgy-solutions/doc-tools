@@ -1,3 +1,4 @@
+import logging
 from typing import List, Optional, Tuple, Any
 from pydantic import BaseModel, Field
 from doc_tools.plugins.base import AugmentationPlugin
@@ -14,6 +15,8 @@ class ComplianceRule(BaseModel):
 
 class ComplianceAugmentation(BaseModel):
     rules: List[ComplianceRule]
+
+logger = logging.getLogger(__name__)
 
 # --- Plugin Implementation ---
 class CompliancePlugin(AugmentationPlugin):
@@ -38,7 +41,11 @@ class CompliancePlugin(AugmentationPlugin):
             )
             
             rules = []
+            dropped = 0
             for r in baml_response.rules:
+                if r.manual_reference is None or r.rule_type is None or r.rule_description is None:
+                    dropped += 1
+                    continue
                 rules.append(ComplianceRule(
                     manual_reference=r.manual_reference,
                     rule_type=r.rule_type,
@@ -47,6 +54,12 @@ class CompliancePlugin(AugmentationPlugin):
                     rule_description=r.rule_description
                 ))
                 
+            if dropped:
+                logger.warning(
+                    "compliance: dropped %d of %d rules missing a required field",
+                    dropped, len(baml_response.rules),
+                )
+
             augmentation = ComplianceAugmentation(rules=rules)
             
         except ImportError:
