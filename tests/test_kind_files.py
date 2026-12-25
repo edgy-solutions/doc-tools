@@ -74,6 +74,12 @@ def test_the_table_is_the_table_the_python_source_held():
     # row is set aside here and pinned by tests/test_maintenance_procedure_kind.py.
     new.pop("maintenance-procedure")
     assert sorted(new) == sorted(old)
+    # The one row that has moved since the snapshot, and the one field of it:
+    # declared-passes step 2 renamed the S1000D pass from the class to the
+    # function. Everything else in that row is still compared.
+    assert old["s1000d-data-module"]["passes"] == ["s1000d.S1000dGraphBuilder"]
+    assert new["s1000d-data-module"]["passes"] == ["s1000d.data_module_graph"]
+    old["s1000d-data-module"]["passes"] = ["s1000d.data_module_graph"]
     # Eleven rows have moved in one field since the snapshot: the namespace of
     # ``target_ontology_class`` for the mesh and pcn rows, which named IRIs no
     # platform ontology declares. tests/test_kind_target_namespaces.py pins the
@@ -611,3 +617,46 @@ def test_a_bad_supplies_is_refused_naming_the_file_and_the_value(tmp_path, value
     err = _refused(_write(tmp_path, supplies=value))
     assert (err.file, err.key, err.message) == ("sample.yaml", "supplies", message)
     assert "sample.yaml" in str(err)
+
+
+# ---- needs on a model pass ----------------------------------------------------
+# The needed parameter must exist on the generated function, read as text.
+
+def _model_needs(tmp_path, needs, passes=None):
+    passes = passes or [{"id": "one", "uses": PY_PASS},
+                        {"id": "m", "uses": MODEL_PASS, "needs": needs}]
+    return _refused(_write(tmp_path, passes=passes)).message
+
+
+def test_a_model_pass_may_need_a_parameter_the_function_has(tmp_path):
+    row = load_kind_file(_write(tmp_path, passes=[
+        {"id": "one", "uses": PY_PASS},
+        {"id": "m", "uses": MODEL_PASS, "needs": {"doc": "one"}}]))
+    assert row["steps"][1]["needs"] == {"doc": "one"}
+    assert kind_files.model_pass_parameters(MODEL_PASS).keys() == {
+        "doc", "system_instructions", "baml_options"}
+
+
+def test_a_model_pass_cannot_need_a_parameter_the_function_lacks(tmp_path):
+    assert "'nonesuch' is not a parameter of the pass" in _model_needs(
+        tmp_path, {"nonesuch": "one"})
+
+
+def test_a_model_pass_cannot_need_baml_options(tmp_path):
+    assert "baml_options belongs to the caller" in _model_needs(
+        tmp_path, {"baml_options": "one"})
+
+
+def test_a_model_pass_cannot_need_a_name_the_document_supplies(tmp_path):
+    assert "'text' comes from the document" in _model_needs(tmp_path, {"text": "one"})
+
+
+def test_a_model_pass_cannot_need_itself_or_a_later_pass(tmp_path):
+    message = _model_needs(tmp_path, {"doc": "m"})
+    assert "'doc' needs 'm', which is not the id of an earlier pass" in message
+
+
+def test_a_model_pass_still_takes_no_with(tmp_path):
+    message = _refused(_write(tmp_path, passes=[
+        {"uses": MODEL_PASS, "with": {"doc": "x"}}])).message
+    assert "a model pass takes no parameters yet" in message

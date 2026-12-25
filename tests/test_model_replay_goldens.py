@@ -487,6 +487,116 @@ def _training_nodes(expected):
     if isinstance(expected, dict):
         return [expected["nodes"][page] for page in sorted(expected["nodes"], key=int)]
     return expected
+# sustainment: the HEADER leg only. One ExtractHeader call on the whole text,
+# made a second time if the first was cancelled. No vision endpoint and no Table
+# element, so no parts pass.
+
+SUSTAINMENT_ENV = ("HEADER_REQUEST_TIMEOUT_MS", "DOC_TOOLS_VERSION", "LLM_NUM_CTX")
+SUSTAINMENT_CASES = ("header_clean", "header_coerced", "header_cancelled_then_answers",
+                     "header_cancelled_twice", "header_fails", "text_layer_degraded")
+SUSTAINMENT_CALL_COUNTS = dict(zip(SUSTAINMENT_CASES, (1, 1, 2, 2, 1, 1)))
+
+# The wall-clock numbers the plugin writes into review_reasons, each named by the
+# words around it. Which of them a run must hold follows from its header_pass.
+_CUT_AFTER = r"(?<=header pass cut after )\d+(?= ms on attempt)"
+_ANSWERED_IN = r"(?<=the retry answered in )\d+(?= ms)"
+_CANCELLED_AFTER = r"(?<=\(cancelled after )\d+(?= ms against)"
+_FAILED_AFTER = r"(?<=\(after )\d+(?= ms, attempt)"
+
+
+def _without_clocks(nodes):
+    """The canonical output without its wall-clock values, each by name:
+    stats.header_pass.elapsed_ms and stats.header_pass.attempts[].elapsed_ms are
+    deleted, and the same durations inside review_reasons become "<ms>". Each
+    must be there to be taken out, so a rename or a rewording fails here."""
+    output = mr.canonical(nodes)
+    for node in output:
+        augmentation = node["domain_augmentation"]
+        header_pass = augmentation["stats"]["header_pass"]
+        for timed in [header_pass, *header_pass["attempts"]]:
+            assert "elapsed_ms" in timed
+            del timed["elapsed_ms"]
+        if header_pass["outcome"] == "cancelled":
+            wanted = [_CANCELLED_AFTER]
+        elif header_pass["outcome"] == "failed":
+            wanted = [_FAILED_AFTER]
+        elif header_pass["cut_then_recovered"]:
+            wanted = [_CUT_AFTER, _ANSWERED_IN]
+        else:
+            wanted = []
+        reasons = augmentation["review_reasons"]
+        for pattern in wanted:
+            found = 0
+            for index, reason in enumerate(reasons):
+                reasons[index], count = re.subn(pattern, "<ms>", reason)
+                found += count
+            assert found == 1, pattern
+    return output
+
+
+def _sustainment_leg(case):
+    from doc_tools.plugins.sustainment import SustainmentPlugin
+
+    def leg():
+        # The header bound, the request's num_ctx and the version stamp are read
+        # at call time; each case fixes them. No vision endpoint.
+        names = SUSTAINMENT_ENV + ("VISION_LLM_BASE_URL",)
+        before = {name: os.environ.get(name) for name in names}
+        os.environ.update(case["env"])
+        os.environ.pop("VISION_LLM_BASE_URL", None)
+        try:
+            return _without_clocks(SustainmentPlugin("sustainment").process_fulltext(
+                case["full_text"], case["doc_id"], case["metadata"], case["elements"],
+                manifest=None, s3_client=None, bucket=None))
+        finally:
+            for name, value in before.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+    return leg
+
+
+def _sustainment_prompt(case):
+    from doc_tools.utils.ltb_candidates import ltb_candidates, render_candidate_block
+    return _prompt_text(case) + render_candidate_block(ltb_candidates(case["full_text"]))
+
+
+def _sustainment_calls(case):
+    call = ("ExtractHeader", {"doc": case["full_text"],
+                              "system_instructions": _sustainment_prompt(case)})
+    return [call] * case["attempts"]
+
+
+def _sustainment_check_input(case):
+    from doc_tools.plugins.sustainment import _has_part_shaped_text
+    from doc_tools.utils.ltb_candidates import ltb_candidates, render_candidate_block
+    from doc_tools.utils.text_layer_health import LIGATURE_BIGRAMS
+    assert set(case["env"]) == set(SUSTAINMENT_ENV)
+    assert case["env"]["HEADER_REQUEST_TIMEOUT_MS"].isdigit()
+    assert case["env"]["LLM_NUM_CTX"].isdigit()
+    assert case["attempts"] in {1, 2}
+    assert case["metadata"] is None
+    assert isinstance(case["doc_id"], str) and case["doc_id"].strip()
+    full = case["full_text"]
+    # No last-time-buy candidate, so the prompt is the file alone.
+    assert render_candidate_block(ltb_candidates(full)) == ""
+    # Header only: the parts router has nothing to route on.
+    assert not _has_part_shaped_text(full)
+    for element in case["elements"]:
+        assert set(element) == ELEMENT_KEYS
+        assert element["type"] in {"Title", "NarrativeText"}
+    # The elements are the text; in the degraded case, the text as a font that
+    # has lost its ligatures would give it.
+    if case["case"] == "text_layer_degraded":
+        full = re.sub("|".join(LIGATURE_BIGRAMS), "", full, flags=re.IGNORECASE)
+        assert full != case["full_text"]
+    assert "\n\n".join(element["text"] for element in case["elements"]) == full
+
+
+def _sustainment_bases(case):
+    return [{"title": "Sustainment Notice", "level": 0, "page_start": 0,
+             "content": "", "node_id": case["doc_id"]}]
 
 
 PLUGINS = {
@@ -533,6 +643,17 @@ PLUGINS = {
                  "nodes": _training_nodes,
                  "answer_to_error": None, "merge": None,
                  "prompt": _training_prompt_file, "parse": None},
+    # merge is None: the output is a notice built from the response, not the
+    # response as given.
+    "sustainment": {"cases": SUSTAINMENT_CASES,
+                    "input_keys": {"env", "doc_id", "metadata", "elements", "full_text",
+                                   "attempts"},
+                    "leg": _sustainment_leg, "calls": _sustainment_calls,
+                    "check_input": _sustainment_check_input, "bases": _sustainment_bases,
+                    "answer_to_error": None,
+                    "merge": None,
+                    "prompt": "prompts/sustainment_header_instructions.md",
+                    "parse": "ExtractHeader"},
 }
 
 ALL = [(plugin, name) for plugin in sorted(PLUGINS) for name in PLUGINS[plugin]["cases"]]
@@ -737,7 +858,7 @@ def test_a_case_that_raises_raises_what_its_raises_json_says(plugin, name):
 # Each case shows what its name says
 # --------------------------------------------------------------------------
 
-@pytest.mark.parametrize("plugin", _having("clean"))
+@pytest.mark.parametrize("plugin", [p for p in _having("clean") if PLUGINS[p]["merge"]])
 def test_clean_responses_are_strict_json_and_are_the_output_as_given(plugin):
     recording = _recording(plugin, "clean")
     expected = _expected(plugin, "clean")
@@ -946,21 +1067,21 @@ def test_manufacturing_builder_field_is_read_only_through_the_overlay():
     augmentation = expected[0]["domain_augmentation"]
     assert augmentation["steps"] and all(step[step_field] for step in augmentation["steps"])
     assert augmentation[document_field]
-    # The plugin puts every overlay field on every step, the document field
-    # included, where it is always null: the step class has no such property.
-    assert all(step[document_field] is None for step in augmentation["steps"])
+    # A step carries only step-scope overlay fields: the document field is on
+    # the document augmentation alone, not on any step, not even as null
+    # (7f's ruling on this case, 2026-12-23; #297).
+    assert all(document_field not in step for step in augmentation["steps"])
     recording = _recording("manufacturing", "builder_field")
     assert _strictly_json(recording.calls[0].response)
     said = json.loads(recording.calls[0].response)
     assert said[document_field] == augmentation[document_field]
-    assert said["steps"] == [{k: v for k, v in step.items() if k != document_field}
-                             for step in augmentation["steps"]]
+    assert said["steps"] == augmentation["steps"]
     bare = mr.run_leg(recording, _manufacturing_leg(case, overlay=None))
     assert bare.misses == () and bare.unused == ()
     without = json.loads(json.dumps(expected))
     del without[0]["domain_augmentation"][document_field]
     for step in without[0]["domain_augmentation"]["steps"]:
-        del step[step_field], step[document_field]
+        del step[step_field]
     assert mr.differing_paths(without, bare.output) == []
 
 
@@ -1174,3 +1295,96 @@ def test_training_concepts_a_slide_the_call_did_not_ask_for_is_ignored():
     assert sorted(expected["nodes"], key=int) == [str(page) for page in asked]
     assert expected["failures"] == {}
     assert expected["calls"] == [{"pages": asked, "attempts": 1, "ok": True}]
+def _augmentation(name):
+    return _expected("sustainment", name)[0]["domain_augmentation"]
+
+
+def _assert_notice_is_the_response(name, response):
+    notice = _augmentation(name)["notice"]
+    for field in ("revision", "pub_date", "mfr", "summary", "categories"):
+        assert notice[field] == response[field] and notice[field], field
+    assert notice["impacted_parts"] == []
+
+
+@pytest.mark.parametrize("name", SUSTAINMENT_CASES)
+def test_sustainment_only_the_header_is_called_as_often_as_the_case_says(name):
+    case = _input("sustainment", name)
+    recording = _recording("sustainment", name)
+    leg = mr.run_leg(recording, _sustainment_leg(case))
+    count = SUSTAINMENT_CALL_COUNTS[name]
+    assert case["attempts"] == count == len(recording.calls)
+    assert [function for function, _ in leg.calls] == ["ExtractHeader"] * count
+    assert leg.misses == () and leg.unused == ()
+
+
+def test_sustainment_header_clean_is_strict_json_answered_first_and_healthy():
+    from doc_tools.utils.text_layer_health import DEGRADED_THRESHOLD
+    call = _recording("sustainment", "header_clean").calls[0]
+    assert call.error is None and _strictly_json(call.response)
+    _assert_notice_is_the_response("header_clean", json.loads(call.response))
+    stats = _augmentation("header_clean")["stats"]
+    assert stats["header_pass"]["outcome"] == "ok" and not stats["header_pass"]["retried"]
+    assert stats["text_layer_degraded"] is False
+    assert stats["text_layer_retention"] >= DEGRADED_THRESHOLD
+
+
+def test_sustainment_header_coerced_is_read_on_the_first_attempt():
+    call = _recording("sustainment", "header_coerced").calls[0]
+    assert call.error is None and not _strictly_json(call.response)
+    body = call.response[call.response.index("{"):call.response.rindex("}") + 1]
+    said = json.loads(re.sub(r",(\s*[\]}])", r"\1", body))
+    _assert_notice_is_the_response("header_coerced", said)
+    header_pass = _augmentation("header_coerced")["stats"]["header_pass"]
+    assert header_pass["outcome"] == "ok" and not header_pass["retried"]
+
+
+def test_sustainment_a_cancelled_header_is_asked_again_and_the_answer_is_used():
+    from doc_tools.plugins.sustainment import looks_cancelled
+    first, second = _recording("sustainment", "header_cancelled_then_answers").calls
+    assert first.key == second.key
+    assert looks_cancelled(mr.ReplayedModelError(first.error))
+    _assert_notice_is_the_response("header_cancelled_then_answers",
+                                   json.loads(second.response))
+    header_pass = _augmentation("header_cancelled_then_answers")["stats"]["header_pass"]
+    assert [a["outcome"] for a in header_pass["attempts"]] == ["cancelled", "ok"]
+    assert header_pass["cut_then_recovered"] is True
+
+
+def _assert_header_refused(name, outcomes):
+    augmentation = _augmentation(name)
+    notice = augmentation["notice"]
+    assert augmentation["needs_review"] is True
+    assert augmentation["stats"]["header_pass"]["outcome"] == outcomes[-1]
+    assert [a["outcome"] for a in augmentation["stats"]["header_pass"]["attempts"]] == outcomes
+    assert any(r.startswith("header pass failed: ") for r in augmentation["review_reasons"])
+    assert (notice["mfr"], notice["pub_date"], notice["summary"], notice["revision"],
+            notice["categories"], notice["doc_level_ltb_date"]) == ("", "", "", None, [], None)
+    assert augmentation["review"]["doc_id_raw"] is None
+
+
+def test_sustainment_a_header_cancelled_twice_is_refused():
+    from doc_tools.plugins.sustainment import looks_cancelled
+    calls = _recording("sustainment", "header_cancelled_twice").calls
+    assert len(calls) == 2
+    assert all(looks_cancelled(mr.ReplayedModelError(call.error)) for call in calls)
+    _assert_header_refused("header_cancelled_twice", ["cancelled", "cancelled"])
+
+
+def test_sustainment_a_header_that_fails_is_not_asked_again():
+    from doc_tools.plugins.sustainment import looks_cancelled
+    calls = _recording("sustainment", "header_fails").calls
+    assert len(calls) == 1 and not looks_cancelled(mr.ReplayedModelError(calls[0].error))
+    _assert_header_refused("header_fails", ["failed"])
+
+
+def test_sustainment_a_degraded_text_layer_is_measured_and_forces_review():
+    from doc_tools.utils.text_layer_health import DEGRADED_THRESHOLD
+    clean, degraded = _augmentation("header_clean"), _augmentation("text_layer_degraded")
+    assert clean["stats"]["text_layer_degraded"] is False
+    assert degraded["stats"]["text_layer_degraded"] is True
+    assert degraded["stats"]["text_layer_retention"] < DEGRADED_THRESHOLD
+    # The clean notice is in review too (the model alone filled pub_date), so
+    # what the damaged layer adds is its reason, not the flag by itself.
+    assert degraded["needs_review"] is True
+    assert any(r.startswith("text layer degraded (") for r in degraded["review_reasons"])
+    assert not any(r.startswith("text layer degraded (") for r in clean["review_reasons"])

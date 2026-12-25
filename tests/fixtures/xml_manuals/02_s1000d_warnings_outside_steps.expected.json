@@ -1,0 +1,263 @@
+{
+ "schema": "xml-manual-fixture/1",
+ "xml": "02_s1000d_warnings_outside_steps.xml",
+ "xml_sha256": "23c415f52e2363770a4db14b408382bd4c11e4ef61957c6146aedc61fd42bbdd",
+ "format": "s1000d",
+ "elements": {
+  "step": [
+   "proceduralStep",
+   "closeStep"
+  ],
+  "warning": [
+   "warning",
+   "caution",
+   "note"
+  ]
+ },
+ "title": "Fan Tray - Change the Filter Mat",
+ "counts": {
+  "step": 5,
+  "step_by_depth": {
+   "1": 5
+  },
+  "warning": 4,
+  "caution": 3,
+  "note": 3,
+  "attached": {
+   "step": {
+    "warning": 0,
+    "caution": 0,
+    "note": 0
+   },
+   "procedure": {
+    "warning": 2,
+    "caution": 2,
+    "note": 3
+   },
+   "section": {
+    "warning": 2,
+    "caution": 1,
+    "note": 0
+   }
+  },
+  "pieces": {
+   "section": 1,
+   "procedure": 2,
+   "step": 5,
+   "warning": 10
+  }
+ },
+ "procedures": [
+  {
+   "lines": [
+    47,
+    73
+   ],
+   "element": "mainProcedure",
+   "text": "Change the mat"
+  },
+  {
+   "lines": [
+    74,
+    87
+   ],
+   "element": "closeRqmts",
+   "text": ""
+  }
+ ],
+ "steps": [
+  {
+   "procedure": 1,
+   "number": [
+    1
+   ],
+   "lines": [
+    55,
+    57
+   ],
+   "element": "proceduralStep",
+   "text": "Remove the front grille."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    2
+   ],
+   "lines": [
+    61,
+    63
+   ],
+   "element": "proceduralStep",
+   "text": "Pull out the old filter mat."
+  },
+  {
+   "procedure": 1,
+   "number": [
+    3
+   ],
+   "lines": [
+    67,
+    69
+   ],
+   "element": "proceduralStep",
+   "text": "Fit the new mat and refit the grille."
+  },
+  {
+   "procedure": 2,
+   "number": [
+    1
+   ],
+   "lines": [
+    78,
+    80
+   ],
+   "element": "closeStep",
+   "text": "Reconnect the supply."
+  },
+  {
+   "procedure": 2,
+   "number": [
+    2
+   ],
+   "lines": [
+    81,
+    83
+   ],
+   "element": "closeStep",
+   "text": "Run the fans for one minute."
+  }
+ ],
+ "warnings": [
+  {
+   "type": "warning",
+   "lines": [
+    29,
+    31
+   ],
+   "held_by": {},
+   "text": "Never run the fans with the grille off."
+  },
+  {
+   "type": "warning",
+   "lines": [
+    37,
+    40
+   ],
+   "held_by": {},
+   "text": "Disconnect the tray from the supply.\nWait two minutes for the fans to stop."
+  },
+  {
+   "type": "caution",
+   "lines": [
+    41,
+    43
+   ],
+   "held_by": {},
+   "text": "Keep the bench free of loose screws."
+  },
+  {
+   "type": "caution",
+   "lines": [
+    49,
+    51
+   ],
+   "held_by": {
+    "procedure": 1
+   },
+   "text": "Work on an antistatic mat."
+  },
+  {
+   "type": "note",
+   "lines": [
+    52,
+    54
+   ],
+   "held_by": {
+    "procedure": 1
+   },
+   "text": "Steps 1 and 2 can be done in either order."
+  },
+  {
+   "type": "warning",
+   "lines": [
+    58,
+    60
+   ],
+   "held_by": {
+    "procedure": 1
+   },
+   "text": "Keep your fingers clear of the blades."
+  },
+  {
+   "type": "note",
+   "lines": [
+    64,
+    66
+   ],
+   "held_by": {
+    "procedure": 1
+   },
+   "text": "A torn mat goes in the general waste."
+  },
+  {
+   "type": "warning",
+   "lines": [
+    70,
+    72
+   ],
+   "held_by": {
+    "procedure": 1
+   },
+   "text": "Keep your fingers clear of the blades."
+  },
+  {
+   "type": "note",
+   "lines": [
+    75,
+    77
+   ],
+   "held_by": {
+    "procedure": 2
+   },
+   "text": "Close-up needs no tools."
+  },
+  {
+   "type": "caution",
+   "lines": [
+    84,
+    86
+   ],
+   "held_by": {
+    "procedure": 2
+   },
+   "text": "Stop the fans at once if they rattle."
+  }
+ ],
+ "rulings": [
+  {
+   "case": "warnings before the first step, between steps and after the last step attach to the procedure",
+   "status": "RULED",
+   "basis": "manuals-structure.md section 2, Warning"
+  },
+  {
+   "case": "the safety block's warning and caution sit outside the procedure's steps holder, so they attach to the module",
+   "status": "RULED",
+   "basis": "manuals-structure.md section 2, Warning (else to the module)"
+  },
+  {
+   "case": "close steps are a second procedure numbered from 1, and a note before them attaches to it",
+   "status": "RULED",
+   "basis": "manuals-structure.md section 3, M1"
+  },
+  {
+   "case": "two warnings with the same words are two pieces",
+   "status": "RULED",
+   "basis": "manuals-structure.md section 2, Warning (one element is one piece)"
+  },
+  {
+   "case": "a warning declared once in content/warningsAndCautions and named by a step's warningRefs: it attaches where it sits (the module); the reference is not read",
+   "status": "RULED",
+   "basis": "manuals-structure.md section 3, row M6 (the architect's ruling 2, 2026-12-23; written in #299): kept as is, attached where it is declared; the reference is not read, and the gap is pinned"
+  }
+ ]
+}

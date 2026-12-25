@@ -1,0 +1,48 @@
+{
+  "schema": "playbook-structure-golden/1",
+  "md": "playbook_quality/08_drain_spool.md",
+  "md_sha256": "97c64382ddeafa19498f9ea8dc55d1fb542d6c481321dd54fa101b6cadbc43c3",
+  "doc_id": "playbooks.08_drain_spool",
+  "outcome": "pieces",
+  "counts": {
+    "section": 3
+  },
+  "pieces": [
+    {
+      "kind": "section",
+      "id": "playbooks.08_drain_spool_drain-the-spool",
+      "parent": "playbooks.08_drain_spool",
+      "lines": [
+        1,
+        6
+      ],
+      "attrs": {
+        "heading": "Drain the spool"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.08_drain_spool_drain-the-spool__before-you-start",
+      "parent": "playbooks.08_drain_spool_drain-the-spool",
+      "lines": [
+        8,
+        20
+      ],
+      "attrs": {
+        "heading": "Before you start"
+      }
+    },
+    {
+      "kind": "section",
+      "id": "playbooks.08_drain_spool_drain-the-spool__after-the-drain",
+      "parent": "playbooks.08_drain_spool_drain-the-spool",
+      "lines": [
+        22,
+        25
+      ],
+      "attrs": {
+        "heading": "After the drain"
+      }
+    }
+  ]
+}

@@ -6,6 +6,8 @@ uncovered lines).
 """
 import json
 
+import pytest
+
 from doc_tools.plugins import manufacturing_overlay as ov
 
 
@@ -156,6 +158,39 @@ def test_coerce_extracted_normalizes_object_list_to_dicts():
     assert out["lot_code"] == "LAC-7"
     assert "is_value_added" not in out  # non-proprietary skipped
     assert out["widget_items"] == [{"operation": "0010", "qty": "4"}, {"operation": "0020", "qty": "1"}]
+
+
+def test_coerce_extracted_takes_only_step_scope_fields():
+    """The step mirror gets step-scope fields only. A document-scope field is
+    never on the BAML step class (inject puts it on MatAugmentation), so taking
+    it here could only ever write a null onto every step -- into
+    extraction.json and the step's graph write. Found by tr (#296)."""
+    from types import SimpleNamespace
+    fields = [
+        ov.OverlayField(name="lot_code", kind="scalar", proprietary=True),
+        ov.OverlayField(name="work_summary", kind="scalar", proprietary=True,
+                        scope="document"),
+        ov.OverlayField(name="doc_items", kind="object_list", proprietary=True,
+                        scope="document"),
+    ]
+    out = ov.coerce_extracted(fields, SimpleNamespace(lot_code="LAC-7"))
+    assert out == {"lot_code": "LAC-7"}
+
+
+@pytest.mark.parametrize("scope", ["Document", "stage", ""])
+def test_an_unknown_scope_is_step_scope_at_inject_and_at_coerce_alike(scope):
+    """The overlay comes from a secret and `_field_from_dict` checks no scope,
+    so any string can arrive. Every reader takes "not exactly `document`" as
+    step scope: inject puts the field on ManufacturingStep, so coerce must take
+    it off the step too. A coerce that dropped it (`scope != "step"`) would
+    leave the model asked for a value that is never read (rev-a, V2 on #297)."""
+    from types import SimpleNamespace
+    f = ov.OverlayField(name="odd_field", kind="scalar", proprietary=True, scope=scope)
+    tb = _TB()
+    assert ov.inject_proprietary_properties(tb, [f]) == ["odd_field"]
+    assert "odd_field" in tb.ManufacturingStep.added
+    assert "odd_field" not in tb.MatAugmentation.added
+    assert ov.coerce_extracted([f], SimpleNamespace(odd_field="v")) == {"odd_field": "v"}
 
 
 def test_render_object_blocks_builds_node_per_item():

@@ -31,15 +31,17 @@ section 3): kind, id, parent, first and last line, text, text hash,
 
 M1 and M2 were ruled by the architect on 2026-12-19, M2 for stage 1. M3 to M5
 were the builder's (lane 7f) and were ruled by the architect on 2026-12-22: M3
-and M4 yes, M5 accepted as a gap and pinned by a test.
+and M4 yes, M5 accepted as a gap and pinned by a test. M6 was ruled by the
+architect on 2026-12-23: kept as it is, the gap pinned by a test.
 
 | # | Decision | Why |
 |---|---|---|
 | M1, ruled | `closeStep` is a step, and the element holding it is a second procedure whose numbers restart at 1. | It is numbered work a technician does. Today's builder reads none of it. |
 | M2, ruled for stage 1 | Fault-isolation steps (`isolationStep`, `isolationProcedureEnd`, `isolationProcStep`) are counted and not read as steps. A warning inside one is still read. | They form a tree of questions and answers, not a numbered sequence; reading them as a sequence would state an order the file does not. |
-| M3, ruled | Any other element whose name ends in "step" refuses the file (`unknown_step`). | A step form nobody has ruled on must not be silently dropped or silently read. |
+| M3, ruled | Any other element whose name ends in "step", or is "step" followed by digits (`step1`, `step2`, ...), refuses the file (`unknown_step`). | A step form nobody has ruled on must not be silently dropped or silently read. A MIL-STD-40051 file names its steps by number; read under S1000D's names it would pass conservation with no steps. |
 | M4, ruled | A titled paragraph level in a descriptive module is not a section. The module is the only section. | Stage 1 measures steps and warnings; sections inside a description are a later question. |
 | M5, ruled: gap accepted | A block is an element whose parent holds no words of its own. Two inline-only children of such a parent therefore read as two blocks. | Known gap; no fixture has the form. It changes a newline, never a word. Today's behaviour is pinned by `test_m5_two_inline_only_children_of_a_wordless_parent_read_as_two_blocks` in `tests/test_xml_structure.py`, so a fix is a deliberate change. |
+| M6, ruled: gap accepted | A warning declared once in a `warningsAndCautions` block and referenced from a step by `warningRefs` is one piece, attached to where it is declared (the section, when the block sits outside any step). The reference is not read, so the step does not hold it. | Resolving references is later work; stage 1 reads where an element sits. |
 
 ## 4. Conservation
 
@@ -67,6 +69,7 @@ bytes, in memory, and sorts each step and warning piece, block by block:
 | mistyped | the builder has a node whose text is this block, of another class (a caution kept as a warning) |
 | folded | the block's words are inside a longer node's text (a sub-step inside its parent step) |
 | lost | the block's words are in nothing the builder writes |
+| empty | the piece has no text of its own (a step holding only sub-steps); it has no words to find, so it is counted apart from lost |
 
 It returns counts only. The counts on the fixtures are pinned in
 `tests/test_xml_structure.py`.

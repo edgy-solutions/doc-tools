@@ -96,24 +96,30 @@ def test_doors_object_text_contract_line_is_not_the_identity():
     assert "contract_number" in r.value.refused
 
 
-# 3 -- S1000D: the SHIPPING row is refused, and the adapter is ready ---------
+# 3 -- S1000D: the SHIPPING row runs, and the class it used to name is refused
 #
-# The second proof is the refusal, not a happy path, and it is the stronger of
-# the two: it fires on the REAL registry row rather than on a patched fake.
-# ``s1000d-data-module`` declares ``s1000d.S1000dGraphBuilder``, a CLASS whose
-# constructor takes config only -- so an unguarded dispatcher would build an
-# empty object, parse nothing, and report success. That silent no-op is the
-# exact failure this dispatcher was written to make impossible.
+# Until declared-passes step 2 ``s1000d-data-module`` declared
+# ``s1000d.S1000dGraphBuilder``, a CLASS whose constructor takes config only --
+# so an unguarded dispatcher would build an empty object, parse nothing, and
+# report success. That silent no-op is the exact failure this dispatcher was
+# written to make impossible, and the old name is still refused below.
 #
-# The row is NOT changed to the conforming name here. This kind is shared with
-# the platform's overlay and sealed by tests/test_overlay_kind_drift.py, so the
-# declaration moves on both sides together.
+# The row now names the function. This kind is shared with the platform's
+# overlay and sealed by tests/test_overlay_kind_drift.py, so the declaration
+# moved on both sides together.
 
-def test_the_shipping_s1000d_row_is_refused_as_a_class():
+def test_the_shipping_s1000d_row_runs_and_returns_turtle():
+    (r,) = run_passes_for_kind(
+        "s1000d-data-module",
+        PassContext(raw_bytes=_s1000d_bytes(), doc_id="manual_v2"))
+    assert (r.id, r.name, r.status) == ("graph", "s1000d.data_module_graph", "ok"), r
+    assert isinstance(r.value, str) and "@prefix" in r.value
+
+
+def test_the_class_the_s1000d_row_used_to_name_is_still_refused():
     with pytest.raises(PassContractError) as e:
-        run_passes_for_kind(
-            "s1000d-data-module",
-            PassContext(raw_bytes=_s1000d_bytes(), doc_id="manual_v2"))
+        run_pass("s1000d.S1000dGraphBuilder",
+                 PassContext(raw_bytes=_s1000d_bytes(), doc_id="manual_v2"))
     msg = str(e.value)
     assert "s1000d.S1000dGraphBuilder" in msg
     assert "class" in msg
@@ -122,9 +128,9 @@ def test_the_shipping_s1000d_row_is_refused_as_a_class():
 
 
 def test_the_s1000d_adapter_conforms_and_returns_turtle(monkeypatch):
-    """The entry point the row will name once both registries move.
+    """The entry point the row names.
 
-    Proves two things the row change will depend on: the function binds only
+    Proves two things the row depends on: the function binds only
     vocabulary parameter names, so the dispatcher can call it; and it returns
     Turtle. It proves NOTHING about the parser behind it -- that parser scored
     0 content kinds on a real module, with a DMC that was not a DMC.

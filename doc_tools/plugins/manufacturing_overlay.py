@@ -353,7 +353,10 @@ def coerce_extracted(fields: List[OverlayField], source: Any) -> dict:
     """
     out: dict = {}
     for f in fields:
-        if not f.proprietary:
+        # Step scope only: a document-scope field lives on MatAugmentation (see
+        # extract_document_fields) and is never on the step, so taking it here
+        # would only write a null onto every step.
+        if not f.proprietary or f.scope == "document":
             continue
         raw = getattr(source, f.name, None)
         if f.kind == "object_list":

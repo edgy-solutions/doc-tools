@@ -108,7 +108,8 @@ def test_s1000d_resolution_is_unchanged_for_an_xml_drop_in_the_domain():
     assert resolve_content_kind(
         {"content_kind": "s1000d-data-module", "domain_type": "maintenance"},
         "ingress-user/xml/ab/dm.xml") is s1000d
-    assert s1000d.passes == ("s1000d.S1000dGraphBuilder",)
+    # Declared-passes step 2b (#286): the row names the pass function.
+    assert s1000d.passes == ("s1000d.data_module_graph",)
     assert s1000d.domain_type == "maintenance"
     assert s1000d.outputs == ("mil:DataModule",)
 

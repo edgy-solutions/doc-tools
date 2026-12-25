@@ -21,7 +21,7 @@ from doc_tools.utils.xml_structure import (
     XmlStructureError, check_xml_conservation, extract_xml_structure, source_counts,
 )
 from doc_tools.utils.md_structure import Violation
-from doc_tools.utils.xml_structure_measure import measure
+from doc_tools.utils.xml_structure_measure import OUTCOMES, measure
 
 REPO = Path(__file__).resolve().parent.parent
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -157,6 +157,29 @@ def test_a_warning_is_attached_to_its_step_else_procedure_else_section(wrapper, 
     assert check_xml_conservation(raw, pieces) == []
 
 
+def test_a_referenced_warning_stays_where_it_is_declared_a_named_gap():
+    """Stage 1 does not resolve warningRefs; it reads where an element sits.
+
+    A warning declared once in warningsAndCautions and referenced from a step is
+    one piece, attached to the section (the declaration sits in no step or step-holding
+    procedure), not to the step that references it. Resolving references is later work; if this test
+    fails because references are now resolved, update contract row M6 and this
+    test together.
+    """
+    raw = _wrap('<preliminaryRqmts><warningsAndCautions>'
+                '<warning id="warn-0001"><para>w</para></warning>'
+                '</warningsAndCautions></preliminaryRqmts>'
+                '<mainProcedure><proceduralStep><para>s</para>'
+                '<warningRefs><warningRef warningIdentNumber="warn-0001"/></warningRefs>'
+                '</proceduralStep></mainProcedure>')
+    pieces = _pieces(raw)
+    (w,) = _of(pieces, "warning")
+    (step,) = _of(pieces, "step")
+    assert w.parent_id != step.piece_id
+    assert w.attrs["attached_to"] == "section"
+    assert check_xml_conservation(raw, pieces) == []
+
+
 def test_a_warning_before_the_first_step_of_a_procedure_is_attached_to_the_procedure():
     raw = _wrap("<mainProcedure><warning><para>w</para></warning>"
                 "<proceduralStep><para>s</para></proceduralStep></mainProcedure>")
@@ -271,6 +294,38 @@ def test_an_unlisted_element_named_like_a_step_is_refused(name):
     with pytest.raises(ConservationError) as info:
         extract_xml_structure(raw, DOC)
     assert info.value.checks == ["unknown_step"]
+
+
+_NUMBERED_STEPS = (
+    "<step1>\n<para>first action</para>\n"
+    "<warning><para>mind the edge</para></warning>\n"
+    "<step2><para>nested action</para></step2>\n</step1>\n"
+    "<step1><para>second action</para></step1>"
+)
+
+
+def test_numbered_step_names_are_refused_not_read_as_zero_steps():
+    raw = _wrap(_NUMBERED_STEPS)
+    assert source_counts(raw)["unknown_step"] == 3
+    with pytest.raises(ConservationError) as info:
+        extract_xml_structure(raw, DOC)
+    assert [v.got for v in info.value.violations if v.check == "unknown_step"] == [3]
+
+
+@pytest.mark.parametrize("name", ["step1", "step10", "Step1", "STEP2"])
+def test_every_step_then_digits_name_is_refused_in_any_case(name):
+    """M3 says "step followed by digits", and the arm's other clause folds
+    case, so more than one digit and any case refuse too. A stage-1 reader
+    that stopped refusing one of these would read zero steps silently
+    (rev-a, Z4 and Z5 on #298)."""
+    raw = _wrap(f"<{name}><para>x</para></{name}>")
+    assert source_counts(raw)["unknown_step"] == 1
+
+
+@pytest.mark.parametrize("name", ["stepping", "steps", "stepX", "xstep1", "step1a"])
+def test_the_numbered_step_arm_is_no_broader_than_ruled(name):
+    raw = _wrap(f"<{name}><para>x</para></{name}>")
+    assert source_counts(raw)["unknown_step"] == 0
 
 
 def test_a_multi_line_start_tag_cites_the_line_it_opens_on_and_its_closing_line():
@@ -614,7 +669,7 @@ def _leaves(node):
 
 def test_measure_on_the_nested_fixture_counts_each_outcome():
     got = measure(NESTED.read_bytes())
-    zero = {"own": 0, "mistyped": 0, "folded": 0, "lost": 0}
+    zero = {"own": 0, "mistyped": 0, "folded": 0, "lost": 0, "empty": 0}
     assert got["step"] == {**zero, "own": 2, "folded": 4, "lost": 1}
     assert got["warning"] == {**zero, "own": 1, "folded": 1}
     assert got["caution"] == {**zero, "mistyped": 1, "folded": 1}
@@ -645,11 +700,20 @@ def _module(body: str) -> bytes:
             f"</content>\n</dmodule>\n").encode()
 
 
-def test_a_step_with_no_words_of_its_own_is_lost_not_own():
+def test_a_step_with_no_words_of_its_own_is_empty_not_own():
     raw = _module("<mainProcedure><proceduralStep><proceduralStep><para>inner words</para>"
                   "</proceduralStep></proceduralStep></mainProcedure>")
-    zero = {"own": 0, "mistyped": 0, "folded": 0, "lost": 0}
-    assert measure(raw)["step"] == {**zero, "own": 1, "lost": 1}
+    zero = {"own": 0, "mistyped": 0, "folded": 0, "lost": 0, "empty": 0}
+    assert measure(raw)["step"] == {**zero, "own": 1, "empty": 1}
+
+
+def test_a_step_holding_only_a_sub_step_is_empty_not_lost():
+    raw = _module("<mainProcedure><proceduralStep><proceduralStep><para>inner words</para>"
+                  "</proceduralStep></proceduralStep></mainProcedure>")
+    step = measure(raw)["step"]
+    assert set(step) == {"own", "mistyped", "folded", "lost", "empty"}
+    assert step["empty"] == 1
+    assert step["lost"] == 0
 
 
 def test_a_piece_with_one_block_kept_and_one_not_is_not_kept():
@@ -661,7 +725,7 @@ def test_a_piece_with_one_block_kept_and_one_not_is_not_kept():
                   "<proceduralStep><para>gamma</para><para>shared</para></proceduralStep>"
                   "</mainProcedure><closeRqmts><closeStep><para>delta</para>"
                   "<para>shared</para></closeStep></closeRqmts>")
-    zero = {"own": 0, "mistyped": 0, "folded": 0, "lost": 0}
+    zero = {"own": 0, "mistyped": 0, "folded": 0, "lost": 0, "empty": 0}
     assert measure(raw)["step"] == {**zero, "own": 1, "folded": 1, "lost": 1}
 
 
@@ -680,6 +744,56 @@ def test_the_report_tool_prints_counts_and_no_file_name_or_text():
     low = out.lower()
     for word in ("pump", "seal", "casing"):
         assert word not in low
+
+
+def _report(paths) -> tuple[list[str], list[dict]]:
+    """Run the report tool; return its header and its total rows by column.
+
+    The header is found by content, not taken as stdout's first line: an
+    import on the way to the tool can print first (a machine without
+    Tesseract gets two warning lines on stdout from `utils/extraction.py`)."""
+    run = subprocess.run([sys.executable, str(REPO / "tools" / "xml_structure_report.py"),
+                          *map(str, paths)], capture_output=True, text=True, cwd=REPO,
+                         timeout=300)
+    assert run.returncode == 0
+    lines = run.stdout.splitlines()
+    at = [i for i, line in enumerate(lines) if line.split()[:3] == ["file", "kind", "held"]]
+    assert len(at) == 1
+    header = lines[at[0]].split()
+    totals = []
+    for line in lines[at[0] + 1:]:
+        if line.startswith("total"):
+            cells = line.split()
+            assert len(cells) == len(header)
+            totals.append({"kind": cells[1], **{k: int(v) for k, v in zip(header[2:], cells[2:])}})
+    return header, totals
+
+
+def _adds_up(row: dict) -> bool:
+    return row["held"] == sum(row[k] for k in OUTCOMES)
+
+
+def test_the_report_prints_a_column_for_every_outcome_and_held_adds_up():
+    # held is the sum over OUTCOMES: a column left out of the print would make
+    # a printed row that does not add up, and its pieces would vanish.
+    header, totals = _report(XMLS)
+    assert header[3:] == list(OUTCOMES)
+    assert totals
+    assert [row["kind"] for row in totals if not _adds_up(row)] == []
+
+
+def test_the_report_counts_an_empty_piece_in_its_total_and_in_held(tmp_path):
+    # No SYNTH file has an empty piece, so the test above cannot see a total
+    # that drops the empties, or a held that leaves them out (rev-a, X3 and X4
+    # on #299). This module's outer step holds only a sub-step.
+    path = tmp_path / "empty-piece.xml"
+    path.write_bytes(_module("<mainProcedure><proceduralStep><proceduralStep><para>inner "
+                             "words</para></proceduralStep></proceduralStep></mainProcedure>"))
+    header, totals = _report([path])
+    step = [row for row in totals if row["kind"] == "step"]
+    assert len(step) == 1
+    assert step[0]["empty"] == 1
+    assert _adds_up(step[0])
 
 
 # ------------------------------------------------------------ not wired in

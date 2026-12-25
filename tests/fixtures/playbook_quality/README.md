@@ -1,6 +1,6 @@
 # Playbook extraction-quality fixtures
 
-Seven synthetic markdown playbooks, each with the structure a reader should get
+Eight synthetic markdown playbooks, each with the structure a reader should get
 out of it. All content is invented. None of it is a real runbook, and none of it
 describes a real system.
 
@@ -25,6 +25,7 @@ Nothing here runs a model, an ingest or a store.
 | `05_decommission_worker` | headings and no prose anywhere (expected: refused). It has no "synthetic" marker line because that line would itself be a preamble |
 | `06_recover_export` | YAML front matter holding a `#` line; setext headings |
 | `07_warteschlange_crlf` | CRLF line endings; non-ASCII letters and an em dash in headings |
+| `08_drain_spool` | the setext edges: a paragraph of two lines over `---` (this build's unruled choice: prose); `***` over `---` (two rules); `---` and `===` with a blank line above them (no heading) |
 
 ## The expected file, `<stem>.expected.json`
 
@@ -35,7 +36,7 @@ Nothing here runs a model, an ingest or a store.
 | `outcome` | `chunks`, or `refused` when the contract says the file must raise |
 | `headings` | every heading the outline should hold: 1-based `line`, `level`, verbatim `heading`, its `path` from the top, and `own_prose` (whether it has text of its own before the next heading) |
 | `chunks` | every chunk, in file order. `kind` is `preamble`, `heading` or `synthetic`. `lines` is an inclusive 1-based span: the chunk's text is those lines, line endings removed, joined with `\n`, then stripped. A `heading` chunk's span starts at its heading line: for a setext title (contract §3, RULED 2026-12-22) that is the text line, and its underline is in the span but is not the heading's own prose. `excluded_lines`, where present, lists the lines in the span that an HTML comment leaves empty once it is cut (contract §3); they are not in the chunk's text, and the self-check requires them to be exactly those lines |
-| `not_headings` | lines that start with `#` (or are underlined) and must **not** be read as headings, each with the reason |
+| `not_headings` | lines that start with `#` (or are underlined) and must **not** be read as headings, each with the reason. Every line directly above an underline-shaped line (outside front matter and fences) is decided: it is an expected heading or it is listed here, even a blank line, a rule or a line the build's choice keeps as prose. The self-check requires it |
 | `rulings` | the rule behind each expectation, with its `basis` |
 
 `basis` is one of three values, and the third one matters most:

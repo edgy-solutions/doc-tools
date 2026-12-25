@@ -136,7 +136,7 @@ name holds a reserved word (`RESERVED_PARAMETER_WORDS` in `doc_tools/utils/pass_
 coordinate space, a scale, a resolution, a tolerance, the crop and its evidence). That list is
 how mechanisms 1 and 2 are enforced at load, and the dispatcher refuses the same names again
 when it binds. The `document` kind sets the identity pass's `region`; `playbook` names its pass
-by `id`. Both plugins find their results by `id`. A model pass takes no parameters yet.
+by `id`. Both plugins find their results by `id`. A model pass takes no parameters (`with`) yet.
 
 Built next (step 2, first part): dependencies. A pass in a kind file may carry `needs`, a mapping
 of one of its parameters to the `id` of an EARLIER pass; the pass receives that pass's value. The
@@ -144,12 +144,16 @@ written order stays the run order, so a need that points forward, or at the pass
 and a cycle cannot be written. The loader also refuses a need for a parameter the pass does not
 have, for a name the document supplies, or for a parameter `with` already sets. If the needed pass
 did not end `ok`, the dependent pass is not called and is recorded `skipped` with the cause: a
-fifth status beside `ok`, `refused`, `unbuilt` and `baml`. The run goes on. A model pass takes no
-`needs` yet. No shipped kind uses `needs` yet: course's outline pass takes only the parsed
+fifth status beside `ok`, `refused`, `unbuilt` and `baml` (`baml`: a model pass the dispatcher was
+not asked to run). The run goes on. A model pass may carry `needs` once the dispatcher runs it
+(the next paragraph but one). No shipped kind uses `needs` yet: course's outline pass takes only the parsed
 elements, which the fifth name below supplies, and its other passes take inputs (a file path,
-store clients, model calls) that no name or earlier pass supplies yet. The S1000D kind's move from the class to the function
-`s1000d.data_module_graph` is the second part of step 2; it waits on the platform overlay row,
-which mirrors `passes` and is sealed by `tests/test_overlay_kind_drift.py`.
+store clients, model calls) that no name or earlier pass supplies yet. Step 2, second part: the
+S1000D kind's pass moved from the class `S1000dGraphBuilder`, which the dispatcher refuses, to the
+function `s1000d.data_module_graph` in the same module, so the dispatcher can run the kind. The
+platform overlay row mirrors `passes` and moved with it (sealed by
+`tests/test_overlay_kind_drift.py`). The XML ingest asset still builds the class itself and does
+not go through the dispatcher, so no ingest changed.
 
 Built next (step 2, course part): a fifth name. The vocabulary gains `elements`, the parsed
 elements of a deck (ruled 2026-12-22). Unlike the four names every document has, it exists only
@@ -163,6 +167,26 @@ and the plugin falls to the model path, so no ingest changes. `supplies` is not 
 published registration. `run_passes_for_kind` takes `only`, a list of step ids, because course's
 render and normalise passes take inputs no name supplies yet and wait for step 6; `only` is
 removed then.
+
+Built next (step 3 groundwork): the dispatcher runs a model pass. It is opt-in:
+`run_pass` and `run_passes_for_kind` take `model`, a callable `model(function_name)` that the
+CALLER supplies and that returns a `ModelCallSetup`: the arguments the mechanism supplies (the
+prompt as `system_instructions`) and the options passed as `baml_options` (the type builder). The
+dispatcher never loads a prompt or builds a type builder: prompt and schema layout stay mechanism
+(ADR-0173), not declaration. The function is called on the generated sync client, looked up at
+call time. Each parameter other than `baml_options` is bound from exactly one source: the setup's
+arguments, a `needs` input, or the document vocabulary (`text`, `pages`, `raw_bytes`, `doc_id`,
+and `elements` where the kind supplies it). A parameter two sources offer, a required parameter
+none offers, and a supplied name the function does not have raise `PassContractError`. Any
+exception from the call is `refused`, as for a rule pass, with `error` a failure code and a fixed
+sentence (`reason_phrase`), never the exception's text, which can carry a model's reply; the
+exception itself is on `PassResult.cause`, for an in-process caller that must re-raise and never
+exported; an exception from `model` itself (a
+missing prompt) is a configuration failure and propagates. A model pass's `needs` is checked at
+load against the generated function's parameters, read as text; `baml_options` and the names the
+document supplies are refused. `with` stays refused on a model pass. With `model` left out, a
+model pass is `baml` and uncalled, its `needs` are not evaluated, and nothing changes. No kind
+file and no plugin uses this yet, so no ingest behaviour changes; steps 3 to 5 do.
 
 Not built yet: a declared condition (`when`); the loader refuses the key. Mechanism 3 has no load-time check yet, because no kind file can yet
 say which fields a model pass produces. `extends` is deferred.
@@ -193,12 +217,12 @@ the old code, and the table shrinks with each step. Line counts are at this amen
 | Step | Plugin | Lines | Notes |
 |---|---|---|---|
 | 1 | `playbook.py`, `document.py` | 132, 269 | Extraction already runs through the dispatcher; what is left in each is its graph writes, which stay code until extraction is on passes everywhere. |
-| 2 | (none: the S1000D and course passes) | | First dependency between passes. `needs` and `skipped` are built; no kind uses them yet. Course's outline pass is dispatched with the fifth name `elements`; its render and normalise passes wait for step 6. |
+| 2 | (none: the S1000D and course passes) | | First dependency between passes. `needs` and `skipped` are built, and the dispatcher can run a model pass when the caller supplies the runner; no kind uses either yet. Course's outline pass is dispatched with the fifth name `elements`; its render and normalise passes wait for step 6. |
 | 3 | `compliance.py` | 176 | No kind names it today. Its fallback that invents a value is removed here, on Chris's word. |
 | 4 | `maintenance.py` | 366 | The kind file `maintenance-procedure` is built (2026-12-22), held out, and awaits the owner's word before merge; the plugin still makes its own model call. After the call goes through the dispatcher, the switch becomes a lookup by kind that raises on a miss. |
 | 5 | `manufacturing.py`, `manufacturing_overlay.py` | 443, 468 | |
 | 6 | `training.py` | 620 | |
-| 7 | `sustainment.py` | 2,862 | One seam per change. |
+| 7 | `sustainment.py` | 2,862 | One seam per change. Slice 1: `sustainment.categories` carved from the failed-header arm (`doc_tools/passes/sustainment.py`); the plugin calls it; no behaviour change. |
 
 Until step 4, the consequence recorded above still holds: the switch's `else` is the training
 plugin, so a domain missing from it does not crash.

@@ -604,15 +604,14 @@ def processable_kinds() -> tuple[str, ...]:
     count as processable.
 
     Measured at the time of writing: ``cad`` and ``xml`` are excluded (their
-    passes are unbuilt) and ``s1000d-data-module`` is excluded
-    (``s1000d.S1000dGraphBuilder`` is a class, which dispatch refuses by
-    contract).
+    passes are unbuilt). ``s1000d-data-module`` was excluded until its row
+    stopped naming a class (declared-passes step 2); it qualifies now.
 
     THIS IS ONE ARM, NOT THE ANSWER TO "can the image process X". An earlier
-    revision of this docstring called all of those exclusions CORRECT; that is
+    revision of this docstring called all of those exclusions CORRECT; that was
     true of THIS arm and false of the image. ``xml_ingestion``'s user-drop table
-    routes ``s1000d-data-module`` to the very class this function rejects, and on
-    2026-10-16 ten ODMRAD data modules completed all five stages of
+    routed ``s1000d-data-module`` to the very class this function rejected, and
+    on 2026-10-16 ten ODMRAD data modules completed all five stages of
     ``xml_graph_sync_job`` through it. Ask ``doc_tools.api.kinds`` for the union
     of the arms; it is what ``GET /kinds/processable`` serves, and it names each
     arm so the disagreement stays visible.

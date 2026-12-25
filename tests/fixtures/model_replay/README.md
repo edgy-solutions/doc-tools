@@ -85,6 +85,16 @@ becomes the calls' arguments:
 agreed with 7f and written in the leg:** the int page keys of `nodes` and
 `failures` become strings, and `calls[*].seconds` is dropped. Nothing else.
 
+* **sustainment** (the header leg only): `process_fulltext(full_text, doc_id,
+  metadata, elements)` with no manifest and no S3 client,
+  `VISION_LLM_BASE_URL` unset, and `HEADER_REQUEST_TIMEOUT_MS`,
+  `DOC_TOOLS_VERSION` and `LLM_NUM_CTX` set from the input. No Table element,
+  so no parts pass: the only call is `ExtractHeader` on the whole text, made
+  again if the first attempt was cancelled (`attempts` in the input says how
+  often). The leg takes the wall-clock values out of the output by name:
+  `stats.header_pass.elapsed_ms` and `.attempts[].elapsed_ms` are deleted,
+  and the same durations inside `review_reasons` become `<ms>`.
+
 ## The prompt is part of every key
 
 The plugin sends the canonical prompt file's text as an argument, so the
@@ -107,7 +117,8 @@ Four per plugin, plus one recording the harness must refuse. Maintenance,
 which passes a type builder to its call, adds `builder_field`, four cases
 for the branches its element path does not reach, two at the chunk limit and
 one with no formats given. Manufacturing carries only `coerced`,
-`same_call_twice` and `builder_field`.
+`same_call_twice` and `builder_field`. Sustainment has its own six
+(below).
 
 | case | what it pins |
 | --- | --- |
@@ -254,9 +265,29 @@ the builder's enum values (`"Hazmat 3"`, `"Critical Safety Hold"`,
 `"QC Inspector"`). The test runs the same recording without the overlay: the
 same steps come out, without either field.
 
-Measured, and pinned as the plugin does it today: every step also carries the
-document field, always `null`. `coerce_extracted` takes every overlay field,
-document scope included, and the step class has no such property.
+A step carries only step-scope overlay fields. The document field is on the
+document augmentation alone and on no step, not even as `null`. This is 7f's
+ruling of 2026-12-23, made in #297; before it, `coerce_extracted` put every
+overlay field on every step, so each step carried `line_notes: null`.
+
+### sustainment / header
+
+| case | what it pins |
+| --- | --- |
+| `header_clean` | one strict-JSON header, a healthy text layer |
+| `header_coerced` | prose around the object and a trailing comma; read on the first attempt |
+| `header_cancelled_then_answers` | the first attempt is a recorded cancel, the second answers and its header is used |
+| `header_cancelled_twice` | two cancels: the header is refused, the notice is empty and in review |
+| `header_fails` | a failure that is not a cancel: one call, no retry, the same refusal |
+| `text_layer_degraded` | `header_clean` with every ligature pair gone from the elements (`full_text` is left whole, so the call is the same) |
+
+The prompt is the file plus the plugin's last-time-buy candidate block; no
+case's text has a candidate, so the block is empty. Every case that answers
+is in review, the healthy one too: `pub_date` has no text-layer arm, so a
+model-filled one forces it. The two refused cases use a text too short to
+judge and naming nothing, so no text-layer arm fills the empty header. A
+recorded error is raised as `ReplayedModelError`, so `error_type` and the
+reason name that type, and a cancel is recognised by its message.
 
 ## Changing a golden
 
