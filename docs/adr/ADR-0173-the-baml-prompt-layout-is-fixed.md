@@ -76,6 +76,8 @@ Two measured departures are ruled in, not drifted into:
   carry no `### DOCUMENT TEXT ###` heading at all.) Only the two
   vision string functions use the `### INSTRUCTIONS ###` heading at all (`sustainment.baml:228`,
   `:266`). The row belongs in [DEBT.md](DEBT.md).
+- `tests/test_adr_0173_baml_prompt_layout.py` seals the layout, and lists these nine by name as
+  exceptions that may only shrink.
 - So the recency-bias mitigation the rule asks for — instructions *after* the document text — is
   **not what any extraction prompt in this tree does today**. The status is `accepted`: ruled and
   in force as guidance, with the implementation absent. A reader comparing `AGENTS.md` against
