@@ -1,0 +1,20 @@
+{
+ "calls": [
+  [
+   "ExtractWorkInstructions",
+   "d1562a503083cdbfb719ef7087aa3bc3f6a9f5885893a89df9c3183d68629150"
+  ]
+ ],
+ "case": "c6_raw_text_fits_call_fails",
+ "describe": "raw-text fallback, document fits, the call fails: the outer handler returns []",
+ "generated_from_commit": "8f454268dad8d275c0e4a1aad97c07932fdcf710",
+ "misses": [],
+ "output": [],
+ "printed": [
+  "[ManufacturingPlugin] Using Markdown pre-processor on 1 elements",
+  "[ManufacturingPlugin] Global pass failed, falling back to raw text chunking: synthetic prompt lookup failure",
+  "[ManufacturingPlugin] Document fits in context (900 chars)",
+  "[ManufacturingPlugin] Global pass failed: TimeoutError: synthetic outage"
+ ],
+ "unused": 0
+}

@@ -1,0 +1,14 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "doc": "9f56bf06b94c",
+        "system_instructions": "ff9382071e1e"
+      },
+      "function": "ExtractHeader",
+      "key": "a2730d237b10b304faf59eb9b3e1a3363fd14aa1530c6eeb73717a25d5509ba8",
+      "response": "{\"doc_id\": \"PCN-SYN-0004\", \"doc_type\": \"PCN\", \"revision\": \"B\", \"pub_date\": \"2031-03-14\", \"pub_date_source\": \"2031-03-14\", \"mfr\": \"SYN-Meridian Fictional Works\", \"mfr_source\": \"SYN-Meridian Fictional Works\", \"mfr_parent\": null, \"mfr_parent_source\": null, \"categories\": [\"Material\"], \"summary\": \"The plating material on an invented connector housing changes.\", \"doc_level_ltb_date\": null, \"doc_level_ltb_date_source\": null}"
+    }
+  ],
+  "version": 1
+}

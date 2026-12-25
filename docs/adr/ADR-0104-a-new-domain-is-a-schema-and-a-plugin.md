@@ -185,8 +185,25 @@ exported; an exception from `model` itself (a
 missing prompt) is a configuration failure and propagates. A model pass's `needs` is checked at
 load against the generated function's parameters, read as text; `baml_options` and the names the
 document supplies are refused. `with` stays refused on a model pass. With `model` left out, a
-model pass is `baml` and uncalled, its `needs` are not evaluated, and nothing changes. No kind
-file and no plugin uses this yet, so no ingest behaviour changes; steps 3 to 5 do.
+model pass is `baml` and uncalled, its `needs` are not evaluated, and nothing changes. The first plugin to use it is
+manufacturing (next paragraph); steps 3 to 5 move the others.
+
+Built (step 5, first slice): the manufacturing plugin's model call is dispatched. It made one call,
+`ExtractWorkInstructions`, at two sites (once per Markdown chunk, and in the raw-text fallback).
+Both now go through one helper that calls `run_passes_for_kind("work-instruction", ...)` with
+`model=` and reads the one result: `ok` is the value, `refused` is raised with the call's own error
+text (so each site's existing handler drops the chunk, or at the fits-in-context site reaches the
+outer handler and returns `[]`), and any other status is a `RuntimeError` because the kind file and
+the plugin disagree. What stays the plugin's, and why: chunking (it sizes chunks from
+`LLM_NUM_CTX`, and no pass has a size); the prompt (`_get_dynamic_prompt`, ADR-0173); the type
+builder, which is enum values from the extraction config plus the overlay fields (ADR-0174), built
+once per call and outside the try, as before; and the merge of the responses. The proof is a
+replay, not a live model: `tests/fixtures/manufacturing_passes/` holds nine synthetic cases with
+hand-written recordings, and each `<case>.expected.json` was generated from the OLD plugin (commit
+`8f454268`, recorded in each file). The same test file passes unchanged against the dispatched
+plugin, so output, calls, call keys and their order, misses and printed lines are the same. The
+files were not regenerated for the move. Step 5 still owes the rule passes from the
+deterministic extractors, with real tests, as their own change.
 
 Not built yet: a declared condition (`when`); the loader refuses the key. Mechanism 3 has no load-time check yet, because no kind file can yet
 say which fields a model pass produces. `extends` is deferred.
@@ -220,9 +237,9 @@ the old code, and the table shrinks with each step. Line counts are at this amen
 | 2 | (none: the S1000D and course passes) | | First dependency between passes. `needs` and `skipped` are built, and the dispatcher can run a model pass when the caller supplies the runner; no kind uses either yet. Course's outline pass is dispatched with the fifth name `elements`; its render and normalise passes wait for step 6. |
 | 3 | `compliance.py` | 176 | No kind names it today. Its fallback that invents a value is removed here, on Chris's word. |
 | 4 | `maintenance.py` | 366 | The kind file `maintenance-procedure` is built (2026-12-22), held out, and awaits the owner's word before merge; the plugin still makes its own model call. After the call goes through the dispatcher, the switch becomes a lookup by kind that raises on a miss. |
-| 5 | `manufacturing.py`, `manufacturing_overlay.py` | 443, 468 | |
+| 5 | `manufacturing.py`, `manufacturing_overlay.py` | 443, 468 | The model call is dispatched (first slice, proved by replay against the old code). Owed: the rule passes from the deterministic extractors. |
 | 6 | `training.py` | 620 | |
-| 7 | `sustainment.py` | 2,862 | One seam per change. Slice 1: `sustainment.categories` carved from the failed-header arm (`doc_tools/passes/sustainment.py`); the plugin calls it; no behaviour change. |
+| 7 | `sustainment.py` | 2,862 | One seam per change. Slice 1: `sustainment.categories` carved from the failed-header arm (`doc_tools/passes/sustainment.py`); the plugin calls it; no behaviour change. Slice 2: `sustainment.text_layer`, the text-layer assessment; no behaviour change. Slice 3: `sustainment.parts_normalize`, the dequote, dedup, LTB-reconcile and replacement clean-up of the parts list; no behaviour change. |
 
 Until step 4, the consequence recorded above still holds: the switch's `else` is the training
 plugin, so a domain missing from it does not crash.

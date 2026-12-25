@@ -1,0 +1,75 @@
+{
+  "calls": [
+    {
+      "function": "ExtractHeader"
+    },
+    {
+      "function": "ExtractParts",
+      "prompt": {
+        "file": "prompts/sustainment_parts_instructions.md",
+        "sha256": "4b0fbbc6f12f1432725caea2bfb6dc0fa42fc5b7a2a7189ea203c3386f3a3edc"
+      }
+    }
+  ],
+  "case": "router_textonly_vision",
+  "doc_id": "syn-drop-0002",
+  "elements": [
+    {
+      "text": "SYN Process Change Notice",
+      "type": "Title"
+    },
+    {
+      "text": "Notice Number: PCN-SYN-0002",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Manufacturer: SYN-Meridian Fictional Works",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Revision: B",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Publication Date: 2031-03-14",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "The factory will change the plating material used on the connector housing. The first station of the assembly line will stamp a distinct marking after the final inspection, and the other stations are not affected.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Customers can request the qualification report. The effective fit, form and function of the fixture stay constant after this modification, and the staff will confirm the testing results with a written statement. Office staff offer further information in the attached letter.",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "Affected Parts",
+      "type": "NarrativeText"
+    },
+    {
+      "text": "SYNX-4410-TR is replaced by SYNX-4411-TR.",
+      "type": "NarrativeText"
+    }
+  ],
+  "env": {
+    "DOC_TOOLS_VERSION": "doc-tools@golden",
+    "HEADER_REQUEST_TIMEOUT_MS": "90000",
+    "LLM_NUM_CTX": "8192",
+    "LLM_REQUEST_TIMEOUT_MS": "600000",
+    "VISION_LLM_BASE_URL": "http://replay.invalid",
+    "VISION_LLM_MODEL": "syn-vision",
+    "VISION_MAX_TOKENS": "2048",
+    "VISION_NEAR_CAP_RATIO": "0.85"
+  },
+  "full_text": "SYN Process Change Notice\n\nNotice Number: PCN-SYN-0002\n\nManufacturer: SYN-Meridian Fictional Works\n\nRevision: B\n\nPublication Date: 2031-03-14\n\nThe factory will change the plating material used on the connector housing. The first station of the assembly line will stamp a distinct marking after the final inspection, and the other stations are not affected.\n\nCustomers can request the qualification report. The effective fit, form and function of the fixture stay constant after this modification, and the staff will confirm the testing results with a written statement. Office staff offer further information in the attached letter.\n\nAffected Parts\n\nSYNX-4410-TR is replaced by SYNX-4411-TR.",
+  "manifest": null,
+  "metadata": null,
+  "objects": {},
+  "plugin": "sustainment",
+  "prompt": {
+    "file": "prompts/sustainment_header_instructions.md",
+    "sha256": "96035b985bafc2c79d1c4fd37bc9881d6b0dfd8417530d5ea845bc022129357d"
+  },
+  "says": "No Table element, vision on, and a text naming an affected-parts section with one part number: the parts are asked for on the text alone.",
+  "schema": "model-replay-case/1"
+}
