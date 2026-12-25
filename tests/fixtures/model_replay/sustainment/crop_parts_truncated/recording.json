@@ -1,0 +1,26 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "doc": "68ecacb3a447",
+        "system_instructions": "ff9382071e1e"
+      },
+      "function": "ExtractHeader",
+      "key": "ce4ebf10721f31972bc3ad07b66290d276792317621cb9bab6e8bbeaf28375f3",
+      "response": "{\"doc_id\": \"PCN-SYN-0006\", \"doc_type\": \"PCN\", \"revision\": \"B\", \"pub_date\": \"2031-03-14\", \"pub_date_source\": \"2031-03-14\", \"mfr\": \"SYN-Meridian Fictional Works\", \"mfr_source\": \"SYN-Meridian Fictional Works\", \"mfr_parent\": null, \"mfr_parent_source\": null, \"categories\": [\"Material\"], \"summary\": \"The plating material on an invented connector housing changes.\", \"doc_level_ltb_date\": null, \"doc_level_ltb_date_source\": null}"
+    },
+    {
+      "arguments": {
+        "html_table": "ec01fc6f1a6a",
+        "ocr_text": "4bd52db90841",
+        "system_instructions": "31671b3c8008",
+        "table_images": "0799a8f94d48"
+      },
+      "function": "ExtractParts",
+      "key": "33d0da6fc935833726c37c2be393275839a3e659bdeb6c367cb2ec1a6912f1f1",
+      "output_tokens": 2048,
+      "response": "[{\"affected_mpn\": \"SYNX-5520-TR\", \"replacement_mpn\": \"SYNX-5521-TR\", \"customer_mpn\": null, \"ltb_date\": null}]"
+    }
+  ],
+  "version": 1
+}

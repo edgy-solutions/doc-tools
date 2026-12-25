@@ -1,5 +1,9 @@
 {
-  "attempts": 1,
+  "calls": [
+    {
+      "function": "ExtractHeader"
+    }
+  ],
   "case": "header_coerced",
   "doc_id": "syn-drop-0001",
   "elements": [
@@ -35,10 +39,15 @@
   "env": {
     "DOC_TOOLS_VERSION": "doc-tools@golden",
     "HEADER_REQUEST_TIMEOUT_MS": "90000",
-    "LLM_NUM_CTX": "8192"
+    "LLM_NUM_CTX": "8192",
+    "LLM_REQUEST_TIMEOUT_MS": "600000",
+    "VISION_MAX_TOKENS": "2048",
+    "VISION_NEAR_CAP_RATIO": "0.85"
   },
   "full_text": "SYN Process Change Notice\n\nNotice Number: PCN-SYN-0001\n\nManufacturer: SYN-Meridian Fictional Works\n\nRevision: B\n\nPublication Date: 2031-03-14\n\nThe factory will change the plating material used on the connector housing. The first station of the assembly line will stamp a distinct marking after the final inspection, and the other stations are not affected.\n\nCustomers can request the qualification report. The effective fit, form and function of the fixture stay constant after this modification, and the staff will confirm the testing results with a written statement. Office staff offer further information in the attached letter.",
+  "manifest": null,
   "metadata": null,
+  "objects": {},
   "plugin": "sustainment",
   "prompt": {
     "file": "prompts/sustainment_header_instructions.md",

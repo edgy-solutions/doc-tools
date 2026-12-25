@@ -48,15 +48,23 @@ becomes the calls' arguments:
   error, a missing call, the raw-text branches, an empty document, the
   assessment merge and the builder's enum values).
 
-* **sustainment** (the header leg only): `process_fulltext(full_text, doc_id,
-  metadata, elements)` with no manifest and no S3 client,
-  `VISION_LLM_BASE_URL` unset, and `HEADER_REQUEST_TIMEOUT_MS`,
-  `DOC_TOOLS_VERSION` and `LLM_NUM_CTX` set from the input. No Table element,
-  so no parts pass: the only call is `ExtractHeader` on the whole text, made
-  again if the first attempt was cancelled (`attempts` in the input says how
-  often). The leg takes the wall-clock values out of the output by name:
-  `stats.header_pass.elapsed_ms` and `.attempts[].elapsed_ms` are deleted,
-  and the same durations inside `review_reasons` become `<ms>`.
+* **sustainment** (header and parts router, one leg): `process_fulltext(
+  full_text, doc_id, metadata, elements, manifest=..., s3_client=...,
+  bucket=...)`. `input.json` declares the calls in order (`calls`):
+  `ExtractHeader` on the whole text, made again if the first attempt was
+  cancelled, and then `ExtractParts` where the router reaches vision. The case's
+  `env` fixes `HEADER_REQUEST_TIMEOUT_MS`, `DOC_TOOLS_VERSION`, `LLM_NUM_CTX`,
+  `LLM_REQUEST_TIMEOUT_MS`, `VISION_MAX_TOKENS` and `VISION_NEAR_CAP_RATIO`,
+  and, with vision on, `VISION_LLM_BASE_URL` (a dummy nothing contacts) and
+  `VISION_LLM_MODEL`; with vision off both are unset. The two token values are
+  read once at import, so the leg also sets them on the plugin module and puts
+  them back. A crop's bytes are in `objects` (base64, by S3 URL) and are served
+  by a stand-in S3 client that refuses anything else. There is an S3 client only
+  where vision is on, because the router asks for one before it routes a
+  table-less text to vision. No manifest has a `source_key`, so the text-layer
+  tier never runs. The leg takes the wall-clock values out of the output by
+  name: `stats.header_pass.elapsed_ms` and `.attempts[].elapsed_ms` are
+  deleted, and the same durations inside `review_reasons` become `<ms>`.
 
 ## The prompt is part of every key
 
@@ -80,7 +88,7 @@ Four per plugin, plus one recording the harness must refuse. Maintenance,
 which passes a type builder to its call, adds `builder_field`, four cases
 for the branches its element path does not reach, two at the chunk limit and
 one with no formats given. Manufacturing carries only `coerced`,
-`same_call_twice` and `builder_field`. Sustainment has its own six
+`same_call_twice` and `builder_field`. Sustainment has its own eleven
 (below).
 
 | case | what it pins |
@@ -252,6 +260,39 @@ model-filled one forces it. The two refused cases use a text too short to
 judge and naming nothing, so no text-layer arm fills the empty header. A
 recorded error is raised as `ReplayedModelError`, so `error_type` and the
 reason name that type, and a cancel is recognised by its message.
+
+### sustainment / parts router
+
+A call recorded from vision (`ExtractParts`) carries `output_tokens`, which the
+plugin reads back to decide whether the answer was cut off; `ExtractHeader`
+carries none. The self-check requires both: a vision call without a count
+replays as "not truncated". The parts prompt file is pinned by sha in the call's
+own `prompt` entry.
+
+| case | what it pins |
+| --- | --- |
+| `router_textonly_vision` | no Table element, a text with an affected-parts section and a part number: parts asked for on the text alone, no image |
+| `router_header_only` | no Table element, vision on, no part-shaped text: no parts call |
+| `router_tables_no_vision` | a Table element and no vision endpoint: parts not extracted, said so, in review |
+| `crop_parts` | one Table element with its crop: parts read from text, html and image |
+| `crop_parts_truncated` | the answer used all 2048 tokens: its rows are dropped, the crop counts as failed and truncated, the notice says parts may be missing |
+| `crop_parts_near_cap` | 140 of a 175-token bound over a 0.75 ratio, both set by the case: the parts are kept, the crop counts as near the cap, the reason says so, and there is no banner |
+
+A truncated crop is not asked again. Not covered yet:
+
+* the declined-grid arm (`LabelGridColumns`) and the re-sample of a short crop:
+  both need tier-1 declines, which only a real PDF gives;
+* the one retry of `ExtractParts` after a fast rejection;
+* the page and region witnesses (`TranscribePage`, `ReadRegion`).
+
+`crop_parts_near_cap` is the one case whose token constants differ from the
+import defaults (2048 and 0.85). Under the defaults its crop is nowhere near the
+cap, so it is the witness that the leg sets both on the module; a separate test
+checks the leg puts them back.
+
+Every sustainment case is in review, because the header pass fills `mfr` and
+`pub_date` (or fails). So no test asserts `needs_review` for its own branch: each
+asserts its branch's reason instead.
 
 ## Changing a golden
 
