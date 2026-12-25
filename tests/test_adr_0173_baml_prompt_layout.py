@@ -68,6 +68,10 @@ def layout_problems(prompt, returns_string):
         order = " then ".join(h for _, h in sorted(present))
         problems.append(f"sections out of order: {order}")
 
+    count = len(SYSTEM_INSTRUCTIONS.findall(prompt))
+    if count != 1:
+        problems.append(f"system_instructions appears {count} times, not once")
+
     instructions = prompt.find("### INSTRUCTIONS ###")
     for match in SYSTEM_INSTRUCTIONS.finditer(prompt):
         if instructions < 0:
@@ -100,12 +104,27 @@ def test_functions_not_excepted_follow_the_layout():
     assert not broken, f"ADR-0173 layout departures: {broken}"
 
 
+# The one departure ADR-0173 records for each exception. An exception that gains
+# any other problem fails, and so does one that is fixed (remove it from the set).
+EXCEPTION_PROBLEM = ["system_instructions has no ### INSTRUCTIONS ### heading"]
+
+
 def test_every_known_exception_still_has_a_problem():
     functions = baml_functions()
     fixed = sorted(
         name for name in KNOWN_EXCEPTIONS if name in functions and not problems_of(name)
     )
     assert not fixed, f"now compliant, remove from KNOWN_EXCEPTIONS: {fixed}"
+
+
+def test_every_known_exception_has_only_its_recorded_problem():
+    functions = baml_functions()
+    drifted = {
+        name: problems
+        for name in sorted(KNOWN_EXCEPTIONS)
+        if name in functions and (problems := problems_of(name)) and problems != EXCEPTION_PROBLEM
+    }
+    assert not drifted, f"an exception departs further than ADR-0173 records: {drifted}"
 
 
 def test_every_known_exception_is_a_real_function():
@@ -169,6 +188,16 @@ PICTURE = "{{ page_image }}\n"
         ),
         (INSTRUCTIONS + PICTURE, True, []),
         (PICTURE + DOC + INSTRUCTIONS + FORMAT, False, ["text follows the image block"]),
+        (
+            DOC + "### INSTRUCTIONS ###\n" + FORMAT,
+            False,
+            ["system_instructions appears 0 times, not once"],
+        ),
+        (
+            DOC + INSTRUCTIONS + "{{ system_instructions }}\n" + FORMAT,
+            False,
+            ["system_instructions appears 2 times, not once"],
+        ),
     ],
     ids=[
         "compliant",
@@ -176,6 +205,8 @@ PICTURE = "{{ page_image }}\n"
         "format-before-instructions",
         "string-without-format",
         "image-before-text",
+        "no-system-instructions",
+        "system-instructions-twice",
     ],
 )
 def test_layout_problems(prompt, returns_string, expected):
