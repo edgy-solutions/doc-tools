@@ -1,0 +1,119 @@
+{
+  "execute_pass2_rollup": [
+    {
+      "params": {
+        "doc_id": "course-2"
+      },
+      "query": "MATCH (c:WorkInstruction:TRAINING {id: $doc_id})-[:HAS_SECTION*]->(sec:Section:TRAINING) MATCH (c)-[:HAS_CHILD]->(s:Page:TRAINING) WHERE s.number >= sec.start_page AND (sec.end_page = 0 OR s.number <= sec.end_page) MERGE (sec)-[:HAS_CHILD]->(s) MERGE (sec)-[:HAS_SLIDE]->(s)"
+    },
+    {
+      "params": {
+        "doc_id": "course-2"
+      },
+      "query": "MATCH (c:WorkInstruction:TRAINING {id: $doc_id})-[:HAS_SECTION*]->(sec:Section:TRAINING) MATCH (sec)-[:HAS_CHILD]->(s:Page:TRAINING)-[t:TEACHES]->(con:Concept:TRAINING) WITH sec, con, avg(t.salience) as avg_score, count(s) as frequency MERGE (sec)-[r:COVERS]->(con) SET r.score = avg_score, r.frequency = frequency"
+    },
+    {
+      "params": {
+        "doc_id": "course-2"
+      },
+      "query": "MATCH (c:WorkInstruction:TRAINING {id: $doc_id})-[:HAS_SECTION*]->(sec:Section:TRAINING) OPTIONAL MATCH (sec)-[r:COVERS]->(con:Concept:TRAINING) WITH sec, con, r.score as score ORDER BY score DESC WITH sec, collect(con.name) as concepts SET sec.concept_summary = concepts[0..10]"
+    }
+  ],
+  "to_graph_queries": {
+    "cypher": [
+      {
+        "params": {
+          "content": "Invented slide text.",
+          "page_start": 1,
+          "section_id": "course-2_p1",
+          "title": "Valve Types"
+        },
+        "query": "MERGE (s:Page:TRAINING {id: $section_id}) SET s.title = $title, s.content = $content, s.page_start = $page_start"
+      },
+      {
+        "params": {
+          "c_domain": "TRAINING",
+          "c_name": "Gate Valve",
+          "c_name_normalized": "gate valve",
+          "c_related_terms": [
+            "Sluice Valve"
+          ],
+          "c_salience": 0.8,
+          "concept_id": "concept_ee5ed0b788c88e29",
+          "section_id": "course-2_p1"
+        },
+        "query": "MERGE (s:Page:TRAINING {id: $section_id}) MERGE (c:Concept:TRAINING {id: $concept_id}) ON CREATE SET c.name = $c_name SET c.domain = $c_domain, c.name_normalized = $c_name_normalized MERGE (s)-[t:TEACHES]->(c) SET t.salience = $c_salience, t.related_terms = $c_related_terms"
+      },
+      {
+        "params": {
+          "keep": [
+            "concept_ee5ed0b788c88e29"
+          ],
+          "section_id": "course-2_p1"
+        },
+        "query": "MATCH (s:Page:TRAINING {id: $section_id})-[t:TEACHES]->(c:Concept:TRAINING) WHERE NOT c.id IN $keep DELETE t"
+      },
+      {
+        "params": {
+          "content": "Invented slide text.",
+          "page_start": 2,
+          "section_id": "course-2_p2",
+          "title": "Valve Care"
+        },
+        "query": "MERGE (s:Page:TRAINING {id: $section_id}) SET s.title = $title, s.content = $content, s.page_start = $page_start"
+      },
+      {
+        "params": {
+          "c_domain": "TRAINING",
+          "c_name": "Valve Lubrication",
+          "c_name_normalized": "valve lubrication",
+          "c_related_terms": [],
+          "c_salience": 0.6,
+          "concept_id": "concept_991c6a98793167af",
+          "section_id": "course-2_p2"
+        },
+        "query": "MERGE (s:Page:TRAINING {id: $section_id}) MERGE (c:Concept:TRAINING {id: $concept_id}) ON CREATE SET c.name = $c_name SET c.domain = $c_domain, c.name_normalized = $c_name_normalized MERGE (s)-[t:TEACHES]->(c) SET t.salience = $c_salience, t.related_terms = $c_related_terms"
+      },
+      {
+        "params": {
+          "keep": [
+            "concept_991c6a98793167af"
+          ],
+          "section_id": "course-2_p2"
+        },
+        "query": "MATCH (s:Page:TRAINING {id: $section_id})-[t:TEACHES]->(c:Concept:TRAINING) WHERE NOT c.id IN $keep DELETE t"
+      },
+      {
+        "params": {
+          "figures": [
+            "figc"
+          ],
+          "image_prefix": "images/course-2/",
+          "section_id": "course-2_p2"
+        },
+        "query": "MERGE (s:Page:TRAINING {id: $section_id}) WITH s UNWIND $figures AS fig_ref MERGE (f:Figure:TRAINING {id: \"fig_\" + fig_ref}) ON CREATE SET f.url = $image_prefix + fig_ref + \".png\", f.title = fig_ref MERGE (s)-[:REFERENCES_FIGURE]->(f)"
+      },
+      {
+        "params": {
+          "course_id": "course-2",
+          "from_id": "concept_ee5ed0b788c88e29",
+          "to_id": "concept_2a880570b1f3ff45"
+        },
+        "query": "MATCH (a:Concept:TRAINING {id: $from_id}) MATCH (b:Concept:TRAINING {id: $to_id}) MERGE (a)-[r:ALIAS_OF]->(b) ON CREATE SET r.status = 'candidate', r.source = 'related_terms', r.course_id = $course_id"
+      },
+      {
+        "params": {
+          "course_id": "course-2",
+          "keep": [
+            [
+              "concept_ee5ed0b788c88e29",
+              "concept_2a880570b1f3ff45"
+            ]
+          ]
+        },
+        "query": "MATCH (a:Concept:TRAINING)-[r:ALIAS_OF {course_id: $course_id}]->(b:Concept:TRAINING) WHERE NOT [a.id, b.id] IN $keep DELETE r"
+      }
+    ],
+    "sparql": []
+  }
+}
