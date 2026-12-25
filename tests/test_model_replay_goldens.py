@@ -312,6 +312,10 @@ SUSTAINMENT_ROUTER_CASES = ("router_textonly_vision", "router_header_only",
                             "router_tables_no_vision") + SUSTAINMENT_CROP_CASES
 SUSTAINMENT_CASES = SUSTAINMENT_HEADER_CASES + SUSTAINMENT_ROUTER_CASES
 SUSTAINMENT_CALL_COUNTS = dict(zip(SUSTAINMENT_HEADER_CASES, (1, 1, 2, 2, 1, 1)))
+# What the plugin reads for its two token constants at import, read here at
+# collection, before any leg has run. A leg that leaks a constant cannot touch it.
+SUSTAINMENT_IMPORT_CONSTANTS = (int(os.getenv("VISION_MAX_TOKENS", "2048")),
+                                float(os.getenv("VISION_NEAR_CAP_RATIO", "0.85")))
 
 # The wall-clock numbers the plugin writes into review_reasons, each named by the
 # words around it. Which of them a run must hold follows from its header_pass.
@@ -1135,11 +1139,14 @@ def test_sustainment_router_a_crop_near_its_bound_is_kept_and_reported():
 def test_sustainment_leg_restores_the_module_constants_it_sets():
     from doc_tools.plugins import sustainment
     case = _input("sustainment", "crop_parts_near_cap")
-    before = (sustainment.VISION_MAX_TOKENS, sustainment.VISION_NEAR_CAP_RATIO)
-    assert before != (175, 0.75)
+    # Against the values read at collection, not at the start of this test: an
+    # earlier leg that leaked a constant would otherwise be its own baseline.
+    expected = SUSTAINMENT_IMPORT_CONSTANTS
+    assert expected != (175, 0.75)
+    assert (sustainment.VISION_MAX_TOKENS, sustainment.VISION_NEAR_CAP_RATIO) == expected
     leg = mr.run_leg(_recording("sustainment", "crop_parts_near_cap"), _sustainment_leg(case))
     assert leg.misses == () and leg.unused == ()
-    assert (sustainment.VISION_MAX_TOKENS, sustainment.VISION_NEAR_CAP_RATIO) == before
+    assert (sustainment.VISION_MAX_TOKENS, sustainment.VISION_NEAR_CAP_RATIO) == expected
 
 
 @pytest.mark.parametrize("name", SUSTAINMENT_CASES)
