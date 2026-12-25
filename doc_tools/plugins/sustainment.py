@@ -48,7 +48,6 @@ from doc_tools.utils.pass_failure import (
 from doc_tools.utils import sustainment_normalize as norm
 from doc_tools.utils import sustainment_header_trust as header_trust
 from doc_tools.passes import sustainment as sustainment_passes
-from doc_tools.utils import notice_identity
 from doc_tools.utils.ltb_candidates import ltb_candidates, render_candidate_block
 from doc_tools.utils import table_text_layer as text_layer
 from doc_tools.utils import text_layer_health
@@ -2266,9 +2265,8 @@ class SustainmentPlugin(AugmentationPlugin):
         # is now the DOCUMENT's printing where the document prints it, the model's where
         # it does not, and None where neither does: `doc_id_origin` is the discriminator
         # and a filename-keyed value has origin None, exactly as before.
-        _doc_id_claim = header_d.get("doc_id") if header_d.get("doc_id_origin") else None
-        stats["notice_identity"] = notice_identity.build_identity(
-            header_d.get("mfr"), _doc_id_claim, header_d.get("revision"))
+        stats["notice_identity"] = sustainment_passes.identity_record(
+            sustainment_passes.identity(header_d))
 
         # ---- Router + Pass 2: parts (multimodal, Gemma) ----
         tables = provenance.table_elements(elements)

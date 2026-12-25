@@ -1,10 +1,12 @@
-"""Sustainment rule passes: ``sustainment.categories``, ``sustainment.text_layer``
-``sustainment.parts_normalize`` and ``sustainment.review_items``.
+"""Sustainment rule passes: ``sustainment.categories``, ``sustainment.text_layer``,
+``sustainment.parts_normalize``, ``sustainment.review_items`` and
+``sustainment.identity``.
 
 ``categories`` is the failed-header category recovery; ``text_layer`` is the
 text-layer health assessment, the first rung of the sustainment ladder;
 ``parts_normalize`` is the dequote, dedup, LTB-reconcile and replacement
-clean-up of the parts list. Each wraps existing utilities and copies none of
+clean-up of the parts list; ``review_items`` builds the review items and the count
+cross-check; ``identity`` is the level-2 notice identity. Each wraps existing utilities and copies none of
 their rules.
 
 ``sustainment.categories`` -- the failed-header category recovery, as a rule pass.
@@ -27,6 +29,7 @@ other or with the reason text built from the pairs.
 from __future__ import annotations
 
 from doc_tools.passes.manufacturing import RuleResult
+from doc_tools.utils import notice_identity
 from doc_tools.utils import sustainment_header_trust as header_trust
 from doc_tools.utils import sustainment_merge
 from doc_tools.utils import text_layer_health
@@ -141,3 +144,26 @@ def review_reasons(result: RuleResult) -> list:
     if note:
         out.append(note)
     return out
+
+
+def identity(header) -> RuleResult:
+    """The level-2 notice identity: the claim rule, then ``build_identity``.
+
+    Wraps ``notice_identity.build_identity`` and the plugin's claim rule (the
+    header's ``doc_id`` counts only when ``doc_id_origin`` is truthy, else the
+    claim is None) and copies no rule. A missing key is a value (``key`` None
+    with a note), never an anomaly, so ``anomalies`` is always empty. ``header``
+    is not in the document vocabulary, so the dispatcher binds it through
+    ``inputs``. The comment in the plugin explains why it runs after the header
+    refusal.
+    """
+    claim = header.get("doc_id") if header.get("doc_id_origin") else None
+    record = notice_identity.build_identity(
+        header.get("mfr"), claim, header.get("revision"))
+    return RuleResult(values=(("doc_id_claim", claim), ("identity", record)),
+                      anomalies=())
+
+
+def identity_record(result: RuleResult) -> dict:
+    """The identity record ``build_identity`` returned."""
+    return dict(result.values)["identity"]
