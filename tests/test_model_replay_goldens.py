@@ -24,6 +24,7 @@ Every response is authored, synthetic text. No test here calls a model: the
 generated client is used only for its offline parser.
 """
 import base64
+import contextlib
 import hashlib
 import io
 import json
@@ -158,11 +159,11 @@ def _maintenance_check_input(case):
         _maintenance_check_raw_chunks(case)
 
 
-def _check_element_chunks(case):
+def _check_element_chunks(case, keys=ELEMENT_KEYS):
     texts = []
     assert case["elements"]
     for element in case["elements"]:
-        assert set(element) == ELEMENT_KEYS
+        assert set(element) == keys
         assert element["type"] in {"Title", "NarrativeText", "ListItem"}, (
             "plain element types only: they reach the chunk as their text")
         assert isinstance(element["text"], str) and element["text"].strip()
@@ -288,6 +289,206 @@ def _manufacturing_merge(answers):
                      [0.0] + [answer["assessment"]["proprietary_score"] for answer in answers]),
                  "outsourceable": any(answer["assessment"]["outsourceable"]
                                       for answer in answers)}}]
+
+
+# training: two entry points, named by the input's `entry`. `process_fulltext`
+# builds the course outline (one ExtractOutline call per chunk of the elements,
+# or of the raw text; none when the deck marks its own sections).
+# `augment_course` makes one ExtractSectionConcepts call per planned group of
+# slides, retried once.
+
+TRAINING_OUTLINE_KEYS = {"entry", "path", "env", "doc_id", "metadata", "elements",
+                         "full_text", "chunks"}
+TRAINING_CONCEPT_KEYS = {"entry", "env", "course_id", "sections", "texts", "chunk_ids", "calls"}
+TRAINING_ELEMENT_KEYS = {"type", "text", "metadata"}
+TRAINING_PROMPTS = {"process_fulltext": "prompts/core_instructions.md",
+                    "augment_course": "prompts/training_section_instructions.md"}
+# From the contract (section 4.6): a call holds at most this many slides.
+TRAINING_MAX_SLIDES = 8
+
+
+@contextlib.contextmanager
+def _pinned_env(values):
+    before = {name: os.environ.get(name) for name in values}
+    os.environ.update(values)
+    try:
+        yield
+    finally:
+        for name, value in before.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
+def _training_input_keys(case):
+    return TRAINING_OUTLINE_KEYS if case["entry"] == "process_fulltext" else TRAINING_CONCEPT_KEYS
+
+
+def _training_prompt_file(case):
+    return TRAINING_PROMPTS[case["entry"]]
+
+
+def _training_max_chars(case):
+    return (int(case["env"]["LLM_NUM_CTX"]) - 4000) * 3
+
+
+def _training_leg(case):
+    from doc_tools.passes.structural import CourseSection
+    from doc_tools.plugins.training import TrainingPlugin
+
+    def leg():
+        plugin = TrainingPlugin("training")
+        # The context size is read at call time and the concept calls are
+        # serial only when asked: each case fixes the one and the leg the other.
+        with _pinned_env(dict(case["env"], TRAINING_CONCEPT_CONCURRENCY="1")):
+            if case["entry"] == "process_fulltext":
+                return plugin.process_fulltext(
+                    case["full_text"], case["doc_id"], case["metadata"], case["elements"])
+            result = plugin.augment_course(
+                {int(page): text for page, text in case["texts"].items()},
+                {int(page): node_id for page, node_id in case["chunk_ids"].items()},
+                [CourseSection(**section) for section in case["sections"]],
+                case["course_id"])
+        # The only two departures from canonical(return value), both here
+        # because canonical() refuses an int key and `seconds` is wall-clock:
+        # the int page keys of `nodes` and `failures` become strings, and
+        # `calls[*].seconds` is dropped. Nothing else is projected.
+        return {"nodes": {str(page): node for page, node in result.nodes.items()},
+                "failures": {str(page): text for page, text in result.failures.items()},
+                "section_notes": result.section_notes,
+                "calls": [{key: value for key, value in made.items() if key != "seconds"}
+                          for made in result.calls]}
+    return leg
+
+
+def _training_calls(case):
+    prompt = _prompt_text(case)
+    if case["entry"] == "process_fulltext":
+        return [("ExtractOutline", {"document_text": chunk, "system_instructions": prompt})
+                for chunk in case["chunks"]]
+    # A call that is retried is made again at once, so its attempts are adjacent.
+    return [("ExtractSectionConcepts", {"section_text": made["text"], "system_instructions": prompt})
+            for made in case["calls"] for _ in range(made["attempts"])]
+
+
+def _deck_marks_a_section(elements):
+    """A page whose only element is a numbered Title (restated here from the
+    pass's description, so the check does not run the pass)."""
+    by_page = {}
+    for element in elements:
+        by_page.setdefault(element["metadata"]["page_number"], []).append(element)
+    return any(len(page) == 1 and page[0]["type"] == "Title"
+               and re.match(r"^\s*\d+(?:\.\d+)*\.?\s+\S", page[0]["text"])
+               for page in by_page.values())
+
+
+def _training_check_input(case):
+    if case["entry"] == "process_fulltext":
+        _training_check_outline_input(case)
+    else:
+        _training_check_concept_input(case)
+
+
+def _training_check_outline_input(case):
+    assert set(case["env"]) == {"LLM_NUM_CTX"} and case["env"]["LLM_NUM_CTX"].isdigit()
+    assert isinstance(case["doc_id"], str) and case["doc_id"].strip()
+    assert case["metadata"] is None or (isinstance(case["metadata"], dict) and case["metadata"])
+    assert isinstance(case["full_text"], str) and case["full_text"].strip()
+    assert case["path"] in {"deck", "elements", "raw_text"}
+    if case["path"] == "raw_text":
+        assert case["elements"] is None
+        assert case["chunks"] and all(isinstance(c, str) and c.strip() for c in case["chunks"])
+        _training_check_raw_chunks(case)
+        return
+    # Plain element types only: Title, NarrativeText and ListItem reach the
+    # chunk as their own text, unchanged (convert_element_to_markdown turns
+    # only a Table or an Image into something else).
+    for element in case["elements"]:
+        assert set(element) == TRAINING_ELEMENT_KEYS
+        assert element["type"] in {"Title", "NarrativeText", "ListItem"}
+        assert isinstance(element["text"], str) and element["text"].strip()
+        assert set(element["metadata"]) == {"page_number"}
+        assert type(element["metadata"]["page_number"]) is int
+    if case["path"] == "deck":
+        assert _deck_marks_a_section(case["elements"])
+        assert case["chunks"] == []
+        assert case["full_text"] == "\n\n".join(e["text"] for e in case["elements"])
+        return
+    assert not _deck_marks_a_section(case["elements"]), "the deck would answer without a call"
+    assert case["chunks"] and all(isinstance(c, str) and c.strip() for c in case["chunks"])
+    _check_element_chunks(case, TRAINING_ELEMENT_KEYS)
+
+
+def _training_check_raw_chunks(case):
+    # Raw text: one call if it fits. Else overlapping slices from the start to
+    # the end, unless max_chars is at most the 1000-character overlap: then the
+    # chunker's next start is not past the first, and it stops after ONE slice.
+    full, chunks, limit = case["full_text"], case["chunks"], _training_max_chars(case)
+    if len(full) <= limit:
+        assert chunks == [full]
+    elif limit <= 1000:
+        assert chunks == [full[:limit]]
+    else:
+        _maintenance_check_raw_chunks(case)
+
+
+def _training_check_concept_input(case):
+    assert case["env"] == {}
+    assert isinstance(case["course_id"], str) and case["course_id"].strip()
+    texts, chunk_ids = case["texts"], case["chunk_ids"]
+    assert texts and set(chunk_ids) == set(texts) and all(key.isdigit() for key in texts)
+    assert all(isinstance(t, str) and t.strip() and "\n\n" not in t for t in texts.values())
+    assert all(isinstance(i, str) and i.strip() for i in chunk_ids.values())
+    # Flat outlines only: then the section a page belongs to is the one whose
+    # page range holds it, and a call's markers are checked without the planner.
+    sections = case["sections"]
+    assert sections
+    for section in sections:
+        assert set(section) == {"title", "level", "start_page", "end_page", "subsections"}
+        assert section["subsections"] == []
+    titles = [section["title"] for section in sections]
+    assert len(set(titles)) == len(titles)
+
+    def section_of(page):
+        held = [s for s in sections if s["start_page"] <= page <= s["end_page"]]
+        assert len(held) == 1, "every page is in exactly one section"
+        return held[0]["title"]
+
+    pages = []
+    for made in case["calls"]:
+        assert set(made) == {"pages", "text", "attempts"} and made["attempts"] in (1, 2)
+        assert 0 < len(made["pages"]) <= TRAINING_MAX_SLIDES
+        pages.extend(made["pages"])
+        # The text is a section marker whenever the section changes, then each
+        # slide's marker and its own text, blocks joined by a blank line.
+        blocks, at, previous = made["text"].split("\n\n"), 0, None
+        for page in made["pages"]:
+            if section_of(page) != previous:
+                previous = section_of(page)
+                assert blocks[at] == f"=== Section: {previous} ==="
+                at += 1
+            assert blocks[at] == f"=== Slide {page} ===\n{texts[str(page)]}"
+            at += 1
+        assert at == len(blocks)
+    # Every slide once, in page order, in groups of consecutive pages.
+    assert pages == sorted(int(page) for page in texts)
+
+
+def _training_bases(case):
+    if case["entry"] == "process_fulltext":
+        return [{"title": "Course Outline", "level": 0, "page_start": 0, "content": "",
+                 "node_id": case["doc_id"]}]
+    return [{"title": f"Page {page}", "level": 1, "page_start": page,
+             "content": case["texts"][str(page)], "node_id": case["chunk_ids"][str(page)]}
+            for page in sorted(int(page) for page in case["texts"])]
+
+
+def _training_nodes(expected):
+    # augment_course: the `nodes` values in page order (the keys are text).
+    if isinstance(expected, dict):
+        return [expected["nodes"][page] for page in sorted(expected["nodes"], key=int)]
+    return expected
 
 
 # sustainment: the header and the parts router. A case declares its calls in
@@ -533,6 +734,20 @@ PLUGINS = {
                       "merge": _manufacturing_merge,
                       "prompt": "prompts/manufacturing_instructions.md",
                       "parse": "ExtractWorkInstructions"},
+    "training": {"cases": ("outline_deck_marked", "outline_elements_packed",
+                           "outline_elements_at_the_limit", "outline_elements_one_oversize",
+                           "outline_one_pack_of_two_raises", "outline_raw_one_call",
+                           "outline_raw_at_the_limit", "outline_raw_at_the_limit_call_raises",
+                           "outline_raw_chunked",
+                           "outline_raw_chunk_loop_breaks_on_overlap", "outline_call_raises",
+                           "concepts_clean", "concepts_missing_page_retried",
+                           "concepts_call_raises", "concepts_reply_names_a_foreign_slide"),
+                 "input_keys": _training_input_keys,
+                 "leg": _training_leg, "calls": _training_calls,
+                 "check_input": _training_check_input, "bases": _training_bases,
+                 "nodes": _training_nodes,
+                 "answer_to_error": None, "merge": None,
+                 "prompt": _training_prompt_file, "parse": None},
     # merge is None: the output is a notice built from the response, not the
     # response as given.
     "sustainment": {"cases": SUSTAINMENT_CASES,
@@ -554,12 +769,18 @@ def _having(name):
     the cases 7f's own manufacturing cases do not cover."""
     return [plugin for plugin in sorted(PLUGINS) if name in PLUGINS[plugin]["cases"]]
 
-REPLAYED = [(plugin, name) for plugin, name in ALL if name != "incomplete_recording"]
+# Named, not found by reading the files: a case whose run RAISES holds a
+# raises.json in place of an expected.json. (`incomplete_recording` also holds
+# one, but what it holds is the error compare_legs raises on a short recording.)
+RAISING = [("training", "outline_one_pack_of_two_raises"), ("training", "outline_call_raises"),
+           ("training", "outline_raw_at_the_limit_call_raises")]
+REPLAYED = [(plugin, name) for plugin, name in ALL
+            if name != "incomplete_recording" and (plugin, name) not in RAISING]
 # Named, not found by reading the recordings: a fault that removes the error
 # must fail a test, not drop the case from it.
 ERROR_CASES = [("compliance", "recorded_error"), ("maintenance", "recorded_error"),
                ("maintenance", "raw_text_chunked_one_error")]
-EMPTY_OUTPUT = [("maintenance", "raw_text_call_fails")]
+EMPTY_OUTPUT = [("maintenance", "raw_text_call_fails"), ("training", "concepts_call_raises")]
 MAINTENANCE_ENUMS = ("inspection_type", "maintenance_level")
 
 
@@ -586,6 +807,12 @@ def _recording(plugin, name):
     return mr.Recording.load(_dir(plugin, name) / "recording.json")
 
 
+def _nodes(plugin, expected):
+    """The list of nodes an expected output holds (the output itself, unless
+    the plugin returns something that holds them, as training's concepts do)."""
+    return PLUGINS[plugin].get("nodes", lambda value: value)(expected)
+
+
 def _strictly_json(text):
     try:
         json.loads(text)
@@ -607,7 +834,8 @@ def test_every_plugin_has_exactly_the_agreed_cases():
 
 @pytest.mark.parametrize("plugin,name", ALL)
 def test_a_case_holds_exactly_its_three_files(plugin, name):
-    last = "raises.json" if name == "incomplete_recording" else "expected.json"
+    last = ("raises.json" if name == "incomplete_recording" or (plugin, name) in RAISING
+            else "expected.json")
     assert sorted(p.name for p in _dir(plugin, name).iterdir()) == sorted(
         ["input.json", "recording.json", last])
 
@@ -626,7 +854,8 @@ def test_every_file_is_lf_ascii_json_in_the_one_layout(plugin, name):
 @pytest.mark.parametrize("plugin,name", ALL)
 def test_the_input_names_its_plugin_and_case_and_holds_its_material(plugin, name):
     case = _input(plugin, name)
-    assert set(case) == COMMON_INPUT_KEYS | PLUGINS[plugin]["input_keys"]
+    keys = PLUGINS[plugin]["input_keys"]
+    assert set(case) == COMMON_INPUT_KEYS | (keys(case) if callable(keys) else keys)
     assert case["schema"] == "model-replay-case/1"
     assert (case["plugin"], case["case"]) == (plugin, name)
     assert isinstance(case["says"], str) and case["says"].strip()
@@ -636,7 +865,8 @@ def test_the_input_names_its_plugin_and_case_and_holds_its_material(plugin, name
 @pytest.mark.parametrize("plugin,name", ALL)
 def test_the_prompt_the_recording_was_keyed_on_is_the_prompt_file_today(plugin, name):
     case = _input(plugin, name)
-    assert case["prompt"]["file"] == PLUGINS[plugin]["prompt"]
+    wanted = PLUGINS[plugin]["prompt"]
+    assert case["prompt"]["file"] == (wanted(case) if callable(wanted) else wanted)
     sha = hashlib.sha256(_prompt_text(case).encode("utf-8")).hexdigest()
     assert sha == case["prompt"]["sha256"], (
         f"{case['prompt']['file']} changed since these recordings were keyed on it. "
@@ -690,7 +920,7 @@ def test_the_plugin_compared_with_itself_is_unchanged(plugin, name):
 @pytest.mark.parametrize("plugin,name", REPLAYED)
 def test_every_expected_node_carries_the_base_its_input_gives(plugin, name):
     case = _input(plugin, name)
-    expected = _expected(plugin, name)
+    expected = _nodes(plugin, _expected(plugin, name))
     if (plugin, name) in EMPTY_OUTPUT:
         assert expected == []
         return
@@ -709,6 +939,24 @@ def test_an_incomplete_recording_is_refused_by_compare_legs(plugin):
     with pytest.raises(mr.RecordingMismatch) as raised:
         mr.compare_legs(_recording(plugin, "incomplete_recording"), leg, leg)
     assert str(raised.value) == want["message"]
+
+
+@pytest.mark.parametrize("plugin,name", RAISING)
+def test_a_case_that_raises_raises_what_its_raises_json_says(plugin, name):
+    case = _input(plugin, name)
+    recording = _recording(plugin, name)
+    want = json.loads((_dir(plugin, name) / "raises.json").read_text(encoding="utf-8"))
+    assert set(want) == {"error", "message"}
+    # Twice, so that the leg compared with itself is the same error and the
+    # same calls. Each run uses every recorded call once and no other.
+    for _ in range(2):
+        with mr.replaying(recording) as client:
+            with pytest.raises(Exception) as raised:
+                PLUGINS[plugin]["leg"](case)()
+        assert type(raised.value).__name__ == want["error"]
+        assert str(raised.value) == want["message"]
+        assert client.misses == [] and client.unused() == []
+        assert client.calls == [(call.function, call.key) for call in recording.calls]
 
 
 # --------------------------------------------------------------------------
@@ -950,6 +1198,216 @@ def test_manufacturing_builder_field_is_read_only_through_the_overlay():
     assert mr.differing_paths(without, bare.output) == []
 
 
+# --------------------------------------------------------------------------
+# training
+# --------------------------------------------------------------------------
+
+TRAINING_OUTLINE = [name for name in PLUGINS["training"]["cases"] if name.startswith("outline_")]
+TRAINING_CONCEPTS = [name for name in PLUGINS["training"]["cases"] if name.startswith("concepts_")]
+TRAINING_RAW = ["outline_raw_one_call", "outline_raw_at_the_limit", "outline_raw_chunked",
+                "outline_raw_chunk_loop_breaks_on_overlap"]
+
+
+@pytest.mark.parametrize("name", PLUGINS["training"]["cases"])
+def test_training_a_case_runs_the_entry_its_name_gives(name):
+    entry = "process_fulltext" if name.startswith("outline_") else "augment_course"
+    assert _input("training", name)["entry"] == entry
+
+
+@pytest.mark.parametrize("name", TRAINING_CONCEPTS)
+def test_training_concepts_expected_has_text_page_keys_and_no_seconds(name):
+    # The two departures from canonical(return value), written in the README.
+    expected = _expected("training", name)
+    assert set(expected) == {"nodes", "failures", "section_notes", "calls"}
+    assert all(key.isdigit() for key in list(expected["nodes"]) + list(expected["failures"]))
+    assert all(set(made) == {"pages", "attempts", "ok"} for made in expected["calls"])
+
+
+def test_training_deck_marked_makes_no_call_and_its_sections_are_the_decks():
+    from doc_tools.passes.structural import outline
+    case = _input("training", "outline_deck_marked")
+    assert _recording("training", "outline_deck_marked").calls == []
+    augmentation = _expected("training", "outline_deck_marked")[0]["domain_augmentation"]
+    assert augmentation["outline_source"] == "deck"
+    assert augmentation["sections"] == [s.model_dump() for s in outline(case["elements"])]
+
+
+@pytest.mark.parametrize("name", ["outline_elements_packed", "outline_elements_at_the_limit",
+                                  "outline_elements_one_oversize", "outline_one_pack_of_two_raises"])
+def test_training_the_deck_pass_refuses_the_elements_so_the_model_is_asked(name):
+    from doc_tools.passes.structural import OutlineBuildError, outline
+    with pytest.raises(OutlineBuildError):
+        outline(_input("training", name)["elements"])
+    assert _input("training", name)["path"] == "elements"
+    assert len(_recording("training", name).calls) == 2
+
+
+def test_training_elements_chunk_at_the_limit_splits_at_max_chars_and_joins_under_it():
+    # The packer adds an element while len(chunk) + len(element) < max_chars,
+    # and does not count the two-character join.
+    case = _input("training", "outline_elements_at_the_limit")
+    limit = _training_max_chars(case)
+    first, body, second, rest = (element["text"] for element in case["elements"])
+    assert len(first + "\n\n" + body) + len(second) == limit
+    assert len(second) + len(rest) == limit - 1
+    assert case["chunks"] == [first + "\n\n" + body, second + "\n\n" + rest]
+    assert len(case["chunks"][1]) == limit + 1
+
+
+def test_training_one_oversize_element_is_sent_whole_in_a_chunk_of_its_own():
+    case = _input("training", "outline_elements_one_oversize")
+    limit = _training_max_chars(case)
+    short, big = (element["text"] for element in case["elements"])
+    assert len(short) < limit < len(big)
+    assert case["chunks"] == [short, big]
+    assert _recording("training", "outline_elements_one_oversize").calls[1].key == mr.call_key(
+        "ExtractOutline", {"document_text": big, "system_instructions": _prompt_text(case)})
+
+
+def test_training_a_failed_chunk_is_named_by_its_place_and_no_partial_outline_comes_back():
+    recording = _recording("training", "outline_one_pack_of_two_raises")
+    assert [bool(call.error) for call in recording.calls] == [False, True]
+    assert "chunk 2/2" in json.loads((_dir("training", "outline_one_pack_of_two_raises")
+                                      / "raises.json").read_text(encoding="utf-8"))["message"]
+    every = _recording("training", "outline_call_raises")
+    assert len(every.calls) == 3 and all(call.error for call in every.calls)
+
+
+@pytest.mark.parametrize("name", TRAINING_RAW)
+def test_training_the_raw_text_outline_is_empty_whatever_the_model_said(name):
+    # Current behaviour, pinned as it is: with no elements there is no Title to
+    # anchor an entry to a page, so every entry the model names is dropped and
+    # the outline is empty. The reply is still parsed (a reply that does not
+    # parse fails the chunk), and the calls are still made.
+    case = _input("training", name)
+    assert case["elements"] is None
+    said = [json.loads(call.response)["sections"] for call in _recording("training", name).calls]
+    assert all(said)
+    augmentation = _expected("training", name)[0]["domain_augmentation"]
+    assert augmentation["sections"] == [] and augmentation["outline_source"] == "llm"
+
+
+def test_training_raw_text_that_fits_is_one_call_on_the_whole_text():
+    case = _input("training", "outline_raw_one_call")
+    assert len(case["full_text"]) < _training_max_chars(case)
+    assert case["chunks"] == [case["full_text"]]
+
+
+def test_training_raw_text_at_the_limit_fits_in_one_call():
+    case = _input("training", "outline_raw_at_the_limit")
+    assert len(case["full_text"]) == _training_max_chars(case)
+    assert case["chunks"] == [case["full_text"]]
+
+
+def test_training_raw_text_at_the_limit_is_told_from_a_one_chunk_split_only_by_its_failure():
+    # On success the raw limit cannot be seen: at exactly max_chars a one-chunk
+    # split sends the same single call on the same text, and the outline is
+    # empty either way. A failure tells the two paths apart, because
+    # build_outline names them differently: the fits path's error is "outline
+    # extraction failed: ...", a chunk's is "1 outline chunk(s) failed: chunk
+    # 1/1: ...". This case is the at-the-limit text with its one call raising,
+    # so its raises.json decides `<=` against `<` (rev-a's T6 on #306).
+    ok = _input("training", "outline_raw_at_the_limit")
+    case = _input("training", "outline_raw_at_the_limit_call_raises")
+    assert case["full_text"] == ok["full_text"] and case["env"] == ok["env"]
+    assert len(case["full_text"]) == _training_max_chars(case)
+    assert case["chunks"] == [case["full_text"]]
+    recording = _recording("training", "outline_raw_at_the_limit_call_raises")
+    assert len(recording.calls) == 1 and recording.calls[0].error
+    raised = json.loads((_dir("training", "outline_raw_at_the_limit_call_raises")
+                         / "raises.json").read_text(encoding="utf-8"))
+    assert raised["error"] == "OutlineBuildError"
+    assert raised["message"].startswith("outline extraction failed: ")
+    assert "chunk" not in raised["message"]
+
+
+def test_training_raw_chunked_overlaps_and_its_last_chunk_lies_wholly_inside_the_one_before():
+    # max_chars 2400, overlap max(1000, 240): the chunks start at 0, 1400 and
+    # 2800. The text is 3300 long, so the second chunk already reaches the end;
+    # the loop goes on (2800 < 3300) and emits its tail as a third chunk. That
+    # chunk adds nothing the second did not send, and costs a call.
+    case = _input("training", "outline_raw_chunked")
+    full, chunks = case["full_text"], case["chunks"]
+    assert _training_max_chars(case) == 2400 and len(full) == 3300
+    assert [full.find(chunk, at) for chunk, at in zip(chunks, (0, 1, 1401))] == [0, 1400, 2800]
+    assert chunks[1] == full[1400:]
+    assert chunks[2] == full[2800:] and chunks[1].endswith(chunks[2])
+
+
+def test_training_raw_chunker_that_cannot_advance_stops_after_one_chunk_and_drops_the_rest():
+    # max_chars 900 is under the 1000-character overlap, so the next start is
+    # not past the first and the loop breaks after ONE chunk. The text from
+    # character 900 on is NEVER SENT to the model, and no error says so: the
+    # outline is built from the first 900 characters alone. This is today's
+    # behaviour, recorded as it is, not as it should be.
+    case = _input("training", "outline_raw_chunk_loop_breaks_on_overlap")
+    limit = _training_max_chars(case)
+    assert limit == 900 and limit < 1000 <= max(1000, limit // 10)
+    assert len(case["full_text"]) > limit
+    assert case["chunks"] == [case["full_text"][:limit]]
+    recording = _recording("training", "outline_raw_chunk_loop_breaks_on_overlap")
+    assert len(recording.calls) == 1
+    assert recording.calls[0].key == mr.call_key(
+        "ExtractOutline", {"document_text": case["full_text"][:limit],
+                           "system_instructions": _prompt_text(case)})
+
+
+def test_training_concepts_clean_plans_three_calls_and_answers_each_once():
+    case = _input("training", "concepts_clean")
+    recording, expected = _recording("training", "concepts_clean"), _expected("training", "concepts_clean")
+    assert [made["pages"] for made in case["calls"]] == [[1, 2], list(range(3, 11)), [11]]
+    assert [call.error for call in recording.calls] == [None] * 3
+    assert all(_strictly_json(call.response) for call in recording.calls)
+    assert sorted(expected["nodes"], key=int) == [str(page) for page in range(1, 12)]
+    assert expected["failures"] == {}
+    assert [made["attempts"] for made in expected["calls"]] == [1, 1, 1]
+    assert all(made["ok"] for made in expected["calls"])
+    # One note per section, each from the call that held its marker.
+    assert sorted(expected["section_notes"]) == [f"{case['course_id']}_s{i}" for i in range(4)]
+    said = [note for call in recording.calls for note in json.loads(call.response)["sections"]]
+    assert [note["section"] for note in said] == [s["title"] for s in case["sections"]]
+
+
+def test_training_concepts_missing_page_is_retried_and_the_second_reply_is_the_one_used():
+    case = _input("training", "concepts_missing_page_retried")
+    recording = _recording("training", "concepts_missing_page_retried")
+    expected = _expected("training", "concepts_missing_page_retried")
+    first, second = recording.calls
+    assert first.key == second.key and first.error is None and second.error is None
+    assert case["calls"][0]["attempts"] == 2
+    assert [s["slide"] for s in json.loads(first.response)["slides"]] == [1, 3]
+    assert [s["slide"] for s in json.loads(second.response)["slides"]] == [1, 2, 3]
+    assert expected["calls"] == [{"pages": [1, 2, 3], "attempts": 2, "ok": True}]
+    assert expected["failures"] == {} and sorted(expected["nodes"]) == ["1", "2", "3"]
+    # Served in recorded order: the complete reply first would end the call at
+    # the first attempt, and the incomplete one second would be the one kept.
+    swapped = mr.Recording([second, first])
+    leg = mr.run_leg(swapped, PLUGINS["training"]["leg"](case))
+    assert leg.misses == () and len(leg.unused) == 1
+    assert mr.differing_paths(expected, leg.output) != []
+
+
+def test_training_concepts_call_that_raises_twice_fails_every_page_and_raises_nothing():
+    case = _input("training", "concepts_call_raises")
+    recording = _recording("training", "concepts_call_raises")
+    expected = _expected("training", "concepts_call_raises")
+    assert len(recording.calls) == 2 and all(call.error for call in recording.calls)
+    assert recording.calls[0].key == recording.calls[1].key
+    assert sorted(expected["failures"]) == sorted(case["texts"])
+    assert expected["nodes"] == {} and expected["section_notes"] == {}
+    assert expected["calls"] == [{"pages": [1, 2, 3], "attempts": 2, "ok": False}]
+
+
+def test_training_concepts_a_slide_the_call_did_not_ask_for_is_ignored():
+    case = _input("training", "concepts_reply_names_a_foreign_slide")
+    recording = _recording("training", "concepts_reply_names_a_foreign_slide")
+    expected = _expected("training", "concepts_reply_names_a_foreign_slide")
+    asked = case["calls"][0]["pages"]
+    said = [s["slide"] for s in json.loads(recording.calls[0].response)["slides"]]
+    assert set(said) - set(asked) == {7} and set(asked) <= set(said)
+    assert sorted(expected["nodes"], key=int) == [str(page) for page in asked]
+    assert expected["failures"] == {}
+    assert expected["calls"] == [{"pages": asked, "attempts": 1, "ok": True}]
 def _augmentation(name):
     return _expected("sustainment", name)[0]["domain_augmentation"]
 

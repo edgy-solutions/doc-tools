@@ -1,0 +1,14 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "document_text": "57486dc6e5d0",
+        "system_instructions": "f2e8b1294736"
+      },
+      "function": "ExtractOutline",
+      "key": "e7da97a350590ac74284fc62a60b138a0ab94a56e54887ae99c2ee4ccabe5a0a",
+      "response": "{\n  \"sections\": [\n    {\n      \"title\": \"Wheel Safety\",\n      \"level\": 1,\n      \"start_page\": 1,\n      \"end_page\": 3,\n      \"subsections\": []\n    }\n  ]\n}"
+    }
+  ],
+  "version": 1
+}

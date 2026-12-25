@@ -1,0 +1,298 @@
+{
+  "calls": [
+    {
+      "attempts": 1,
+      "ok": true,
+      "pages": [
+        1,
+        2
+      ]
+    },
+    {
+      "attempts": 1,
+      "ok": true,
+      "pages": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ]
+    },
+    {
+      "attempts": 1,
+      "ok": true,
+      "pages": [
+        11
+      ]
+    }
+  ],
+  "failures": {},
+  "nodes": {
+    "1": {
+      "base_extraction": {
+        "content": "Wear safety glasses and a face shield whenever the bench grinder is running. Tie back long hair.",
+        "level": 1,
+        "node_id": "synthetic-grinder-safety-course_c1",
+        "page_start": 1,
+        "title": "Page 1"
+      },
+      "domain_augmentation": {
+        "concepts": [
+          {
+            "name": "Eye Protection",
+            "related_terms": [
+              "Safety Glasses"
+            ],
+            "salience": 0.9
+          }
+        ],
+        "figure_references": []
+      }
+    },
+    "10": {
+      "base_extraction": {
+        "content": "Report any fault to the shift lead and tag the grinder out of use. See Diagram 2A.",
+        "level": 1,
+        "node_id": "synthetic-grinder-safety-course_c10",
+        "page_start": 10,
+        "title": "Page 10"
+      },
+      "domain_augmentation": {
+        "concepts": [
+          {
+            "name": "Out-of-Use Tag",
+            "related_terms": [
+              "Lockout Tag"
+            ],
+            "salience": 0.8
+          }
+        ],
+        "figure_references": [
+          "Diagram 2A"
+        ]
+      }
+    },
+    "11": {
+      "base_extraction": {
+        "content": "Switch off, wait for the wheel to stop and never slow it with your hand.",
+        "level": 1,
+        "node_id": "synthetic-grinder-safety-course_c11",
+        "page_start": 11,
+        "title": "Page 11"
+      },
+      "domain_augmentation": {
+        "concepts": [
+          {
+            "name": "Wheel Stop",
+            "related_terms": [],
+            "salience": 0.85
+          }
+        ],
+        "figure_references": []
+      }
+    },
+    "2": {
+      "base_extraction": {
+        "content": "The wheel guard covers three quarters of the wheel. The tool rest sits within 3 mm of the wheel face.",
+        "level": 1,
+        "node_id": "synthetic-grinder-safety-course_c2",
+        "page_start": 2,
+        "title": "Page 2"
+      },
+      "domain_augmentation": {
+        "concepts": [
+          {
+            "name": "Wheel Guard",
+            "related_terms": [],
+            "salience": 0.9
+          },
+          {
+            "name": "Tool Rest Gap",
+            "related_terms": [
+              "Rest Clearance"
+            ],
+            "salience": 0.8
+          }
+        ],
+        "figure_references": [
+          "Figure 1"
+        ]
+      }
+    },
+    "3": {
+      "base_extraction": {
+        "content": "Hang the wheel on a finger and tap it with a wooden handle. A clear ring means the wheel is sound.",
+        "level": 1,
+        "node_id": "synthetic-grinder-safety-course_c3",
+        "page_start": 3,
+        "title": "Page 3"
+      },
+      "domain_augmentation": {
+        "concepts": [
+          {
+            "name": "Ring Test",
+            "related_terms": [
+              "Tap Test"
+            ],
+            "salience": 0.95
+          }
+        ],
+        "figure_references": []
+      }
+    },
+    "4": {
+      "base_extraction": {
+        "content": "A cracked or chipped wheel is never fitted. Put it in the bin and take a new one from stores.",
+        "level": 1,
+        "node_id": "synthetic-grinder-safety-course_c4",
+        "page_start": 4,
+        "title": "Page 4"
+      },
+      "domain_augmentation": {
+        "concepts": [
+          {
+            "name": "Damaged Wheel",
+            "related_terms": [],
+            "salience": 0.8
+          }
+        ],
+        "figure_references": []
+      }
+    },
+    "5": {
+      "base_extraction": {
+        "content": "Check the maximum speed on the wheel label against the speed of the grinder spindle.",
+        "level": 1,
+        "node_id": "synthetic-grinder-safety-course_c5",
+        "page_start": 5,
+        "title": "Page 5"
+      },
+      "domain_augmentation": {
+        "concepts": [
+          {
+            "name": "Speed Rating",
+            "related_terms": [
+              "Rated RPM"
+            ],
+            "salience": 0.85
+          }
+        ],
+        "figure_references": []
+      }
+    },
+    "6": {
+      "base_extraction": {
+        "content": "Fit the flanges evenly and tighten the spindle nut only until it is snug.",
+        "level": 1,
+        "node_id": "synthetic-grinder-safety-course_c6",
+        "page_start": 6,
+        "title": "Page 6"
+      },
+      "domain_augmentation": {
+        "concepts": [
+          {
+            "name": "Wheel Flanges",
+            "related_terms": [],
+            "salience": 0.7
+          }
+        ],
+        "figure_references": []
+      }
+    },
+    "7": {
+      "base_extraction": {
+        "content": "Stand to one side and run a new wheel for one minute before it is used.",
+        "level": 1,
+        "node_id": "synthetic-grinder-safety-course_c7",
+        "page_start": 7,
+        "title": "Page 7"
+      },
+      "domain_augmentation": {
+        "concepts": [
+          {
+            "name": "Run-In Period",
+            "related_terms": [],
+            "salience": 0.9
+          },
+          {
+            "name": "Operator Position",
+            "related_terms": [],
+            "salience": 0.6
+          }
+        ],
+        "figure_references": []
+      }
+    },
+    "8": {
+      "base_extraction": {
+        "content": "Check that the wheel runs without wobble or any unusual noise.",
+        "level": 1,
+        "node_id": "synthetic-grinder-safety-course_c8",
+        "page_start": 8,
+        "title": "Page 8"
+      },
+      "domain_augmentation": {
+        "concepts": [
+          {
+            "name": "Wheel Wobble",
+            "related_terms": [],
+            "salience": 0.75
+          }
+        ],
+        "figure_references": []
+      }
+    },
+    "9": {
+      "base_extraction": {
+        "content": "Record the check in the grinder log with the date and your initials.",
+        "level": 1,
+        "node_id": "synthetic-grinder-safety-course_c9",
+        "page_start": 9,
+        "title": "Page 9"
+      },
+      "domain_augmentation": {
+        "concepts": [
+          {
+            "name": "Grinder Log",
+            "related_terms": [],
+            "salience": 0.6
+          }
+        ],
+        "figure_references": []
+      }
+    }
+  },
+  "section_notes": {
+    "synthetic-grinder-safety-course_s0": {
+      "objectives": [
+        "Put on the right eye protection"
+      ],
+      "summary": "Why eye and face protection come first."
+    },
+    "synthetic-grinder-safety-course_s1": {
+      "objectives": [
+        "Check the guard cover",
+        "Set the tool rest gap"
+      ],
+      "summary": "How the guard and the tool rest are set."
+    },
+    "synthetic-grinder-safety-course_s2": {
+      "objectives": [
+        "Tap test a wheel",
+        "Read a speed label",
+        "Run in a new wheel"
+      ],
+      "summary": "How a wheel is tested and fitted before use."
+    },
+    "synthetic-grinder-safety-course_s3": {
+      "objectives": [
+        "Stop the wheel without braking it"
+      ],
+      "summary": "How the grinder is stopped."
+    }
+  }
+}

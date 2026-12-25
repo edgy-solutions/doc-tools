@@ -1,0 +1,38 @@
+{
+  "case": "outline_elements_one_oversize",
+  "chunks": [
+    "Grinder Speed Limits",
+    "and let it reach full speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is not built to take the load. Wear safety glasses and a face shield for every job, and keep the guard in place at all times. Let the work piece cool in the air and not in a bucket of water kept beside the bench. A hot work piece is held in a pair of pliers and is never passed from hand to hand. Sweep the dust from the bench top at the end of the shift with a brush and not with a bare hand. Switch the bench grinder on and let it reach full speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is not built to take the load. Wear safety glasses and a face shield for every job, and keep the guard in place at all times. Let the work piece cool in the air and not in a bucket of water kept beside the bench. A hot work piece is held in a pair of pliers and is never passed from hand to hand. Sweep the dust from the bench top at the end of the shift with a brush and not with a on."
+  ],
+  "doc_id": "synthetic-grinder-safety-course",
+  "elements": [
+    {
+      "metadata": {
+        "page_number": 1
+      },
+      "text": "Grinder Speed Limits",
+      "type": "Title"
+    },
+    {
+      "metadata": {
+        "page_number": 1
+      },
+      "text": "and let it reach full speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is not built to take the load. Wear safety glasses and a face shield for every job, and keep the guard in place at all times. Let the work piece cool in the air and not in a bucket of water kept beside the bench. A hot work piece is held in a pair of pliers and is never passed from hand to hand. Sweep the dust from the bench top at the end of the shift with a brush and not with a bare hand. Switch the bench grinder on and let it reach full speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is not built to take the load. Wear safety glasses and a face shield for every job, and keep the guard in place at all times. Let the work piece cool in the air and not in a bucket of water kept beside the bench. A hot work piece is held in a pair of pliers and is never passed from hand to hand. Sweep the dust from the bench top at the end of the shift with a brush and not with a on.",
+      "type": "NarrativeText"
+    }
+  ],
+  "entry": "process_fulltext",
+  "env": {
+    "LLM_NUM_CTX": "4360"
+  },
+  "full_text": "Grinder Speed Limits\n\nand let it reach full speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is not built to take the load. Wear safety glasses and a face shield for every job, and keep the guard in place at all times. Let the work piece cool in the air and not in a bucket of water kept beside the bench. A hot work piece is held in a pair of pliers and is never passed from hand to hand. Sweep the dust from the bench top at the end of the shift with a brush and not with a bare hand. Switch the bench grinder on and let it reach full speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is not built to take the load. Wear safety glasses and a face shield for every job, and keep the guard in place at all times. Let the work piece cool in the air and not in a bucket of water kept beside the bench. A hot work piece is held in a pair of pliers and is never passed from hand to hand. Sweep the dust from the bench top at the end of the shift with a brush and not with a on.",
+  "metadata": null,
+  "path": "elements",
+  "plugin": "training",
+  "prompt": {
+    "file": "prompts/core_instructions.md",
+    "sha256": "cb3e69d8d707f4e09cec1f116aadefd9b3ecd937ac5de49b7612cb2be35ecc3a"
+  },
+  "says": "A short element, then one longer than max_chars: the second chunk is that element alone, over the limit, and is sent whole.",
+  "schema": "model-replay-case/1"
+}

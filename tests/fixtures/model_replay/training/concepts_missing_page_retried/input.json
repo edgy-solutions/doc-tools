@@ -1,0 +1,50 @@
+{
+  "calls": [
+    {
+      "attempts": 2,
+      "pages": [
+        1,
+        2,
+        3
+      ],
+      "text": "=== Section: Before You Start ===\n\n=== Slide 1 ===\nWear safety glasses and a face shield whenever the bench grinder is running. Tie back long hair.\n\n=== Section: Guards and Rests ===\n\n=== Slide 2 ===\nThe wheel guard covers three quarters of the wheel. The tool rest sits within 3 mm of the wheel face.\n\n=== Slide 3 ===\nHang the wheel on a finger and tap it with a wooden handle. A clear ring means the wheel is sound."
+    }
+  ],
+  "case": "concepts_missing_page_retried",
+  "chunk_ids": {
+    "1": "synthetic-grinder-safety-course_c1",
+    "2": "synthetic-grinder-safety-course_c2",
+    "3": "synthetic-grinder-safety-course_c3"
+  },
+  "course_id": "synthetic-grinder-safety-course",
+  "entry": "augment_course",
+  "env": {},
+  "plugin": "training",
+  "prompt": {
+    "file": "prompts/training_section_instructions.md",
+    "sha256": "96159c9b028d915c8f32349b0c18765e4a4155ac860bf23f76aeb8f3fc639303"
+  },
+  "says": "The first reply to the call omits slide 2, so the call is made again: the same call twice, served in recorded order. The second reply is complete and is the one used (attempts 2, ok).",
+  "schema": "model-replay-case/1",
+  "sections": [
+    {
+      "end_page": 1,
+      "level": 1,
+      "start_page": 1,
+      "subsections": [],
+      "title": "Before You Start"
+    },
+    {
+      "end_page": 3,
+      "level": 1,
+      "start_page": 2,
+      "subsections": [],
+      "title": "Guards and Rests"
+    }
+  ],
+  "texts": {
+    "1": "Wear safety glasses and a face shield whenever the bench grinder is running. Tie back long hair.",
+    "2": "The wheel guard covers three quarters of the wheel. The tool rest sits within 3 mm of the wheel face.",
+    "3": "Hang the wheel on a finger and tap it with a wooden handle. A clear ring means the wheel is sound."
+  }
+}

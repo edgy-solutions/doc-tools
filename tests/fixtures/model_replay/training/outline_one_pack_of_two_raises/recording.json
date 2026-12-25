@@ -1,0 +1,23 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "document_text": "8c0e525585b5",
+        "system_instructions": "f2e8b1294736"
+      },
+      "function": "ExtractOutline",
+      "key": "d66199e9ed964db66185c6e0f470127dab3662a6a70824a5d7bfcb5d1cbd6fb3",
+      "response": "{\n  \"sections\": [\n    {\n      \"title\": \"Wheel Guard Fitting\",\n      \"level\": 1,\n      \"start_page\": 1,\n      \"end_page\": 1,\n      \"subsections\": []\n    }\n  ]\n}"
+    },
+    {
+      "arguments": {
+        "document_text": "f73993ffe971",
+        "system_instructions": "f2e8b1294736"
+      },
+      "error": "TimeoutError: synthetic: the model call ran past its time limit",
+      "function": "ExtractOutline",
+      "key": "6debb5a89815ac7a21e171c9b2922bb3c7f0c1f234216bf115b0ca884fef12bf"
+    }
+  ],
+  "version": 1
+}

@@ -1,0 +1,32 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "document_text": "49a8fcb483df",
+        "system_instructions": "f2e8b1294736"
+      },
+      "function": "ExtractOutline",
+      "key": "692e812233d5714017f7260b29cfeb9155eeebe3603880ebfa705bcac025ddc9",
+      "response": "{\n  \"sections\": [\n    {\n      \"title\": \"Guards\",\n      \"level\": 1,\n      \"start_page\": 1,\n      \"end_page\": 1,\n      \"subsections\": []\n    }\n  ]\n}"
+    },
+    {
+      "arguments": {
+        "document_text": "ecf4b643418a",
+        "system_instructions": "f2e8b1294736"
+      },
+      "function": "ExtractOutline",
+      "key": "05252ac0b3bbeb4254279a8b9e8a289d16d435dabb89ae48a6112a0274bc65a3",
+      "response": "{\n  \"sections\": [\n    {\n      \"title\": \"Wheels\",\n      \"level\": 1,\n      \"start_page\": 2,\n      \"end_page\": 2,\n      \"subsections\": []\n    }\n  ]\n}"
+    },
+    {
+      "arguments": {
+        "document_text": "aa3ba378e4e6",
+        "system_instructions": "f2e8b1294736"
+      },
+      "function": "ExtractOutline",
+      "key": "92537af4c475aca1734f5c6498221a1bc1e66a26b5c5ee0cdb4e702ba2e54834",
+      "response": "{\n  \"sections\": [\n    {\n      \"title\": \"Wheels\",\n      \"level\": 1,\n      \"start_page\": 2,\n      \"end_page\": 2,\n      \"subsections\": []\n    }\n  ]\n}"
+    }
+  ],
+  "version": 1
+}
