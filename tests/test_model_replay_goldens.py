@@ -307,7 +307,7 @@ SUSTAINMENT_PARTS_PROMPT = "prompts/sustainment_parts_instructions.md"
 SUSTAINMENT_VISION_CALLS = ("ExtractParts", "LabelGridColumns", "TranscribePage", "ReadRegion")
 SUSTAINMENT_HEADER_CASES = ("header_clean", "header_coerced", "header_cancelled_then_answers",
                             "header_cancelled_twice", "header_fails", "text_layer_degraded")
-SUSTAINMENT_CROP_CASES = ("crop_parts", "crop_parts_truncated")
+SUSTAINMENT_CROP_CASES = ("crop_parts", "crop_parts_truncated", "crop_parts_near_cap")
 SUSTAINMENT_ROUTER_CASES = ("router_textonly_vision", "router_header_only",
                             "router_tables_no_vision") + SUSTAINMENT_CROP_CASES
 SUSTAINMENT_CASES = SUSTAINMENT_HEADER_CASES + SUSTAINMENT_ROUTER_CASES
@@ -999,7 +999,6 @@ def test_sustainment_a_cancelled_header_is_asked_again_and_the_answer_is_used():
 def _assert_header_refused(name, outcomes):
     augmentation = _augmentation(name)
     notice = augmentation["notice"]
-    assert augmentation["needs_review"] is True
     assert augmentation["stats"]["header_pass"]["outcome"] == outcomes[-1]
     assert [a["outcome"] for a in augmentation["stats"]["header_pass"]["attempts"]] == outcomes
     assert any(r.startswith("header pass failed: ") for r in augmentation["review_reasons"])
@@ -1031,7 +1030,6 @@ def test_sustainment_a_degraded_text_layer_is_measured_and_forces_review():
     assert degraded["stats"]["text_layer_retention"] < DEGRADED_THRESHOLD
     # The clean notice is in review too (the model alone filled pub_date), so
     # what the damaged layer adds is its reason, not the flag by itself.
-    assert degraded["needs_review"] is True
     assert any(r.startswith("text layer degraded (") for r in degraded["review_reasons"])
     assert not any(r.startswith("text layer degraded (") for r in clean["review_reasons"])
 
@@ -1094,7 +1092,6 @@ def test_sustainment_router_tables_without_vision_are_reported_not_extracted():
             in augmentation["review_reasons"])
     assert any(reason.startswith("PARTS NOT EXTRACTED: ")
                for reason in augmentation["review"]["doc_review_reasons"])
-    assert augmentation["needs_review"] is True
     assert augmentation["stats"]["n_tables"] == 1
     assert _impacted("router_tables_no_vision") == []
 
@@ -1114,8 +1111,46 @@ def test_sustainment_router_a_truncated_crop_is_dropped_and_reported():
     assert (stats["crops_resampled"], stats["crops_resample_recovered"]) == (0, 0)
     # The answer held rows; none is kept.
     assert _said("crop_parts_truncated") and _impacted("crop_parts_truncated") == []
-    assert augmentation["needs_review"] is True
     assert any("1/1 table crops failed (1 of them hit the 2048-token output bound" in reason
                for reason in augmentation["review_reasons"])
     assert any(reason.startswith("PARTS MAY BE MISSING: ")
                for reason in augmentation["review"]["doc_review_reasons"])
+
+
+def test_sustainment_router_a_crop_near_its_bound_is_kept_and_reported():
+    # 140 of 175 tokens is 80%: near the cap only under BOTH of the case's
+    # constants. Under the import defaults it is 7% of 2048, and 80% is under
+    # 0.85, so this case is the witness that the leg sets them on the module.
+    augmentation = _augmentation("crop_parts_near_cap")
+    stats = augmentation["stats"]
+    assert (stats["n_crops_used"], stats["crops_failed"], stats["crops_truncated"],
+            stats["crops_near_cap"]) == (1, 0, 0, 1)
+    assert _impacted("crop_parts_near_cap") == _said("crop_parts_near_cap") != []
+    assert any(reason.startswith("1/1 table crops emitted >=75% of the 175-token output bound")
+               for reason in augmentation["review_reasons"])
+    # Not a banner: nothing is known to be missing.
+    assert augmentation["review"]["doc_review_reasons"] == []
+
+
+def test_sustainment_leg_restores_the_module_constants_it_sets():
+    from doc_tools.plugins import sustainment
+    case = _input("sustainment", "crop_parts_near_cap")
+    before = (sustainment.VISION_MAX_TOKENS, sustainment.VISION_NEAR_CAP_RATIO)
+    assert before != (175, 0.75)
+    leg = mr.run_leg(_recording("sustainment", "crop_parts_near_cap"), _sustainment_leg(case))
+    assert leg.misses == () and leg.unused == ()
+    assert (sustainment.VISION_MAX_TOKENS, sustainment.VISION_NEAR_CAP_RATIO) == before
+
+
+@pytest.mark.parametrize("name", SUSTAINMENT_CASES)
+def test_sustainment_needs_review_is_set_by_the_header_pass_in_every_case(name):
+    # Why no test here asserts `needs_review is True` for its own branch: in
+    # every case the header pass fills mfr and pub_date (or fails), and either
+    # puts the notice in review. The flag cannot tell one branch from another,
+    # so each test asserts its branch's reason instead. A case where this
+    # fails is one where the flag has become attributable.
+    augmentation = _augmentation(name)
+    assert augmentation["needs_review"] is True
+    assert any(reason.startswith(("header.mfr filled by the header pass",
+                                  "header pass failed: "))
+               for reason in augmentation["review_reasons"])
