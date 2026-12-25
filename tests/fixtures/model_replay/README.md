@@ -277,13 +277,22 @@ own `prompt` entry.
 | `router_tables_no_vision` | a Table element and no vision endpoint: parts not extracted, said so, in review |
 | `crop_parts` | one Table element with its crop: parts read from text, html and image |
 | `crop_parts_truncated` | the answer used all 2048 tokens: its rows are dropped, the crop counts as failed and truncated, the notice says parts may be missing |
+| `crop_parts_near_cap` | 140 of a 175-token bound over a 0.75 ratio, both set by the case: the parts are kept, the crop counts as near the cap, the reason says so, and there is no banner |
 
 A truncated crop is not asked again. Not covered yet:
 
 * the declined-grid arm (`LabelGridColumns`) and the re-sample of a short crop:
   both need tier-1 declines, which only a real PDF gives;
-* the one retry of `ExtractParts` after a fast rejection;
-* a crop near the cap but under it.
+* the one retry of `ExtractParts` after a fast rejection.
+
+`crop_parts_near_cap` is the one case whose token constants differ from the
+import defaults (2048 and 0.85). Under the defaults its crop is nowhere near the
+cap, so it is the witness that the leg sets both on the module; a separate test
+checks the leg puts them back.
+
+Every sustainment case is in review, because the header pass fills `mfr` and
+`pub_date` (or fails). So no test asserts `needs_review` for its own branch: each
+asserts its branch's reason instead.
 
 ### sustainment / witnesses
 
