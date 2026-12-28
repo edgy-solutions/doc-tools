@@ -1,0 +1,80 @@
+{
+  "case": "outline_deck_marked",
+  "chunks": [],
+  "doc_id": "synthetic-grinder-safety-course",
+  "elements": [
+    {
+      "metadata": {
+        "page_number": 1
+      },
+      "text": "1 Bench Grinder Safety",
+      "type": "Title"
+    },
+    {
+      "metadata": {
+        "page_number": 2
+      },
+      "text": "1.1 Guards and Rests",
+      "type": "Title"
+    },
+    {
+      "metadata": {
+        "page_number": 3
+      },
+      "text": "The wheel guard covers most of the wheel and the tool rest sits close to its face.",
+      "type": "NarrativeText"
+    },
+    {
+      "metadata": {
+        "page_number": 3
+      },
+      "text": "Set the tool rest within three millimetres of the wheel.",
+      "type": "ListItem"
+    },
+    {
+      "metadata": {
+        "page_number": 4
+      },
+      "text": "1.2 Wheel Checks",
+      "type": "Title"
+    },
+    {
+      "metadata": {
+        "page_number": 5
+      },
+      "text": "Tap the wheel and listen for a clear ring before it is used.",
+      "type": "NarrativeText"
+    },
+    {
+      "metadata": {
+        "page_number": 6
+      },
+      "text": "2 Dressing the Wheel",
+      "type": "Title"
+    },
+    {
+      "metadata": {
+        "page_number": 7
+      },
+      "text": "A dresser squares the face of the wheel and takes off the glazed surface.",
+      "type": "NarrativeText"
+    }
+  ],
+  "entry": "process_fulltext",
+  "env": {
+    "LLM_NUM_CTX": "8192"
+  },
+  "full_text": "1 Bench Grinder Safety\n\n1.1 Guards and Rests\n\nThe wheel guard covers most of the wheel and the tool rest sits close to its face.\n\nSet the tool rest within three millimetres of the wheel.\n\n1.2 Wheel Checks\n\nTap the wheel and listen for a clear ring before it is used.\n\n2 Dressing the Wheel\n\nA dresser squares the face of the wheel and takes off the glazed surface.",
+  "metadata": {
+    "audience": "Workshop apprentices",
+    "version": "1.0"
+  },
+  "path": "deck",
+  "plugin": "training",
+  "prompt": {
+    "file": "prompts/core_instructions.md",
+    "sha256": "cb3e69d8d707f4e09cec1f116aadefd9b3ecd937ac5de49b7612cb2be35ecc3a"
+  },
+  "says": "The deck marks its own sections (a slide holding one numbered Title), so the outline pass is ok and no model call is made: the recording is empty and the sections come from the elements alone.",
+  "schema": "model-replay-case/1"
+}

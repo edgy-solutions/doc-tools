@@ -1,0 +1,47 @@
+[
+  {
+    "base_extraction": {
+      "content": "",
+      "level": 0,
+      "node_id": "synthetic-grinder-safety-course",
+      "page_start": 0,
+      "title": "Course Outline"
+    },
+    "domain_augmentation": {
+      "metadata": {},
+      "outline_source": "llm",
+      "section_notes": {},
+      "sections": [
+        {
+          "end_page": 2,
+          "level": 1,
+          "start_page": 1,
+          "subsections": [
+            {
+              "end_page": 2,
+              "level": 2,
+              "start_page": 2,
+              "subsections": [],
+              "title": "Guards and Rests"
+            }
+          ],
+          "title": "Bench Grinder Safety"
+        },
+        {
+          "end_page": 3,
+          "level": 1,
+          "start_page": 3,
+          "subsections": [],
+          "title": "Wheel Checks"
+        },
+        {
+          "end_page": 4,
+          "level": 1,
+          "start_page": 4,
+          "subsections": [],
+          "title": "Dressing the Wheel"
+        }
+      ]
+    }
+  }
+]

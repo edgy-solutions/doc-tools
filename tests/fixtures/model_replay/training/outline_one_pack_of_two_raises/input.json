@@ -1,0 +1,52 @@
+{
+  "case": "outline_one_pack_of_two_raises",
+  "chunks": [
+    "Wheel Guard Fitting\n\nbench grinder on and let it reach full speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is not built to take the load. Wear safety glasses and a face shield for every job, and keep the guard in place at all times. Let the work piece cool in the air and not in a bucket of water kept beside the bench. A hot work piece is held in a pair of pliers and is never passed from hand to hand. Sweep the dust from the bench top at the end of the shift with a brush and not with a bare hand. Switch the bench grinder on and let it reach full speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is not built to take the load. Wear safety glasses and a face shield for every job, and keep the guard in place a.",
+    "Spark Arrester Gap\n\nfull speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is not built to take the load. Wear safety glasses and a face shield for every job, and keep the guard in place at all times. Let the work piece cool in the air and not in a bucket of water kept beside the bench. A hot work piece is held in a pair of pliers and is never passed from hand to hand. Sweep the dust from the bench top at the end of the shift with a brush and not with a bare hand. Switch the bench grinder on and let it reach full speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is."
+  ],
+  "doc_id": "synthetic-grinder-safety-course",
+  "elements": [
+    {
+      "metadata": {
+        "page_number": 1
+      },
+      "text": "Wheel Guard Fitting",
+      "type": "Title"
+    },
+    {
+      "metadata": {
+        "page_number": 1
+      },
+      "text": "bench grinder on and let it reach full speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is not built to take the load. Wear safety glasses and a face shield for every job, and keep the guard in place at all times. Let the work piece cool in the air and not in a bucket of water kept beside the bench. A hot work piece is held in a pair of pliers and is never passed from hand to hand. Sweep the dust from the bench top at the end of the shift with a brush and not with a bare hand. Switch the bench grinder on and let it reach full speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is not built to take the load. Wear safety glasses and a face shield for every job, and keep the guard in place a.",
+      "type": "NarrativeText"
+    },
+    {
+      "metadata": {
+        "page_number": 2
+      },
+      "text": "Spark Arrester Gap",
+      "type": "Title"
+    },
+    {
+      "metadata": {
+        "page_number": 2
+      },
+      "text": "full speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is not built to take the load. Wear safety glasses and a face shield for every job, and keep the guard in place at all times. Let the work piece cool in the air and not in a bucket of water kept beside the bench. A hot work piece is held in a pair of pliers and is never passed from hand to hand. Sweep the dust from the bench top at the end of the shift with a brush and not with a bare hand. Switch the bench grinder on and let it reach full speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is.",
+      "type": "NarrativeText"
+    }
+  ],
+  "entry": "process_fulltext",
+  "env": {
+    "LLM_NUM_CTX": "4360"
+  },
+  "full_text": "Wheel Guard Fitting\n\nbench grinder on and let it reach full speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is not built to take the load. Wear safety glasses and a face shield for every job, and keep the guard in place at all times. Let the work piece cool in the air and not in a bucket of water kept beside the bench. A hot work piece is held in a pair of pliers and is never passed from hand to hand. Sweep the dust from the bench top at the end of the shift with a brush and not with a bare hand. Switch the bench grinder on and let it reach full speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is not built to take the load. Wear safety glasses and a face shield for every job, and keep the guard in place a.\n\nSpark Arrester Gap\n\nfull speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is not built to take the load. Wear safety glasses and a face shield for every job, and keep the guard in place at all times. Let the work piece cool in the air and not in a bucket of water kept beside the bench. A hot work piece is held in a pair of pliers and is never passed from hand to hand. Sweep the dust from the bench top at the end of the shift with a brush and not with a bare hand. Switch the bench grinder on and let it reach full speed before the work piece touches the wheel. Keep the work piece moving across the face of the wheel so that one spot does not wear into a groove. Never grind on the side of a straight wheel, because the side of the wheel is.",
+  "metadata": null,
+  "path": "elements",
+  "plugin": "training",
+  "prompt": {
+    "file": "prompts/core_instructions.md",
+    "sha256": "cb3e69d8d707f4e09cec1f116aadefd9b3ecd937ac5de49b7612cb2be35ecc3a"
+  },
+  "says": "Two chunks: the first is answered and the second call raises (a recorded error). The outline build refuses a partial result: OutlineBuildError, naming chunk 2/2.",
+  "schema": "model-replay-case/1"
+}

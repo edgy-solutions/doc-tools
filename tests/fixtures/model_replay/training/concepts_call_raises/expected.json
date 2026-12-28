@@ -1,0 +1,20 @@
+{
+  "calls": [
+    {
+      "attempts": 2,
+      "ok": false,
+      "pages": [
+        1,
+        2,
+        3
+      ]
+    }
+  ],
+  "failures": {
+    "1": "pass_failed \u2014 the pass raised before it produced a result (ReplayedModelError)",
+    "2": "pass_failed \u2014 the pass raised before it produced a result (ReplayedModelError)",
+    "3": "pass_failed \u2014 the pass raised before it produced a result (ReplayedModelError)"
+  },
+  "nodes": {},
+  "section_notes": {}
+}

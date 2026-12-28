@@ -19,8 +19,10 @@ model_replay/<plugin>/<case>/
                    format model_replay.Recording reads
   expected.json    what the plugin returns, through model_replay.canonical
                    (what run_leg keeps and compare_legs compares)
-  raises.json      instead of expected.json, for incomplete_recording only:
-                   the error compare_legs raises and its exact message
+  raises.json      instead of expected.json: for incomplete_recording, the
+                   error compare_legs raises and its exact message; for the
+                   two training cases that raise, the error the plugin raises
+                   and its exact message
 ```
 
 The test file holds each plugin's leg (`PLUGINS`), next to how the input
@@ -47,6 +49,41 @@ becomes the calls' arguments:
   `tests/fixtures/manufacturing_passes/` cover the rest (one chunk, a recorded
   error, a missing call, the raw-text branches, an empty document, the
   assessment merge and the builder's enum values).
+* **training**: two entry points, named by the input's `entry`.
+  `process_fulltext` builds the course outline with `LLM_NUM_CTX` set from the
+  input; `augment_course` makes the concept calls with
+  `TRAINING_CONCEPT_CONCURRENCY=1`. Cases are `outline_*` (prompt
+  `core_instructions.md`, `ExtractOutline`) and `concepts_*` (prompt
+  `training_section_instructions.md`, `ExtractSectionConcepts`).
+
+### training
+
+* `outline_deck_marked`: the deck marks its sections, no call, empty recording.
+* `outline_elements_packed`, `_at_the_limit`, `_one_oversize`: the deck marks
+  none, so the elements are packed (as for maintenance) and each chunk is one
+  call. Only Title, NarrativeText and ListItem elements are used: they reach
+  the chunk as their own text.
+* `outline_one_pack_of_two_raises`, `outline_call_raises`: a failed chunk
+  makes the build refuse; `raises.json` holds `OutlineBuildError` and its
+  message.
+* `outline_raw_*`: no elements. With no Title to anchor an entry the outline
+  is empty whatever the model says. `_chunked` ends with a chunk wholly inside
+  the one before. `_chunk_loop_breaks_on_overlap` (max_chars 900, under the
+  1000-character overlap) sends ONE chunk and never sends the rest: current
+  behaviour, recorded as is.
+* `outline_raw_at_the_limit_call_raises`: the `_at_the_limit` text with its
+  one call raising. On success the raw limit is unobservable (a one-chunk split
+  at max_chars sends the same call), so this is the case that pins it: the
+  fits path fails as `outline extraction failed: ...`, a chunk as
+  `1 outline chunk(s) failed: chunk 1/1: ...`.
+* `concepts_*`: `clean` (three calls), `missing_page_retried` (the same call
+  twice, served in order), `call_raises` (both attempts fail, no raise),
+  `reply_names_a_foreign_slide` (ignored). A failed call's text reads
+  `ReplayedModelError`, as the code classifies the replay's error.
+
+**Two departures from `canonical(return value)`, both for `augment_course`,
+agreed with 7f and written in the leg:** the int page keys of `nodes` and
+`failures` become strings, and `calls[*].seconds` is dropped. Nothing else.
 
 * **sustainment** (header and parts router, one leg): `process_fulltext(
   full_text, doc_id, metadata, elements, manifest=..., s3_client=...,

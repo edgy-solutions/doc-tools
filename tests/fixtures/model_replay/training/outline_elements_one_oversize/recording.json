@@ -1,0 +1,23 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "document_text": "bd07c5c4b6f8",
+        "system_instructions": "f2e8b1294736"
+      },
+      "function": "ExtractOutline",
+      "key": "aa73a14c24752d4040a40a6c608f761850cffd770fec828d57f8b96393eff089",
+      "response": "{\n  \"sections\": [\n    {\n      \"title\": \"Grinder Speed Limits\",\n      \"level\": 1,\n      \"start_page\": 1,\n      \"end_page\": 1,\n      \"subsections\": []\n    }\n  ]\n}"
+    },
+    {
+      "arguments": {
+        "document_text": "a183302b78b2",
+        "system_instructions": "f2e8b1294736"
+      },
+      "function": "ExtractOutline",
+      "key": "4d7a10077ad96154d4bb32bb2837834b048ebd4085cb8244103781758be66ad0",
+      "response": "{\n  \"sections\": []\n}"
+    }
+  ],
+  "version": 1
+}

@@ -1,0 +1,23 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "section_text": "0e49cf415a32",
+        "system_instructions": "5efbbeb400a3"
+      },
+      "error": "TimeoutError: synthetic: the model call ran past its time limit",
+      "function": "ExtractSectionConcepts",
+      "key": "e43f76335926bc5d3642f5476fc04021bb56671384b1905738b28f0c00ffbab5"
+    },
+    {
+      "arguments": {
+        "section_text": "0e49cf415a32",
+        "system_instructions": "5efbbeb400a3"
+      },
+      "error": "TimeoutError: synthetic: the model call ran past its time limit",
+      "function": "ExtractSectionConcepts",
+      "key": "e43f76335926bc5d3642f5476fc04021bb56671384b1905738b28f0c00ffbab5"
+    }
+  ],
+  "version": 1
+}

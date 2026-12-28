@@ -1,0 +1,100 @@
+{
+  "calls": [
+    {
+      "attempts": 1,
+      "pages": [
+        1,
+        2
+      ],
+      "text": "=== Section: Before You Start ===\n\n=== Slide 1 ===\nWear safety glasses and a face shield whenever the bench grinder is running. Tie back long hair.\n\n=== Section: Guards and Rests ===\n\n=== Slide 2 ===\nThe wheel guard covers three quarters of the wheel. The tool rest sits within 3 mm of the wheel face."
+    },
+    {
+      "attempts": 1,
+      "pages": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "text": "=== Section: Inspecting the Wheel ===\n\n=== Slide 3 ===\nHang the wheel on a finger and tap it with a wooden handle. A clear ring means the wheel is sound.\n\n=== Slide 4 ===\nA cracked or chipped wheel is never fitted. Put it in the bin and take a new one from stores.\n\n=== Slide 5 ===\nCheck the maximum speed on the wheel label against the speed of the grinder spindle.\n\n=== Slide 6 ===\nFit the flanges evenly and tighten the spindle nut only until it is snug.\n\n=== Slide 7 ===\nStand to one side and run a new wheel for one minute before it is used.\n\n=== Slide 8 ===\nCheck that the wheel runs without wobble or any unusual noise.\n\n=== Slide 9 ===\nRecord the check in the grinder log with the date and your initials.\n\n=== Slide 10 ===\nReport any fault to the shift lead and tag the grinder out of use. See Diagram 2A."
+    },
+    {
+      "attempts": 1,
+      "pages": [
+        11
+      ],
+      "text": "=== Section: Shutdown ===\n\n=== Slide 11 ===\nSwitch off, wait for the wheel to stop and never slow it with your hand."
+    }
+  ],
+  "case": "concepts_clean",
+  "chunk_ids": {
+    "1": "synthetic-grinder-safety-course_c1",
+    "10": "synthetic-grinder-safety-course_c10",
+    "11": "synthetic-grinder-safety-course_c11",
+    "2": "synthetic-grinder-safety-course_c2",
+    "3": "synthetic-grinder-safety-course_c3",
+    "4": "synthetic-grinder-safety-course_c4",
+    "5": "synthetic-grinder-safety-course_c5",
+    "6": "synthetic-grinder-safety-course_c6",
+    "7": "synthetic-grinder-safety-course_c7",
+    "8": "synthetic-grinder-safety-course_c8",
+    "9": "synthetic-grinder-safety-course_c9"
+  },
+  "course_id": "synthetic-grinder-safety-course",
+  "entry": "augment_course",
+  "env": {},
+  "plugin": "training",
+  "prompt": {
+    "file": "prompts/training_section_instructions.md",
+    "sha256": "96159c9b028d915c8f32349b0c18765e4a4155ac860bf23f76aeb8f3fc639303"
+  },
+  "says": "Eleven slides in three sections plan into three calls (2, 8 and 1 slides), all answered at the first attempt: a node per slide, a note per section, three calls.",
+  "schema": "model-replay-case/1",
+  "sections": [
+    {
+      "end_page": 1,
+      "level": 1,
+      "start_page": 1,
+      "subsections": [],
+      "title": "Before You Start"
+    },
+    {
+      "end_page": 2,
+      "level": 1,
+      "start_page": 2,
+      "subsections": [],
+      "title": "Guards and Rests"
+    },
+    {
+      "end_page": 10,
+      "level": 1,
+      "start_page": 3,
+      "subsections": [],
+      "title": "Inspecting the Wheel"
+    },
+    {
+      "end_page": 11,
+      "level": 1,
+      "start_page": 11,
+      "subsections": [],
+      "title": "Shutdown"
+    }
+  ],
+  "texts": {
+    "1": "Wear safety glasses and a face shield whenever the bench grinder is running. Tie back long hair.",
+    "10": "Report any fault to the shift lead and tag the grinder out of use. See Diagram 2A.",
+    "11": "Switch off, wait for the wheel to stop and never slow it with your hand.",
+    "2": "The wheel guard covers three quarters of the wheel. The tool rest sits within 3 mm of the wheel face.",
+    "3": "Hang the wheel on a finger and tap it with a wooden handle. A clear ring means the wheel is sound.",
+    "4": "A cracked or chipped wheel is never fitted. Put it in the bin and take a new one from stores.",
+    "5": "Check the maximum speed on the wheel label against the speed of the grinder spindle.",
+    "6": "Fit the flanges evenly and tighten the spindle nut only until it is snug.",
+    "7": "Stand to one side and run a new wheel for one minute before it is used.",
+    "8": "Check that the wheel runs without wobble or any unusual noise.",
+    "9": "Record the check in the grinder log with the date and your initials."
+  }
+}

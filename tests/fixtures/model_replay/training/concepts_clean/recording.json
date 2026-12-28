@@ -1,0 +1,32 @@
+{
+  "calls": [
+    {
+      "arguments": {
+        "section_text": "2bb7d90445c2",
+        "system_instructions": "5efbbeb400a3"
+      },
+      "function": "ExtractSectionConcepts",
+      "key": "b3f9e9c0d3a4b6411d21fc05ad95dd7eb5f344559112144c060eb169ccee81a3",
+      "response": "{\n  \"slides\": [\n    {\n      \"slide\": 1,\n      \"concepts\": [\n        {\n          \"name\": \"Eye Protection\",\n          \"salience\": 0.9,\n          \"related_terms\": [\n            \"Safety Glasses\"\n          ]\n        }\n      ],\n      \"figure_references\": []\n    },\n    {\n      \"slide\": 2,\n      \"concepts\": [\n        {\n          \"name\": \"Wheel Guard\",\n          \"salience\": 0.9,\n          \"related_terms\": []\n        },\n        {\n          \"name\": \"Tool Rest Gap\",\n          \"salience\": 0.8,\n          \"related_terms\": [\n            \"Rest Clearance\"\n          ]\n        }\n      ],\n      \"figure_references\": [\n        \"Figure 1\"\n      ]\n    }\n  ],\n  \"sections\": [\n    {\n      \"section\": \"Before You Start\",\n      \"summary\": \"Why eye and face protection come first.\",\n      \"objectives\": [\n        \"Put on the right eye protection\"\n      ]\n    },\n    {\n      \"section\": \"Guards and Rests\",\n      \"summary\": \"How the guard and the tool rest are set.\",\n      \"objectives\": [\n        \"Check the guard cover\",\n        \"Set the tool rest gap\"\n      ]\n    }\n  ]\n}"
+    },
+    {
+      "arguments": {
+        "section_text": "62313f3275d6",
+        "system_instructions": "5efbbeb400a3"
+      },
+      "function": "ExtractSectionConcepts",
+      "key": "2ae21f2938ee26edb216870b1472a71780dd195a03c1a80cd6899661e3cc2f21",
+      "response": "{\n  \"slides\": [\n    {\n      \"slide\": 3,\n      \"concepts\": [\n        {\n          \"name\": \"Ring Test\",\n          \"salience\": 0.95,\n          \"related_terms\": [\n            \"Tap Test\"\n          ]\n        }\n      ],\n      \"figure_references\": []\n    },\n    {\n      \"slide\": 4,\n      \"concepts\": [\n        {\n          \"name\": \"Damaged Wheel\",\n          \"salience\": 0.8,\n          \"related_terms\": []\n        }\n      ],\n      \"figure_references\": []\n    },\n    {\n      \"slide\": 5,\n      \"concepts\": [\n        {\n          \"name\": \"Speed Rating\",\n          \"salience\": 0.85,\n          \"related_terms\": [\n            \"Rated RPM\"\n          ]\n        }\n      ],\n      \"figure_references\": []\n    },\n    {\n      \"slide\": 6,\n      \"concepts\": [\n        {\n          \"name\": \"Wheel Flanges\",\n          \"salience\": 0.7,\n          \"related_terms\": []\n        }\n      ],\n      \"figure_references\": []\n    },\n    {\n      \"slide\": 7,\n      \"concepts\": [\n        {\n          \"name\": \"Run-In Period\",\n          \"salience\": 0.9,\n          \"related_terms\": []\n        },\n        {\n          \"name\": \"Operator Position\",\n          \"salience\": 0.6,\n          \"related_terms\": []\n        }\n      ],\n      \"figure_references\": []\n    },\n    {\n      \"slide\": 8,\n      \"concepts\": [\n        {\n          \"name\": \"Wheel Wobble\",\n          \"salience\": 0.75,\n          \"related_terms\": []\n        }\n      ],\n      \"figure_references\": []\n    },\n    {\n      \"slide\": 9,\n      \"concepts\": [\n        {\n          \"name\": \"Grinder Log\",\n          \"salience\": 0.6,\n          \"related_terms\": []\n        }\n      ],\n      \"figure_references\": []\n    },\n    {\n      \"slide\": 10,\n      \"concepts\": [\n        {\n          \"name\": \"Out-of-Use Tag\",\n          \"salience\": 0.8,\n          \"related_terms\": [\n            \"Lockout Tag\"\n          ]\n        }\n      ],\n      \"figure_references\": [\n        \"Diagram 2A\"\n      ]\n    }\n  ],\n  \"sections\": [\n    {\n      \"section\": \"Inspecting the Wheel\",\n      \"summary\": \"How a wheel is tested and fitted before use.\",\n      \"objectives\": [\n        \"Tap test a wheel\",\n        \"Read a speed label\",\n        \"Run in a new wheel\"\n      ]\n    }\n  ]\n}"
+    },
+    {
+      "arguments": {
+        "section_text": "ce16db49b939",
+        "system_instructions": "5efbbeb400a3"
+      },
+      "function": "ExtractSectionConcepts",
+      "key": "9d601400b0acc9cdaf3ad503ee8a7d1e094e529ec0a0746868572e72e525dab1",
+      "response": "{\n  \"slides\": [\n    {\n      \"slide\": 11,\n      \"concepts\": [\n        {\n          \"name\": \"Wheel Stop\",\n          \"salience\": 0.85,\n          \"related_terms\": []\n        }\n      ],\n      \"figure_references\": []\n    }\n  ],\n  \"sections\": [\n    {\n      \"section\": \"Shutdown\",\n      \"summary\": \"How the grinder is stopped.\",\n      \"objectives\": [\n        \"Stop the wheel without braking it\"\n      ]\n    }\n  ]\n}"
+    }
+  ],
+  "version": 1
+}
