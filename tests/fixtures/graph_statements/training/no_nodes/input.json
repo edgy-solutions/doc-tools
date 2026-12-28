@@ -1,0 +1,14 @@
+{
+  "case": "no_nodes",
+  "config": {
+    "graph_child_label": "Page",
+    "graph_node_label": "WorkInstruction"
+  },
+  "doc_id": "course-3",
+  "domain_type": "training",
+  "image_prefix": "images/course-3/",
+  "nodes": [],
+  "plugin": "training",
+  "says": "An empty node list: only the ALIAS_OF prune is emitted.",
+  "schema": "graph-statements-case/1"
+}

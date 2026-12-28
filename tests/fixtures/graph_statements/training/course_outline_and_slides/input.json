@@ -1,0 +1,190 @@
+{
+  "case": "course_outline_and_slides",
+  "config": {
+    "graph_child_label": "Page",
+    "graph_node_label": "WorkInstruction"
+  },
+  "doc_id": "course-1",
+  "domain_type": "training",
+  "image_prefix": "images/course-1/",
+  "nodes": [
+    {
+      "augmentation": {
+        "kind": "outline",
+        "metadata": {
+          "audience": "Technicians",
+          "business_unit": "Test Unit",
+          "current_delivery_method": "classroom",
+          "duration_hours": 8,
+          "engineering_discipline": "Mechanical",
+          "level_of_material": "Intermediate",
+          "version": "1.2"
+        },
+        "outline_source": "deck",
+        "section_notes": {
+          "course-1_s0": {
+            "objectives": [
+              "Know the goals",
+              "Know the safety rules"
+            ],
+            "summary": "Opens the course."
+          },
+          "course-1_s1_s1": {
+            "objectives": [
+              "Apply preload"
+            ],
+            "summary": ""
+          }
+        },
+        "sections": [
+          {
+            "end_page": 3,
+            "level": 1,
+            "start_page": 1,
+            "subsections": [],
+            "title": "Introduction"
+          },
+          {
+            "end_page": 9,
+            "level": 1,
+            "start_page": 4,
+            "subsections": [
+              {
+                "end_page": 6,
+                "level": 1,
+                "start_page": 4,
+                "subsections": [],
+                "title": "Basics"
+              },
+              {
+                "end_page": 9,
+                "level": 1,
+                "start_page": 7,
+                "subsections": [],
+                "title": "Advanced"
+              }
+            ],
+            "title": "Fundamentals"
+          },
+          {
+            "end_page": null,
+            "level": 1,
+            "start_page": 10,
+            "subsections": [],
+            "title": "Wrap Up"
+          }
+        ]
+      },
+      "base_extraction": {
+        "content": "",
+        "level": 0,
+        "node_id": "course-1",
+        "page_start": 0,
+        "title": "Course Outline"
+      }
+    },
+    {
+      "augmentation": {
+        "concepts": [
+          {
+            "name": "Torque Control",
+            "related_terms": [
+              "torque  control",
+              "Bolt Tension",
+              "   "
+            ],
+            "salience": 0.9
+          },
+          {
+            "name": "Fastener Preload",
+            "related_terms": [],
+            "salience": 0.5
+          }
+        ],
+        "figure_references": [],
+        "kind": "slide"
+      },
+      "base_extraction": {
+        "content": "Invented slide text.",
+        "level": 1,
+        "node_id": "course-1_p1",
+        "page_start": 1,
+        "title": "Torque Basics"
+      }
+    },
+    {
+      "augmentation": {
+        "concepts": [
+          {
+            "name": "Torque Control",
+            "related_terms": [
+              "bolt tension"
+            ],
+            "salience": 0.7
+          }
+        ],
+        "figure_references": [
+          "figa",
+          "figb"
+        ],
+        "kind": "slide"
+      },
+      "base_extraction": {
+        "content": "Invented slide text.",
+        "level": 1,
+        "node_id": "course-1_p2",
+        "page_start": 2,
+        "title": "Bolt Review"
+      }
+    },
+    {
+      "augmentation": {
+        "concepts": [],
+        "figure_references": [],
+        "kind": "slide"
+      },
+      "base_extraction": {
+        "content": "Invented slide text.",
+        "level": 1,
+        "node_id": "course-1_p3",
+        "page_start": 3,
+        "title": "Agenda"
+      }
+    },
+    {
+      "augmentation": {
+        "concepts": [
+          {
+            "name": "Seal Wear",
+            "related_terms": [],
+            "salience": 0.4
+          }
+        ],
+        "figure_references": [],
+        "kind": "slide"
+      },
+      "base_extraction": {
+        "content": "Invented slide text.",
+        "level": 1,
+        "node_id": "",
+        "page_start": 5,
+        "title": "Pump Care"
+      }
+    },
+    {
+      "augmentation": {
+        "kind": null
+      },
+      "base_extraction": {
+        "content": "Invented slide text.",
+        "level": 1,
+        "node_id": "course-1_p6",
+        "page_start": 6,
+        "title": "Skipped Slide"
+      }
+    }
+  ],
+  "plugin": "training",
+  "says": "An outline with nested sections and notes for some, four slides covering alias dedupe, figures, an empty concept list and the id fallback, and a node with no augmentation.",
+  "schema": "graph-statements-case/1"
+}

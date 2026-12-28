@@ -1,0 +1,59 @@
+{
+  "case": "slides_only_no_outline",
+  "config": {
+    "graph_child_label": "Page",
+    "graph_node_label": "WorkInstruction"
+  },
+  "doc_id": "course-2",
+  "domain_type": "training",
+  "image_prefix": "images/course-2/",
+  "nodes": [
+    {
+      "augmentation": {
+        "concepts": [
+          {
+            "name": "Gate Valve",
+            "related_terms": [
+              "Sluice Valve"
+            ],
+            "salience": 0.8
+          }
+        ],
+        "figure_references": [],
+        "kind": "slide"
+      },
+      "base_extraction": {
+        "content": "Invented slide text.",
+        "level": 1,
+        "node_id": "course-2_p1",
+        "page_start": 1,
+        "title": "Valve Types"
+      }
+    },
+    {
+      "augmentation": {
+        "concepts": [
+          {
+            "name": "Valve Lubrication",
+            "related_terms": [],
+            "salience": 0.6
+          }
+        ],
+        "figure_references": [
+          "figc"
+        ],
+        "kind": "slide"
+      },
+      "base_extraction": {
+        "content": "Invented slide text.",
+        "level": 1,
+        "node_id": "course-2_p2",
+        "page_start": 2,
+        "title": "Valve Care"
+      }
+    }
+  ],
+  "plugin": "training",
+  "says": "Two slides and no outline node: no course metadata and no section rows are written.",
+  "schema": "graph-statements-case/1"
+}

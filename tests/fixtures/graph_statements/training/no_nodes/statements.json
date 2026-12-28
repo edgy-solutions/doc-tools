@@ -1,0 +1,34 @@
+{
+  "execute_pass2_rollup": [
+    {
+      "params": {
+        "doc_id": "course-3"
+      },
+      "query": "MATCH (c:WorkInstruction:TRAINING {id: $doc_id})-[:HAS_SECTION*]->(sec:Section:TRAINING) MATCH (c)-[:HAS_CHILD]->(s:Page:TRAINING) WHERE s.number >= sec.start_page AND (sec.end_page = 0 OR s.number <= sec.end_page) MERGE (sec)-[:HAS_CHILD]->(s) MERGE (sec)-[:HAS_SLIDE]->(s)"
+    },
+    {
+      "params": {
+        "doc_id": "course-3"
+      },
+      "query": "MATCH (c:WorkInstruction:TRAINING {id: $doc_id})-[:HAS_SECTION*]->(sec:Section:TRAINING) MATCH (sec)-[:HAS_CHILD]->(s:Page:TRAINING)-[t:TEACHES]->(con:Concept:TRAINING) WITH sec, con, avg(t.salience) as avg_score, count(s) as frequency MERGE (sec)-[r:COVERS]->(con) SET r.score = avg_score, r.frequency = frequency"
+    },
+    {
+      "params": {
+        "doc_id": "course-3"
+      },
+      "query": "MATCH (c:WorkInstruction:TRAINING {id: $doc_id})-[:HAS_SECTION*]->(sec:Section:TRAINING) OPTIONAL MATCH (sec)-[r:COVERS]->(con:Concept:TRAINING) WITH sec, con, r.score as score ORDER BY score DESC WITH sec, collect(con.name) as concepts SET sec.concept_summary = concepts[0..10]"
+    }
+  ],
+  "to_graph_queries": {
+    "cypher": [
+      {
+        "params": {
+          "course_id": "course-3",
+          "keep": []
+        },
+        "query": "MATCH (a:Concept:TRAINING)-[r:ALIAS_OF {course_id: $course_id}]->(b:Concept:TRAINING) WHERE NOT [a.id, b.id] IN $keep DELETE r"
+      }
+    ],
+    "sparql": []
+  }
+}
