@@ -533,13 +533,13 @@ root.
 8. A suggested type is not checked against earlier entries for the same piece
    and hash, nor against the piece. It is a record of what the caller saw.
 
-## 14. What is built: the piece writer, create-only
+## 14. What is built: the piece writer, create-only, and a replace with no caller
 
 Ruled by the architect on 2026-12-28: vector rows go in a new collection with
 scope and review properties; the old playbook nodes and rows are not touched;
-the writer rides a roll switched off. This section covers the first of three
-steps: creating a document's pieces. Replacing them, and a status-only update
-for a later review decision, are not built.
+the writer rides a roll switched off. This section covers the first two of
+three steps: creating a document's pieces, and replacing them (built, with no
+caller). A status-only update for a later review decision is not built.
 
 | Claim | Where |
 | --- | --- |
@@ -584,12 +584,36 @@ procedure row.
 planned, the `PART_OF` edges equal those planned, and the count of other
 documents' pieces is unchanged. A failed check rolls the transaction back.
 
-**The one delete.** Vector rows are written before the transaction. If the
-transaction fails, the rows this call inserted are deleted by the uuids it
-minted, and nothing else. A failed undo is reported with both counts.
+**The create path's one delete.** Vector rows are written before the
+transaction. If the transaction fails, the rows this call inserted are deleted
+by the uuids it minted, and nothing else. A failed undo is reported with both
+counts.
+
+**The replace, with no caller.** `replace_document` is built and tested, and
+nothing calls it: re-ingest is frozen, and a test fails if any other module
+under `doc_tools` names it. When it is called:
+
+1. The rows are checked and embedded, as above. Nothing is written yet. An
+   `ingest_id` the collection already holds for the document is refused.
+2. The new vector rows are inserted under the new `ingest_id`, then counted.
+3. One Neo4j transaction selects the document's pieces by `doc_id` and refuses
+   before any delete if one carries a label other than `:Piece` and the domain
+   label (`foreign_label`), lacks the owner stamp (`unowned`), or has an edge to
+   or from anything outside the document's pieces (`crossing_edge`). It then
+   deletes the pieces it selected, by element id, and creates the new ones.
+   Before the commit it checks: the count deleted equals the count selected,
+   no old piece is left, the new pieces by kind and their edges equal those
+   planned, and the other documents' piece count is unchanged.
+4. If the transaction fails, the new rows are deleted by their uuids.
+5. After the commit, the document's rows of every other `ingest_id` are deleted
+   by filter and counted: none may be left, and the new rows must all be there.
+   A failure here leaves old and new rows side by side, never a gap, and is
+   raised with the counts.
+
+A replace of a document with no pieces writes it whole.
 
 **Not built:** tool mentions and canonical nodes (`:Tool` is already a
 uri-keyed label on the S1000D path, so the canonical label needs a ruling), a
-file narrowing its scope, the replace transaction, the status-only update, and
-any caller for XML manuals (their scope is declared per manifest, ruled
+file narrowing its scope, the status-only update, any caller of the replace,
+and any caller for XML manuals (their scope is declared per manifest, ruled
 2026-12-28, and not built).
