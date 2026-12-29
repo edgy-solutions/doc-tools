@@ -1,7 +1,7 @@
 # Contract: playbook structure — procedures, steps, warnings, tools and terms
 
-**Status: PARTLY BUILT. Section 12 says what is built and names a file per
-claim. Everything else in this file is design only.** The decisions in it were
+**Status: PARTLY BUILT. Sections 12, 13 and 14 say what is built and name a
+file per claim. Everything else in this file is design only.** The decisions in it were
 ruled by the architect on 2026-12-17 (section 9). The state of the code that
 section 1 describes was read from `main` at `a094242` on 2026-12-17.
 
@@ -281,8 +281,8 @@ by rule, and the conservation checks. Nothing else in this file is built.
 **The flag is `PLAYBOOK_STRUCTURE_ENABLED` and it defaults to off.** With it
 off, the ingest does exactly what it did before the flag existed.
 
-**With it on, nothing is stored for a piece.** No store has a writer for
-pieces yet. The flag does three things only:
+**With it on, nothing is stored for a piece** unless the piece writer is on
+too (section 14). The flag does three things only:
 
 - It requires a declared scope, `PLAYBOOK_ACCESS_SCOPE`. With none, the run is
   refused before the repository is read.
@@ -532,3 +532,64 @@ root.
    source belongs to the caller. Not ruled.
 8. A suggested type is not checked against earlier entries for the same piece
    and hash, nor against the piece. It is a record of what the caller saw.
+
+## 14. What is built: the piece writer, create-only
+
+Ruled by the architect on 2026-12-28: vector rows go in a new collection with
+scope and review properties; the old playbook nodes and rows are not touched;
+the writer rides a roll switched off. This section covers the first of three
+steps: creating a document's pieces. Replacing them, and a status-only update
+for a later review decision, are not built.
+
+| Claim | Where |
+| --- | --- |
+| The writer and its checks | `doc_tools/utils/piece_writer.py` |
+| One Neo4j write transaction | `Neo4jClient.execute_write`, `doc_tools/utils/neo4j_client.py` |
+| The flag, and the call per written file | `doc_tools/assets/playbook_ingestion.py` |
+| The tests | `tests/test_piece_writer.py` |
+
+**The flag is `PLAYBOOK_PIECE_WRITER_ENABLED` and it defaults to off.** It
+needs `PLAYBOOK_STRUCTURE_ENABLED` on; with structure off the run is refused
+before the repository is read.
+
+**What it writes, per document:**
+
+- **Neo4j.** One node per piece, labelled `:Piece` and the domain label, with
+  the stamped row, a `review_status` and `written_by: piece-writer`. No piece
+  carries a `uri`. A `PART_OF` edge runs from each piece to its parent inside
+  the document. A section at the top has no edge.
+- **Weaviate, collection `DocumentPiece`.** One row per procedure: its steps
+  and the warnings attached to it or to one of its steps, in line order. One
+  row per term. A warning attached to a section is in no row. Each row carries
+  the access scope, the review status, the ids of its pieces and an
+  `ingest_id`. A row that cannot be embedded refuses the document.
+- **Review status.** A piece that needs no review is `not_required`. A piece
+  that needs review carries its ledger status, and is refused without one. A
+  procedure row carries the least reviewed status of its pieces: rejected,
+  then unreviewed, then approved.
+
+**Create-only.** A document that has a piece in Neo4j or a row in the
+collection is refused, counted as `pieces_skipped_existing`, and nothing is
+written for it. It is checked before any write and again inside the
+transaction.
+
+**The checks, before any write:** one document id, piece ids that start with
+it and are unique, a known kind, a parent inside the document, a non-empty
+source, path, revision, scope and hash, a hash that matches the text, one scope
+per document, and a ledger status on every piece that needs review. Every step,
+and every warning attached to a step or a procedure, lands in exactly one
+procedure row.
+
+**The checks inside the transaction:** the pieces written by kind equal those
+planned, the `PART_OF` edges equal those planned, and the count of other
+documents' pieces is unchanged. A failed check rolls the transaction back.
+
+**The one delete.** Vector rows are written before the transaction. If the
+transaction fails, the rows this call inserted are deleted by the uuids it
+minted, and nothing else. A failed undo is reported with both counts.
+
+**Not built:** tool mentions and canonical nodes (`:Tool` is already a
+uri-keyed label on the S1000D path, so the canonical label needs a ruling), a
+file narrowing its scope, the replace transaction, the status-only update, and
+any caller for XML manuals (their scope is declared per manifest, ruled
+2026-12-28, and not built).

@@ -380,6 +380,9 @@ BOUNDED: dict[Key, Entry] = {
     ("utils/concept_identity.py", "<module>", "CONCEPT_ID_CONSTRAINT"):
         Entry("constant", "",
               "module constant: a string literal assigned at module level"),
+    ("utils/piece_writer.py", "_create_in_transaction", "label"):
+        Entry("validated", "_domain_label",
+              "bound from piece_writer._domain_label(), which matches ^[A-Z][A-Z0-9_]*$ and raises otherwise"),
 }
 
 KNOWN_UNBOUNDED: dict[Key, str] = {
@@ -436,9 +439,9 @@ KNOWN_UNBOUNDED: dict[Key, str] = {
 MECHANICAL = {"constant", "config_field", "validated", "local_literal"}
 
 # The counts ADR-0212 quotes.  Changing a table means changing these on purpose.
-BOUNDED_N, MECHANICAL_N, REVIEWED_N = 32, 28, 4
+BOUNDED_N, MECHANICAL_N, REVIEWED_N = 33, 29, 4
 KNOWN_UNBOUNDED_N = 24
-FORM_COUNTS = {"fstring": 149, "percent": 1, "augassign": 1}  # no .format, join or + site exists today
+FORM_COUNTS = {"fstring": 150, "percent": 1, "augassign": 1}  # no .format, join or + site exists today
 
 
 # --------------------------------------------------------------------------- #
