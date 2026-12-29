@@ -1,4 +1,5 @@
-"""Stores one document's pieces: create-only, and a replace with no caller (contract
+"""Stores one document's pieces: create-only, plus a replace and a status-only
+update that nothing calls yet (contract
 ``docs/contracts/playbook-structure.md`` sections 2, 3 and 7; architect rulings
 of 2026-12-28 on the piece writer).
 
@@ -45,9 +46,19 @@ Its Weaviate side inserts the new rows first, under the new ``ingest_id``, and
 deletes the document's rows of every other ingest only after the commit, so a
 failure leaves duplicates for a time, never a gap.
 
+Status-only update (no caller)
+------------------------------
+``update_review_status`` carries later review decisions, keyed on
+``piece_id`` and ``text_sha256`` as the review ledger keys them, to both
+stores. It MATCHes and SETs ``review_status`` and nothing else: it never
+creates and never deletes. A decision about text a piece no longer has matches
+nothing and refuses the whole update. Each affected vector row is PATCHed, by
+uuid, to the roll-up of its pieces' statuses. Nothing calls it yet.
+
 Not built here: tool mentions and their canonical nodes (``:Tool`` is already a
 uri-keyed label written by the S1000D path, so the canonical label needs its
-own ruling), a file narrowing its scope, and the status-only update.
+own ruling), a file narrowing its scope, and any caller of the replace or of
+the status-only update.
 """
 from __future__ import annotations
 
@@ -534,6 +545,178 @@ def replace_document(neo4j_client, weaviate_client, rows: list[dict], *,
             "edges": written["edges"], "deleted": written["deleted"],
             "vector_rows": len(vrows), "vector_rows_deleted": stale_before,
             "review": _review_counts(plan["nodes"])}
+
+
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def decision_rows(decisions: list[dict], doc_id: str) -> list[dict]:
+    """Check review decisions for one document and return ``{piece_id,
+    text_sha256, review_status}`` rows. Writes nothing.
+
+    A decision has the review ledger's key and verdict: ``doc_id``,
+    ``piece_id``, ``text_sha256`` and ``status`` (approved, rejected or
+    unreviewed). Any other field is ignored: this is a status-only update.
+    """
+    if not decisions:
+        raise PieceWriteError(doc_id, ["empty"])
+    failed: list[str] = []
+
+    def fail(name):
+        if name not in failed:
+            failed.append(name)
+
+    ids = [d.get("piece_id") for d in decisions]
+    if len(set(ids)) != len(ids):
+        fail("piece_id_unique")
+    out = []
+    for d in decisions:
+        if d.get("doc_id") != doc_id:
+            fail("doc_id")
+        pid = d.get("piece_id")
+        if not isinstance(pid, str) or not pid.startswith(doc_id) or pid == doc_id:
+            fail("piece_id_prefix")
+        if not isinstance(d.get("text_sha256"), str) or not _HEX64.match(d["text_sha256"]):
+            fail("text_hash")
+        if d.get("status") not in REVIEWED:
+            fail("review")
+        out.append({"piece_id": pid, "text_sha256": d.get("text_sha256"),
+                    "review_status": d.get("status")})
+    if failed:
+        raise PieceWriteError(doc_id, failed)
+    return out
+
+
+def _status_in_transaction(tx, plan: dict) -> dict:
+    """Set ``review_status`` on the decided pieces inside one transaction.
+
+    Each decision matches its piece by ``doc_id``, ``piece_id`` AND
+    ``text_sha256``: a decision about text the piece no longer has matches
+    nothing and refuses the whole update. Refused too: a piece without the
+    owner stamp, and a piece that needs no review. The statements MATCH and SET
+    one property; they never create and never delete. Returns every piece's
+    status after the update, for the vector rows' roll-up.
+    """
+    doc_id, decided = plan["doc_id"], plan["decisions"]
+    found = list(tx.run(
+        "UNWIND $decisions AS d "
+        "MATCH (p:Piece {doc_id: $doc_id, piece_id: d.piece_id, text_sha256: d.text_sha256}) "
+        "RETURN p.piece_id AS piece_id, p.review_status AS review_status, "
+        "p.written_by AS written_by", doc_id=doc_id, decisions=decided))
+    failed = []
+    if len(found) != len(decided):
+        failed.append("unmatched")
+    if any(rec["written_by"] != WRITTEN_BY for rec in found):
+        failed.append("unowned")
+    if any(rec["review_status"] not in REVIEWED for rec in found):
+        failed.append("not_reviewable")
+    if failed:
+        raise PieceWriteError(doc_id, failed, "nothing is updated")
+    count = "MATCH (p:Piece {doc_id: $doc_id}) RETURN count(p) AS n"
+    before = _count(tx, count, doc_id=doc_id)
+    others_before = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
+    updated = _count(
+        tx,
+        "UNWIND $decisions AS d "
+        "MATCH (p:Piece {doc_id: $doc_id, piece_id: d.piece_id, text_sha256: d.text_sha256}) "
+        "SET p.review_status = d.review_status RETURN count(p) AS n",
+        doc_id=doc_id, decisions=decided)
+    after = _count(tx, count, doc_id=doc_id)
+    others_after = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
+    statuses = {rec["piece_id"]: rec["review_status"] for rec in tx.run(
+        "MATCH (p:Piece {doc_id: $doc_id}) "
+        "RETURN p.piece_id AS piece_id, p.review_status AS review_status", doc_id=doc_id)}
+    if updated != len(decided):
+        failed.append("updated")
+    if after != before:
+        failed.append("piece_count")
+    if others_after != others_before:
+        failed.append("other_documents")
+    if any(statuses.get(d["piece_id"]) != d["review_status"] for d in decided):
+        failed.append("read_back")
+    if set(plan["row_piece_ids"]) - set(statuses):
+        failed.append("vector_rows")
+    if failed:
+        raise PieceWriteError(doc_id, failed, "the transaction is rolled back")
+    return {"updated": updated, "statuses": statuses}
+
+
+_ROW_FIELDS = ["piece_id", "piece_ids", "text_sha256", "review_status", "ingest_id"]
+
+
+def _fetch_rows(coll, doc_id: str) -> list:
+    n = _rows_in_collection(coll, doc_id)
+    if not n:
+        return []
+    result = coll.query.fetch_objects(filters=_doc_filter(doc_id), limit=n,
+                                      return_properties=_ROW_FIELDS, include_vector=True)
+    objects = list(result.objects)
+    if len(objects) != n:
+        raise PieceWriteError(doc_id, ["vector_rows"], f"{n} counted, {len(objects)} read")
+    return objects
+
+
+def _has_vector(obj) -> bool:
+    vector = getattr(obj, "vector", None)
+    if isinstance(vector, dict):
+        return any(bool(v) for v in vector.values())
+    return bool(vector)
+
+
+def update_review_status(neo4j_client, weaviate_client, decisions: list[dict], *,
+                         doc_id: str, collection: str = COLLECTION) -> dict:
+    """Carry later review decisions to the stored pieces (architect ruling 3,
+    2026-12-28): a status-only update keyed on ``piece_id`` and
+    ``text_sha256``. It never deletes and never creates, in either store.
+
+    NOT CALLED ANYWHERE yet: no ingest or ledger path calls it.
+
+    Order: check the decisions; read the document's vector rows (refused if
+    they come from more than one ingest, which means a replace has not finished
+    its cleanup); set the statuses in one Neo4j transaction and read every
+    piece's status back; then set each affected vector row's ``review_status``
+    to the roll-up of its pieces, by uuid, with a PATCH of that one property,
+    and read the rows back. A failure in that last step leaves Neo4j updated
+    and is raised with the counts; running the same decisions again repairs
+    it, because every step is idempotent.
+    """
+    decided = decision_rows(decisions, doc_id)
+    coll = weaviate_client.collections.get(collection)
+    rows = _fetch_rows(coll, doc_id) if weaviate_client.collections.exists(collection) else []
+    if len({o.properties.get("ingest_id") for o in rows}) > 1:
+        raise PieceWriteError(doc_id, ["mixed_ingests"], "a replace has not finished")
+    decided_ids = {d["piece_id"] for d in decided}
+    affected = [o for o in rows if decided_ids & set(o.properties.get("piece_ids") or [])]
+    plan = {"doc_id": doc_id, "decisions": decided,
+            "row_piece_ids": sorted({p for o in affected
+                                     for p in (o.properties.get("piece_ids") or [])})}
+    done = neo4j_client.execute_write(lambda tx: _status_in_transaction(tx, plan))
+
+    statuses = done["statuses"]
+    want = {str(o.uuid): _rollup({statuses[p] for p in o.properties["piece_ids"]})
+            for o in affected}
+    changed = 0
+    try:
+        for o in affected:
+            if o.properties.get("review_status") != want[str(o.uuid)]:
+                coll.data.update(uuid=o.uuid, properties={"review_status": want[str(o.uuid)]})
+                changed += 1
+    except Exception as e:
+        raise PieceWriteError(doc_id, ["vector_status"],
+                              f"{changed} of {len(affected)} rows set: {type(e).__name__}") from e
+    after = {str(o.uuid): o for o in _fetch_rows(coll, doc_id)} if affected else {}
+    failed = []
+    if len(after) != len(rows) and affected:
+        failed.append("vector_rows")
+    if any(after.get(u) is None or after[u].properties.get("review_status") != s
+           for u, s in want.items()):
+        failed.append("vector_status")
+    if any(not _has_vector(after[u]) for u in want if u in after):
+        failed.append("vector_lost")
+    if failed:
+        raise PieceWriteError(doc_id, failed, f"{changed} of {len(affected)} rows set")
+    return {"updated": done["updated"], "vector_rows": len(affected),
+            "vector_rows_changed": changed}
 
 
 def _count_existing(neo4j_client, doc_id: str) -> int:
