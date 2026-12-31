@@ -61,6 +61,17 @@ class Neo4jClient:
     def close(self):
         self.driver.close()
 
+    def execute_write(self, work, db=None):
+        """Run ``work(tx)`` in one write transaction and return its result.
+
+        Every statement ``work`` runs commits together or not at all: if it
+        raises, the transaction is rolled back and the error propagates. The
+        driver may call ``work`` again on a transient error, each time in a
+        fresh transaction.
+        """
+        with self.driver.session(database=db) as session:
+            return session.execute_write(work)
+
     def execute_query(self, query, parameters=None, db=None):
         last_err = None
         for attempt in range(_RATE_LIMIT_RETRIES + 1):

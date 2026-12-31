@@ -42,6 +42,9 @@ from doc_tools.utils.md_chunks import (
 from doc_tools.utils.md_structure import (
     ConservationError, counts_by_kind, extract_structure, stamp,
 )
+from doc_tools.utils.piece_writer import (
+    PieceWriteError, PiecesExistError, write_new_document,
+)
 
 logger = get_dagster_logger()
 
@@ -67,8 +70,9 @@ class PlaybookIngestionConfig(Config):
     # Rules-based structure (docs/contracts/playbook-structure.md). OFF by
     # default. When on, each file's procedures, steps, marked warnings and
     # glossary terms are extracted and conservation-checked, and a file that
-    # fails a check fails. NOTHING is written for the pieces yet: no store has
-    # a writer for them. The flag changes which files pass, and the counts.
+    # fails a check fails. The pieces are stored only when the piece writer
+    # below is on too; with it off the flag changes which files pass, and the
+    # counts.
     structure_enabled: bool = os.getenv("PLAYBOOK_STRUCTURE_ENABLED", "false").lower() == "true"
     # The declared access scope of this repository. Never inferred. Required
     # when structure is on: a source with no declared scope is refused.
@@ -77,6 +81,11 @@ class PlaybookIngestionConfig(Config):
     # means no ledger, and then every piece that needs review is unreviewed.
     review_ledger: str = os.getenv("PLAYBOOK_REVIEW_LEDGER", "")
     vector_collection_name: str = "DocumentChunk"
+    # The piece writer (doc_tools/utils/piece_writer.py). OFF by default, and
+    # it needs structure on. When on, each written file's pieces are stored,
+    # create-only: a document that already has pieces is skipped and counted,
+    # never replaced. The old Playbook/Section/Chunk tiers are not touched.
+    piece_writer_enabled: bool = os.getenv("PLAYBOOK_PIECE_WRITER_ENABLED", "false").lower() == "true"
 
 
 def repo_name_from_url(url: str) -> str:
@@ -202,6 +211,7 @@ def plan_playbook(text: str, repo_name: str, repo_url: str, repo_path: str,
         rows, review_counts = apply_review(
             plan["structure"], review_ledger.for_document(doc_id) if review_ledger else None)
         plan["structure"], plan["review"] = rows, review_counts
+        plan["domain"], plan["domain_label"] = row.domain_type, label
     return plan
 
 
@@ -230,6 +240,11 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
     structure_counts: dict = {}
     review_counts: dict = {}
     ledger = None
+    pieces = dict(pieces_written=0, piece_vector_rows=0, pieces_skipped_existing=0)
+    if config.piece_writer_enabled and not config.structure_enabled:
+        raise PlaybookIngestError(
+            "the piece writer is on and structure is off; the writer stores "
+            "structure pieces, so it needs structure on")
     if config.structure_enabled:
         structure_scope = config.access_scope.strip()
         if not structure_scope:
@@ -291,6 +306,24 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                 for item in plan["cypher"]:
                     neo4j_client.execute_query(item["query"], item.get("params", {}))
                 counts["documents_written"] += 1
+                if config.piece_writer_enabled:
+                    try:
+                        stored = write_new_document(
+                            neo4j_client, weaviate_client, plan["structure"],
+                            doc_id=plan["doc_id"], domain=plan["domain"],
+                            domain_label=plan["domain_label"], ingest_id=context.run_id)
+                    except PiecesExistError as e:
+                        pieces["pieces_skipped_existing"] += 1
+                        logger.warning(f"{repo_path}: pieces skipped: already in {e.store} "
+                                       "(this writer only creates)")
+                    except PieceWriteError as e:
+                        counts["failed"] += 1
+                        logger.error(f"playbook pieces failed: {repo_path}: "
+                                     f"{type(e).__name__} ({', '.join(e.checks)})")
+                        continue
+                    else:
+                        pieces["pieces_written"] += stored["pieces"]
+                        pieces["piece_vector_rows"] += stored["vector_rows"]
                 for kind, n in counts_by_kind(plan.get("structure", [])).items():
                     structure_counts[kind] = structure_counts.get(kind, 0) + n
                 for name, n in plan.get("review", {}).items():
@@ -307,10 +340,12 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
         raise PlaybookIngestError(f"playbook ingest had failures: {summary}")
     structure_meta = {}
     if config.structure_enabled:
-        # Counted for the files that were written. The pieces themselves are
-        # not stored anywhere yet.
+        # Counted for the files that were written. The pieces are stored only
+        # with the piece writer on; otherwise written stays 0.
         structure_meta = {"structure_pieces_planned": sum(structure_counts.values()),
-                          "structure_pieces_written": 0}
+                          "structure_pieces_written": pieces["pieces_written"],
+                          "piece_vector_rows": pieces["piece_vector_rows"],
+                          "pieces_skipped_existing": pieces["pieces_skipped_existing"]}
         structure_meta.update({f"structure_{k}s": v for k, v in sorted(structure_counts.items())})
         # Review counts for the written files; the ledger is only read.
         structure_meta.update({f"review_{k}": review_counts.get(k, 0) for k in REVIEW_KEYS})
