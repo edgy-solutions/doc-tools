@@ -76,6 +76,9 @@ WRITTEN_BY = "piece-writer"
 NOT_REQUIRED = "not_required"
 REVIEWED = ("approved", "rejected", "unreviewed")
 KINDS = ("section", "procedure", "step", "warning", "term")
+#: On every procedure and section node: how many warnings it holds (see
+#: ``_stamp_warning_counts``). The reader refuses on a difference or an absence.
+WARNING_COUNT = "warning_count"
 #: A vector row containing a piece of the earlier status carries that status.
 _ROLLUP_ORDER = ("rejected", "unreviewed", "approved", NOT_REQUIRED)
 
@@ -172,6 +175,8 @@ def node_rows(rows: list[dict], doc_id: str) -> list[dict]:
             fail("parent")
         if any(not str(r.get(f) or "").strip() for f in _STAMP_FIELDS):
             fail("stamp")
+        if WARNING_COUNT in r:
+            fail("warning_count_supplied")
         if not isinstance(r.get("text"), str) or _sha(r.get("text", "")) != r.get("text_sha256"):
             fail("text_hash")
         scopes.add(r.get("access_scope"))
@@ -187,9 +192,60 @@ def node_rows(rows: list[dict], doc_id: str) -> list[dict]:
         out.append(node)
     if len(scopes) > 1:
         fail("scope")
+    if not failed:
+        _stamp_warning_counts(out, fail)
     if failed:
         raise PieceWriteError(doc_id, failed)
     return out
+
+
+def _procedure_of(node, by_id: dict) -> Optional[str]:
+    """The procedure a step or warning belongs to, through its parent chain."""
+    seen = set()
+    while node is not None and node["piece_id"] not in seen:
+        seen.add(node["piece_id"])
+        if node["kind"] == "procedure":
+            return node["piece_id"]
+        if node["kind"] not in ("step", "warning"):
+            return None
+        node = by_id.get(node["parent_id"])
+    return None
+
+
+def _stamp_warning_counts(nodes: list[dict], fail) -> None:
+    """Set ``warning_count`` on every procedure and section node.
+
+    A procedure counts the warnings attached to it or to one of its steps; a
+    section counts the warnings attached to the section itself. So every
+    warning is counted on exactly one node, and a reader can refuse a procedure
+    or section whose stored count differs from the warnings it finds. The
+    writer computes the count and never takes one from a row. A warning that
+    cannot be placed on exactly one counted node refuses the document
+    (``warning_count``): its count could not be stated truthfully.
+    """
+    by_id = {n["piece_id"]: n for n in nodes}
+    counts = {n["piece_id"]: 0 for n in nodes if n["kind"] in ("procedure", "section")}
+    warnings = 0
+    for n in nodes:
+        if n["kind"] != "warning":
+            continue
+        warnings += 1
+        target = by_id.get(n["parent_id"])
+        if target is not None and target["kind"] == "section":
+            owner = target["piece_id"]
+        elif target is not None and target["kind"] in ("procedure", "step"):
+            owner = _procedure_of(target, by_id)
+        else:
+            owner = None
+        if owner is None:
+            fail("warning_count")
+            continue
+        counts[owner] += 1
+    if sum(counts.values()) != warnings:
+        fail("warning_count")
+    for n in nodes:
+        if n["piece_id"] in counts:
+            n[WARNING_COUNT] = counts[n["piece_id"]]
 
 
 def _rollup(statuses) -> str:
@@ -211,15 +267,7 @@ def vector_rows(nodes: list[dict], *, domain: str, ingest_id: str) -> list[dict]
     doc_id = nodes[0]["doc_id"]
 
     def procedure_of(node) -> Optional[str]:
-        seen = set()
-        while node is not None and node["piece_id"] not in seen:
-            seen.add(node["piece_id"])
-            if node["kind"] == "procedure":
-                return node["piece_id"]
-            if node["kind"] not in ("step", "warning"):
-                return None
-            node = by_id.get(node["parent_id"])
-        return None
+        return _procedure_of(node, by_id)
 
     members: dict[str, list[dict]] = {n["piece_id"]: [] for n in nodes
                                       if n["kind"] == "procedure"}

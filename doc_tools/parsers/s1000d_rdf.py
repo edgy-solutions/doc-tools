@@ -2,7 +2,7 @@ import os
 import re
 from lxml import etree
 from rdflib import Graph, Namespace, Literal, URIRef
-from rdflib.namespace import RDF, RDFS
+from rdflib.namespace import RDF, RDFS, XSD
 
 from doc_tools.parsers.dmc_canonicalizer import assemble_canonical_dmc
 from doc_tools.parsers.mil_info_code_map import (
@@ -36,6 +36,18 @@ _FRAGMENT_UNSAFE = re.compile(r"[^A-Za-z0-9_.-]")
 # document called "". Nothing on the ingest path hits this: xml_ingestion.py
 # always derives doc_id from the S3 key.
 UNSCOPED_DOC_SLUG = "nodoc"
+
+
+class WarningCountError(ValueError):
+    """A data module whose warning count cannot be computed is refused.
+
+    The message names the module code and a reason, never a warning's text.
+    """
+
+    def __init__(self, dmc: str, reason: str):
+        super().__init__(f"{dmc}: warning count cannot be computed: {reason}")
+        self.dmc = dmc
+        self.reason = reason
 
 
 def _fragment(value: str) -> str:
@@ -334,16 +346,38 @@ class S1000dGraphBuilder:
         # the node: it would emit a second chunk with the same text under a
         # different `section`, and chunk_id includes section, so that is a
         # duplicate retrieval row.
+        #
+        # THE COUNT. mil:hasWarningCount on the module is the number of warning
+        # nodes written here. A reader compares it with the warnings it finds
+        # and refuses the module whole when they differ or the count is absent,
+        # because the root hasWarning literal cannot carry that: the store keeps
+        # one value of several, and two warnings with the same text are one
+        # literal even here. When the count cannot be stated truthfully the
+        # module is refused (WarningCountError), never written with a guess:
+        #   * a warning element with no text (it used to be skipped silently,
+        #     which is the lost warning the count exists to catch);
+        #   * the module already holding warning nodes or a count this parse
+        #     did not write (a second module with the same code in one graph).
+        warn_uris = []
         for pos, warn_el in enumerate(root.xpath("//reqSafety//warningAndCautionPara"), start=1):
             warn_text = _collapse_ws(" ".join(warn_el.itertext()))
             if not warn_text:
-                continue
+                raise WarningCountError(dmc_string, "a warning element has no text")
             self.graph.add((dmc_uri, self.MIL.hasWarning, Literal(warn_text)))
             warn_uri = self.MIL[f"warning-{scope}-{pos}"]
             self.graph.add((warn_uri, RDF.type, self.MIL.Warning))
             self.graph.add((warn_uri, RDFS.label, Literal(f"warning {pos}")))
             self.graph.add((warn_uri, self.MIL.hasWarningText, Literal(warn_text)))
             self.graph.add((dmc_uri, self.MIL.hasWarningNode, warn_uri))
+            warn_uris.append(warn_uri)
+        self.graph.add((dmc_uri, self.MIL.hasWarningCount,
+                        Literal(len(warn_uris), datatype=XSD.integer)))
+        stored_nodes = set(self.graph.objects(dmc_uri, self.MIL.hasWarningNode))
+        stored_counts = set(self.graph.objects(dmc_uri, self.MIL.hasWarningCount))
+        if stored_nodes != set(warn_uris) or len(stored_counts) != 1:
+            raise WarningCountError(
+                dmc_string, f"the module holds {len(stored_nodes)} warning nodes and "
+                f"{len(stored_counts)} counts; this parse wrote {len(warn_uris)}")
 
         # 4. Extract Parts (requiredSpares). Minted via _part_node so a part
         # cited here AND as an IPD catalog item (section 8 below) is one node.
