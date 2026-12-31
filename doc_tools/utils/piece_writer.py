@@ -300,6 +300,23 @@ def _count(tx, query: str, **params) -> int:
 
 
 _OTHER_DOCUMENTS = "MATCH (p:Piece) WHERE p.doc_id <> $doc_id RETURN count(p) AS n"
+# The replace's statements, each named so a test can pin it word for word: a
+# widened WHERE in the delete or in the crossing probe would pass a test that
+# reads a substring or a node pattern.
+_COUNT_DOCUMENT = "MATCH (p:Piece {doc_id: $doc_id}) RETURN count(p) AS n"
+_SELECT_OLD = (
+    "MATCH (p:Piece {doc_id: $doc_id}) "
+    "RETURN elementId(p) AS id, labels(p) AS labels, p.written_by AS written_by")
+_CROSSING_EDGES = (
+    "MATCH (p:Piece {doc_id: $doc_id})-[r]-(o) "
+    "WHERE NOT o:Piece OR o.doc_id <> $doc_id RETURN count(r) AS n")
+_DELETE_SELECTED = (
+    "MATCH (p:Piece {doc_id: $doc_id}) WHERE elementId(p) IN $ids "
+    "DETACH DELETE p RETURN count(*) AS n")
+_PART_OF_EDGES = (
+    "MATCH (c:Piece {doc_id: $doc_id}) WHERE c.parent_id <> $doc_id "
+    "MATCH (p:Piece {doc_id: $doc_id, piece_id: c.parent_id}) "
+    "CREATE (c)-[:PART_OF]->(p) RETURN count(*) AS n")
 
 
 def _create_pieces(tx, plan: dict) -> tuple[dict, int]:
@@ -309,11 +326,7 @@ def _create_pieces(tx, plan: dict) -> tuple[dict, int]:
         f"UNWIND $rows AS r CREATE (p:Piece:{label}) SET p = r "
         "RETURN p.kind AS kind, count(p) AS n", rows=plan["nodes"])
     written = {rec["kind"]: int(rec["n"]) for rec in made}
-    edges = _count(
-        tx,
-        "MATCH (c:Piece {doc_id: $doc_id}) WHERE c.parent_id <> $doc_id "
-        "MATCH (p:Piece {doc_id: $doc_id, piece_id: c.parent_id}) "
-        "CREATE (c)-[:PART_OF]->(p) RETURN count(*) AS n", doc_id=plan["doc_id"])
+    edges = _count(tx, _PART_OF_EDGES, doc_id=plan["doc_id"])
     return written, edges
 
 
@@ -359,31 +372,21 @@ def _replace_in_transaction(tx, plan: dict) -> dict:
     """
     doc_id = plan["doc_id"]
     label = _domain_label(plan["domain_label"])
-    old = list(tx.run(
-        "MATCH (p:Piece {doc_id: $doc_id}) "
-        "RETURN elementId(p) AS id, labels(p) AS labels, p.written_by AS written_by",
-        doc_id=doc_id))
+    old = list(tx.run(_SELECT_OLD, doc_id=doc_id))
     failed = []
     if any(set(rec["labels"]) - {"Piece", label} for rec in old):
         failed.append("foreign_label")
     if any(rec["written_by"] != WRITTEN_BY for rec in old):
         failed.append("unowned")
-    crossing = _count(
-        tx,
-        "MATCH (p:Piece {doc_id: $doc_id})-[r]-(o) "
-        "WHERE NOT o:Piece OR o.doc_id <> $doc_id RETURN count(r) AS n", doc_id=doc_id)
+    crossing = _count(tx, _CROSSING_EDGES, doc_id=doc_id)
     if crossing:
         failed.append("crossing_edge")
     if failed:
         raise PieceWriteError(doc_id, failed, "nothing is deleted")
     others_before = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
     ids = [rec["id"] for rec in old]
-    deleted = _count(
-        tx,
-        "MATCH (p:Piece {doc_id: $doc_id}) WHERE elementId(p) IN $ids "
-        "DETACH DELETE p RETURN count(*) AS n", doc_id=doc_id, ids=ids)
-    remaining = _count(tx, "MATCH (p:Piece {doc_id: $doc_id}) RETURN count(p) AS n",
-                       doc_id=doc_id)
+    deleted = _count(tx, _DELETE_SELECTED, doc_id=doc_id, ids=ids)
+    remaining = _count(tx, _COUNT_DOCUMENT, doc_id=doc_id)
     written, edges = _create_pieces(tx, plan)
     others_after = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
     failed = _check_made(plan, written, edges, others_before, others_after)

@@ -178,9 +178,11 @@ def _matches(obj, flt):
 
 
 class FakeCollection:
-    def __init__(self, props, objects, lose_insert=False, fail_cleanup=False):
+    def __init__(self, props, objects, lose_insert=False, fail_cleanup=False,
+                 cleanup_takes_new=None):
         self.props, self.objects, self.lose_insert = props, objects, lose_insert
         self.fail_cleanup = fail_cleanup
+        self.cleanup_takes_new = cleanup_takes_new   # an ingest id: also take one of its rows
         self.deleted, self.deleted_many = [], []
         self.config = SimpleNamespace(get=lambda: SimpleNamespace(
             properties=[SimpleNamespace(name=p) for p in self.props]))
@@ -204,6 +206,10 @@ class FakeCollection:
         if self.fail_cleanup:
             raise RuntimeError("cleanup down")
         for uuid in [u for u, o in self.objects.items() if _matches(o, where)]:
+            del self.objects[uuid]
+        if self.cleanup_takes_new:
+            uuid = next(u for u, o in self.objects.items()
+                        if o.get("ingest_id") == self.cleanup_takes_new)
             del self.objects[uuid]
 
     def _over_all(self, filters, total_count):
@@ -566,14 +572,27 @@ def _cypher_strings():
     return out
 
 
+def _is_cypher(value):
+    return isinstance(value, str) and re.search(r"\b(MATCH|CREATE|UNWIND|RETURN)\b", value)
+
+
 def _cypher_by_function():
+    """Each function's Cypher: its own literals, and the module constants it names."""
     tree = ast.parse(Path(pw.__file__).read_text(encoding="utf-8"))
+    named = {}
+    for node in tree.body:
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)):
+            value = node.value
+            if isinstance(value, ast.Constant) and _is_cypher(value.value):
+                named[node.targets[0].id] = value.value
     out = {}
     for fn in tree.body:
         if isinstance(fn, ast.FunctionDef):
             out[fn.name] = [n.value for n in ast.walk(fn)
-                            if isinstance(n, ast.Constant) and isinstance(n.value, str)
-                            and re.search(r"\b(MATCH|CREATE|UNWIND|RETURN)\b", n.value)]
+                            if isinstance(n, ast.Constant) and _is_cypher(n.value)]
+            out[fn.name] += [named[n.id] for n in ast.walk(fn)
+                             if isinstance(n, ast.Name) and n.id in named]
     return out
 
 
@@ -594,6 +613,44 @@ def test_the_one_delete_is_the_replace_by_selected_element_ids():
     # Module-level strings (outside any function) carry no delete either.
     assert not [t for t in _cypher_strings() if re.search(r"\b(DELETE|DETACH)\b", t)
                 and t != text]
+
+
+# Every statement of the replace transaction, word for word (rev-a R2, R3). A
+# substring or a node pattern cannot see an OR that widens a WHERE.
+_PINNED = {
+    "_COUNT_DOCUMENT": "MATCH (p:Piece {doc_id: $doc_id}) RETURN count(p) AS n",
+    "_SELECT_OLD": "MATCH (p:Piece {doc_id: $doc_id}) "
+                   "RETURN elementId(p) AS id, labels(p) AS labels, p.written_by AS written_by",
+    "_CROSSING_EDGES": "MATCH (p:Piece {doc_id: $doc_id})-[r]-(o) "
+                       "WHERE NOT o:Piece OR o.doc_id <> $doc_id RETURN count(r) AS n",
+    "_DELETE_SELECTED": "MATCH (p:Piece {doc_id: $doc_id}) WHERE elementId(p) IN $ids "
+                        "DETACH DELETE p RETURN count(*) AS n",
+    "_OTHER_DOCUMENTS": "MATCH (p:Piece) WHERE p.doc_id <> $doc_id RETURN count(p) AS n",
+    "_PART_OF_EDGES": "MATCH (c:Piece {doc_id: $doc_id}) WHERE c.parent_id <> $doc_id "
+                      "MATCH (p:Piece {doc_id: $doc_id, piece_id: c.parent_id}) "
+                      "CREATE (c)-[:PART_OF]->(p) RETURN count(*) AS n",
+}
+_CREATE_NODES = re.compile(
+    r"UNWIND \$rows AS r CREATE \(p:Piece:[A-Z][A-Z0-9_]*\) SET p = r "
+    r"RETURN p\.kind AS kind, count\(p\) AS n")
+
+
+@pytest.mark.parametrize("name", sorted(_PINNED))
+def test_each_replace_statement_is_pinned_word_for_word(name):
+    assert getattr(pw, name) == _PINNED[name]
+
+
+def test_the_replace_transaction_names_its_statements_and_writes_no_other():
+    fn = next(f for f in ast.parse(Path(pw.__file__).read_text(encoding="utf-8")).body
+              if isinstance(f, ast.FunctionDef) and f.name == "_replace_in_transaction")
+    assert not [n.value for n in ast.walk(fn) if isinstance(n, ast.Constant)
+                and _is_cypher(n.value)], "an inline statement in the replace"
+    neo, wv = _seeded()
+    _replace(neo, wv)
+    issued = [q for q, _ in neo.transactions[-1].statements]
+    for q in issued:
+        assert q in _PINNED.values() or _CREATE_NODES.fullmatch(q), q
+    assert set(_PINNED.values()) <= set(issued)
 
 
 def test_the_create_path_has_no_delete_statement():
@@ -639,7 +696,7 @@ def test_every_node_pattern_after_a_match_is_a_piece_of_this_document():
     for text in _cypher_strings():
         assert text.count("MATCH") == len(_match_clauses(text)), text
         for body, nxt, where in _match_clauses(text):
-            if body.strip() == probe:
+            if body.strip() == probe and text == pw._CROSSING_EDGES:
                 assert not re.search(r"\b(CREATE|DELETE|SET|MERGE|REMOVE)\b", text), text
                 assert re.search(r"RETURN count\(r\) AS n$", text.strip()), text
                 probes += 1
@@ -971,6 +1028,15 @@ def test_a_failed_cleanup_leaves_old_and_new_rows_never_a_gap():
     assert len(_doc_nodes(neo)) == 9                   # the pieces were replaced
     assert sorted(o["ingest_id"] for o in _doc_rows(wv).values()) == [
         "run-1", "run-1", "run-2", "run-2"]
+
+
+def test_a_cleanup_that_takes_a_new_row_is_refused_with_the_counts():
+    neo, wv = _seeded()
+    wv.coll.cleanup_takes_new = "run-2"
+    with pytest.raises(pw.PieceWriteError) as e:
+        _replace(neo, wv)
+    assert e.value.checks == ["vector_cleanup"]
+    assert "0 older rows remain, 1 of 2 new" in str(e.value)
 
 
 def test_the_cleanup_deletes_only_this_documents_other_ingests():
