@@ -349,8 +349,10 @@ class S1000dGraphBuilder:
         #
         # THE COUNT. mil:hasWarningCount on the module is the number of warning
         # nodes written here. A reader compares it with the warnings it finds
-        # and refuses the module whole when they differ or the count is absent,
-        # because the root hasWarning literal cannot carry that: the store keeps
+        # and refuses the module whole when they differ; a module with no count
+        # (ingested before it was written) is shown with a line saying it could
+        # not be confirmed that every warning is shown. The count is needed
+        # because the root hasWarning literal cannot carry it: the store keeps
         # one value of several, and two warnings with the same text are one
         # literal even here. When the count cannot be stated truthfully the
         # module is refused (WarningCountError), never written with a guess:

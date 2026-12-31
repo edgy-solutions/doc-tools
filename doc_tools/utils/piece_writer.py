@@ -77,7 +77,7 @@ NOT_REQUIRED = "not_required"
 REVIEWED = ("approved", "rejected", "unreviewed")
 KINDS = ("section", "procedure", "step", "warning", "term")
 #: On every procedure and section node: how many warnings it holds (see
-#: ``_stamp_warning_counts``). The reader refuses on a difference or an absence.
+#: ``_stamp_warning_counts``), for a reader to compare with the warnings it finds.
 WARNING_COUNT = "warning_count"
 #: A vector row containing a piece of the earlier status carries that status.
 _ROLLUP_ORDER = ("rejected", "unreviewed", "approved", NOT_REQUIRED)
