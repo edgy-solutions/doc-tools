@@ -92,6 +92,29 @@ def test_a_second_module_with_the_same_code_and_another_count_is_refused():
         _parse(_module("Alpha hazard."), builder=b)
 
 
+def test_another_documents_warnings_at_the_same_count_are_refused():
+    """Same module code, same count, other warning nodes: only the node check sees it."""
+    raw = _module("Alpha hazard.", "Bravo hazard.")
+    first, root = _parse(raw)
+    other = S1000dGraphBuilder(doc_id="e")
+    other.graph = first.graph
+    assert other.doc_slug != first.doc_slug
+    with pytest.raises(WarningCountError) as e:
+        _parse(raw, builder=other)
+    assert "4 warning nodes and 1 counts" in e.value.reason
+    assert _counts(first, root) == [Literal(2, datatype=XSD.integer)]
+
+
+def test_a_foreign_warning_node_beside_an_equal_count_is_refused():
+    raw = _module("Alpha hazard.", "Bravo hazard.")
+    b, root = _parse(raw)
+    b.graph.add((root, MIL.hasWarningNode, MIL["warning-foreign-1"]))
+    b.graph.add((root, MIL.hasWarningCount, Literal(2, datatype=XSD.integer)))
+    with pytest.raises(WarningCountError) as e:
+        _parse(raw, builder=b)
+    assert "3 warning nodes and 1 counts" in e.value.reason
+
+
 def test_parsing_the_same_bytes_twice_keeps_one_count():
     b, root = _parse(_module("Alpha hazard.", "Bravo hazard."))
     before = len(b.graph)
