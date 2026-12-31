@@ -1240,6 +1240,17 @@ def test_a_document_with_rows_from_two_ingests_is_refused_before_any_write():
     assert len(neo.transactions) == 1
 
 
+def test_a_row_that_names_a_piece_neo4j_does_not_hold_is_refused_and_rolled_back():
+    neo, wv = _review_seeded()
+    row = _row(wv, "procedure")
+    held = {n["piece_id"] for n in neo.nodes}
+    row["piece_ids"] = list(row["piece_ids"]) + [DOC + "#step-999"]
+    assert DOC + "#step-999" not in held
+    err = _refused_update(neo, wv, _decide(neo, "step", "approved"), "vector_rows")
+    assert err.detail == "the transaction is rolled back"
+    assert {n["review_status"] for n in neo.nodes if n["kind"] == "step"} == {"unreviewed"}
+
+
 def _good(neo):
     return _decide(neo, "step", "approved")[:1]
 
