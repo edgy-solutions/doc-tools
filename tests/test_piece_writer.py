@@ -51,8 +51,10 @@ def _rows(text=TEXT, doc_id=DOC, scope=SCOPE):
 class FakeTx:
     """Answers the writer's statements from an in-memory node list."""
 
-    def __init__(self, store, lose_edge=False, foreign_appears=False, race=False):
+    def __init__(self, store, lose_edge=False, foreign_appears=False, race=False,
+                 short_kind=None):
         self.store, self.lose_edge = store, lose_edge
+        self.short_kind = short_kind
         self.foreign_appears, self.race = foreign_appears, race
         self.statements = []
 
@@ -73,6 +75,8 @@ class FakeTx:
             by_kind = {}
             for r in params["rows"]:
                 by_kind[r["kind"]] = by_kind.get(r["kind"], 0) + 1
+            if self.short_kind:
+                by_kind[self.short_kind] -= 1   # the store reports one fewer
             return _Result([{"kind": k, "n": n} for k, n in by_kind.items()])
         if "CREATE (c)-[:PART_OF]->(p)" in query:
             ids = {r["piece_id"] for r in self.store.pending}
@@ -195,6 +199,19 @@ def test_every_node_carries_scope_source_review_and_owner_and_no_uri():
         assert "uri" not in n
 
 
+def test_a_row_that_carries_a_uri_is_stored_with_none():
+    # The XML sync wipe matches on `uri` with no label, so a piece holding one
+    # could be taken by another document's ingest. The rows the extractor
+    # makes carry none, so this feeds one on every row.
+    rows = _rows()
+    for i, r in enumerate(rows):
+        r["uri"] = f"http://example.invalid/thing-{i}"
+    assert all("uri" not in n for n in pw.node_rows(rows, DOC))
+    _, neo, wv = _write(rows=rows)
+    assert len(neo.nodes) == 10 and all("uri" not in n for n in neo.nodes)
+    assert all("uri" not in o for o in wv.coll.objects.values())
+
+
 def test_node_properties_are_storable_values():
     _, neo, _ = _write()
     for n in neo.nodes:
@@ -304,6 +321,17 @@ def test_a_lost_edge_rolls_back_the_transaction_and_undoes_only_this_calls_rows(
     assert "other" not in wv.coll.deleted and len(wv.coll.deleted) == 2
 
 
+def test_a_kind_count_short_of_the_plan_rolls_back_and_undoes_this_calls_rows():
+    neo = FakeNeo4j(short_kind="step")
+    wv = FakeWeaviate(exists=True, objects={"other": {"doc_id": "ops.other"}})
+    with pytest.raises(pw.PieceWriteError) as e:
+        _write(neo, wv)
+    assert e.value.checks == ["written_by_kind"]
+    assert not neo.nodes and neo.edges == 0
+    assert list(wv.coll.objects) == ["other"]
+    assert "other" not in wv.coll.deleted and len(wv.coll.deleted) == 2
+
+
 def test_a_change_to_another_documents_pieces_rolls_back():
     other = [{"doc_id": "ops.other", "piece_id": "ops.other_x", "kind": "section"}]
     neo = FakeNeo4j(nodes=other, foreign_appears=True)
@@ -384,6 +412,19 @@ def test_each_check_refuses_by_name():
     assert _broken(lambda r: r[2].update(text="changed")) == ["text_hash"]
     assert _broken(lambda r: r[2].update(access_scope="public")) == ["scope"]
     assert _broken(lambda r: _step(r).update(review_required=True)) == ["review"]
+
+
+def test_a_document_whose_every_row_has_no_scope_writes_nothing():
+    rows = _rows()
+    for r in rows:
+        r["access_scope"] = ""
+    assert _broken(lambda r: [x.update(access_scope="") for x in r]) == ["stamp"]
+    neo, wv = FakeNeo4j(), FakeWeaviate()
+    with pytest.raises(pw.PieceWriteError) as e:
+        _write(neo, wv, rows=rows)
+    assert e.value.checks == ["stamp"]
+    assert not wv.created and not wv.coll.objects and not neo.queries and not neo.transactions
+    assert not neo.nodes and neo.edges == 0
 
 
 def test_a_piece_id_equal_to_the_document_id_is_refused():
@@ -471,6 +512,42 @@ def test_every_match_of_a_piece_is_scoped_to_the_document():
         for pattern in re.findall(r"\(\w+:Piece[^)]*\)", text):
             if "MATCH" in text and "WHERE p.doc_id <> $doc_id" not in text:
                 assert "doc_id: $doc_id" in pattern, pattern
+
+
+_CLAUSE = r"\b(?:OPTIONAL MATCH|MATCH|WHERE|CREATE|RETURN|SET|UNWIND|WITH|MERGE|DELETE)\b"
+
+
+def _match_clauses(text):
+    """Each MATCH clause of a statement, up to the next clause keyword."""
+    parts = re.split(f"({_CLAUSE})", text)
+    out = []
+    for i, word in enumerate(parts):
+        if word in ("MATCH", "OPTIONAL MATCH"):
+            nxt = parts[i + 2] if i + 2 < len(parts) else ""
+            out.append((parts[i + 1], nxt, parts[i + 3] if nxt == "WHERE" else ""))
+    return out
+
+
+def test_every_node_pattern_after_a_match_is_a_piece_of_this_document():
+    # A pattern with no label or no document would reach any node with a
+    # matching property on a real store, uri-bearing ones included; the
+    # double answers by substring and cannot tell. So every node pattern in
+    # every MATCH carries :Piece and the document, or is the one stated
+    # "every other document" count.
+    seen = 0
+    for text in _cypher_strings():
+        assert text.count("MATCH") == len(_match_clauses(text)), text
+        for body, nxt, where in _match_clauses(text):
+            nodes = re.findall(r"\(([^()]*)\)", body)
+            assert nodes, text
+            for node in nodes:
+                seen += 1
+                m = re.fullmatch(r"(\w+):Piece(?:\s*\{(.*)\})?", node.strip())
+                assert m, f"not a :Piece pattern: ({node})"
+                var, props = m.group(1), m.group(2) or ""
+                stated_other = where.strip().startswith(f"{var}.doc_id <> $doc_id")
+                assert "doc_id: $doc_id" in props or stated_other, f"({node})"
+    assert seen >= 5
 
 
 def test_no_statement_names_a_uri():
