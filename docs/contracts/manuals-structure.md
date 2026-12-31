@@ -3,7 +3,7 @@
 Status: **stage 1 only.** A pure function and a measurement on fixtures.
 Nothing in the ingest calls it, it writes to no store, and what the live
 manuals answer is unchanged. The stages after this one are in the manuals
-plan and wait on the architect's ruling of its four decisions. Section 6,
+plan and wait on the architect's ruling of its four decisions. Section 7,
 part numbers and fault codes on manual pieces, is an accepted contract that is
 not yet implemented.
 
@@ -99,7 +99,7 @@ whitespace run is one space and the ends are stripped, both sides) and
   model output or a model host; neither is present. Ruled 2026-12-22
   (architect): the counts wait for recorded output.
 
-## 6. Part numbers and fault codes on manual pieces
+## 7. Part numbers and fault codes on manual pieces
 
 Status: **NOT YET IMPLEMENTED.** This section is the agreed contract,
 accepted by the architect on 2026-12-31 with rulings P1 to P4 below. No code
