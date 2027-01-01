@@ -1444,7 +1444,32 @@ image:
   # that `helm get manifest` excludes and `helm template` renders. So the chart
   # had NO drift from what is deployed, and this roll carries the pin and
   # nothing else.
-  digest: "sha256:e73d8b08eada030e3a135eb2625e33bd3c9a31e9fed968f8c683603d242d8c8c"
+  #
+  # PIN 2026-12-13: main@43ee6b7 -> index
+  # sha256:dbaaa734c7f77decc308306a120426a4082fe3f1da84d265075c54ec4e60b7fa
+  # Read from main's own push run (49071506009, job build-and-push) with the one
+  # anchored grep, `digest=sha256:[0-9a-f]{64}`: exactly one match. NOT verified
+  # against the package versions API from the workstation that wrote this (its
+  # token has no read:packages scope); the `verify-image-pin` job on this PR is
+  # the independent check.
+  #
+  # WHY: the e73d8b08 pin above was never rolled. Sandbox (rev 63) runs
+  # 5b9b3644, a build of cab5957, so rolling main as it stood would have moved
+  # the image BACKWARDS. This build carries #240, #243 (the wipe refuses an
+  # unstamped node) and #245, which neither earlier digest does. Supersedes
+  # #242, which pinned 5b9b3644.
+  #
+  # `corpusGate.expectImage` below is set to what the pods run NOW (5b9b3644),
+  # not to this digest: it is read-then-write, per the 2026-11-07 ruling above.
+  # The required `corpus-gate` context is red on this PR by design, for the
+  # reason given above for e73d8b08.
+  #
+  # RE-PIN 2026-12-14: main@3f029c6 -> index
+  # sha256:cf4c6e48786789f1006047928906df6e6b19c86d62a3d2b2551596534f82febc
+  # Same reading method (push run 49372936610, one anchored match). dbaaa734
+  # above was never rolled: #248 merged after it and holds the playbook kind
+  # again, so the 43ee6b7 build was no longer a build of current main.
+  digest: "sha256:cf4c6e48786789f1006047928906df6e6b19c86d62a3d2b2551596534f82febc"
   # `Always` retained DELIBERATELY. Against a digest it is not merely
   # unnecessary but inert -- a digest names exactly one immutable object, so
   # there is nothing a re-pull could fetch differently. It stays because
@@ -1790,7 +1815,12 @@ corpusGate:
   # IF YOU BUMP image.digest AND STOP, YOU HAVE ARMED THAT SAME FAILURE. The
   # two lines are not kept in step by anything automatic; no test and no CI job
   # compares them, because the Job that would is the one being checked.
-  expectImage: "pods=ghcr.io/edgy-solutions/doc-tools@sha256:e73d8b08eada030e3a135eb2625e33bd3c9a31e9fed968f8c683603d242d8c8c"
+  #
+  # 2026-12-13: this line named e73d8b08, a digest that was never rolled. It now
+  # names 5b9b3644, the value the live release carries (read from the rendered
+  # diff against rev 63), so the next roll's diff shows the image and nothing
+  # else. After that roll: read the pods' imageID and write this line from it.
+  expectImage: "pods=ghcr.io/edgy-solutions/doc-tools@sha256:5b9b3644b406a53be277302fdfcf5c976df0bc1b592b09a25e822daf0fbd865c"
   publish:
     repo: edgy-solutions/doc-tools
 
