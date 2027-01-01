@@ -1444,7 +1444,33 @@ image:
   # that `helm get manifest` excludes and `helm template` renders. So the chart
   # had NO drift from what is deployed, and this roll carries the pin and
   # nothing else.
-  digest: "sha256:e73d8b08eada030e3a135eb2625e33bd3c9a31e9fed968f8c683603d242d8c8c"
+  # ---------------------------------------------------------------------------
+  # PIN 2026-12-31: main@6fd1db2 -> index sha256:0a05b09c. For roll-linux's
+  # roll request of 2026-12-29. Merges on Chris's word only (a pin-moving PR).
+  #
+  # INDEX VERIFIED THREE WAYS, none of them a /Digest:/ grep:
+  #   - main's push run 52341687917, job `build-and-push`: exactly one
+  #     `digest=sha256:` line, this index;
+  #   - `crane digest ghcr.io/edgy-solutions/doc-tools:<full main sha>` resolves
+  #     to the same index from the TAG;
+  #   - `tools/read_index.py` read both platform children's CONFIG BLOBS:
+  #       amd64  sha256:a5cf148f3268   arm64  sha256:ce93992c507a
+  #     + 2 attestation manifests; both children carry revision
+  #     6fd1db2f52bcaf937bdeb998199dc7381eb71a75, which is main's tip.
+  #
+  # The live release ran sha256:5b9b3644 when this was written (pods read
+  # 2026-12-31T18:08Z, release rev 63, chart 0.1.5), not the e73d8b08 this line
+  # named before. So this pin moves sandbox from 5b9b3644, not from e73d8b08.
+  #
+  # TWO APPLIES, as ruled 2026-11-07. expectImage below names the LIVE image
+  # for the first apply, per roll-linux's request. After it, read the pods'
+  # imageID, write expectImage from THAT reading, apply again. The roll is not
+  # finished until the second apply lands.
+  #
+  # The required `corpus-gate` context is expected RED on this PR, by design:
+  # `docs/corpus-gate/latest.json` did not measure this image. The ways out are
+  # the ones the guard's own message names.
+  digest: "sha256:0a05b09c1658d82978677de90712841677f6e60c8014b134e786a12cd0318cfc"
   # `Always` retained DELIBERATELY. Against a digest it is not merely
   # unnecessary but inert -- a digest names exactly one immutable object, so
   # there is nothing a re-pull could fetch differently. It stays because
@@ -1790,7 +1816,11 @@ corpusGate:
   # IF YOU BUMP image.digest AND STOP, YOU HAVE ARMED THAT SAME FAILURE. The
   # two lines are not kept in step by anything automatic; no test and no CI job
   # compares them, because the Job that would is the one being checked.
-  expectImage: "pods=ghcr.io/edgy-solutions/doc-tools@sha256:e73d8b08eada030e3a135eb2625e33bd3c9a31e9fed968f8c683603d242d8c8c"
+  #
+  # 2026-12-31, FIRST APPLY of the 0a05b09c pin: this names the image the pods
+  # ran when read at 2026-12-31T18:08Z (one distinct imageID), per roll-linux's
+  # request. It is NOT the new pin. Roll 2 rewrites it from a fresh pods reading.
+  expectImage: "pods=ghcr.io/edgy-solutions/doc-tools@sha256:5b9b3644b406a53be277302fdfcf5c976df0bc1b592b09a25e822daf0fbd865c"
   publish:
     repo: edgy-solutions/doc-tools
 
