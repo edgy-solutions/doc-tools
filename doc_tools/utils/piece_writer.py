@@ -67,6 +67,8 @@ import json
 import re
 from typing import Callable, Optional
 
+from doc_tools.utils.md_structure import page_iri_ok
+
 #: The vector collection for pieces. New, so every property below exists from
 #: the create; ``DocumentChunk`` is not touched.
 COLLECTION = "DocumentPiece"
@@ -85,6 +87,8 @@ _ROLLUP_ORDER = ("rejected", "unreviewed", "approved", NOT_REQUIRED)
 _LABEL_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _STAMP_FIELDS = ("source", "path", "revision", "access_scope", "text_sha256")
 _SCALARS = (str, int, float, bool)
+#: A row with no ``page_iri`` key: not a documentation page.
+_NO_PAGE = object()
 
 PROPERTIES = (
     ("text", "TEXT"), ("doc_id", "TEXT"), ("piece_id", "TEXT"),
@@ -158,6 +162,7 @@ def node_rows(rows: list[dict], doc_id: str) -> list[dict]:
         fail("piece_id_unique")
     known = set(ids)
     scopes = set()
+    page_iris = set()
     out = []
     for r in rows:
         if r.get("doc_id") != doc_id:
@@ -180,6 +185,9 @@ def node_rows(rows: list[dict], doc_id: str) -> list[dict]:
         if not isinstance(r.get("text"), str) or _sha(r.get("text", "")) != r.get("text_sha256"):
             fail("text_hash")
         scopes.add(r.get("access_scope"))
+        # A documentation page's pieces all name their page, or none does: the
+        # reader gates on it, and a mix would let one piece be read as another.
+        page_iris.add(r["page_iri"] if "page_iri" in r else _NO_PAGE)
         if r.get("review_required"):
             status = r.get("review_status")
             if status not in REVIEWED:
@@ -192,6 +200,9 @@ def node_rows(rows: list[dict], doc_id: str) -> list[dict]:
         out.append(node)
     if len(scopes) > 1:
         fail("scope")
+    if page_iris != {_NO_PAGE} and (len(page_iris) > 1
+                                    or not page_iri_ok(next(iter(page_iris)))):
+        fail("page_iri")
     if not failed:
         _stamp_warning_counts(out, fail)
     if failed:

@@ -22,6 +22,7 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Optional
 
+import yaml
 from dagster import (
     AssetSelection, Config, MaterializeResult, asset,
     define_asset_job, get_dagster_logger,
@@ -37,10 +38,11 @@ from doc_tools.review_ledger import (
 from doc_tools.utils import content_kind
 from doc_tools.utils.dagster_resources import Neo4jResource, WeaviateResource
 from doc_tools.utils.md_chunks import (
-    MarkdownChunkError, UnclosedCommentError, chunk_markdown, playbook_doc_id,
+    MarkdownChunkError, UnclosedCommentError, chunk_markdown, front_matter_lines,
+    normalise_newlines, playbook_doc_id,
 )
 from doc_tools.utils.md_structure import (
-    ConservationError, counts_by_kind, extract_structure, stamp,
+    ConservationError, counts_by_kind, extract_structure, page_iri_ok, stamp,
 )
 from doc_tools.utils.piece_writer import (
     PieceWriteError, PiecesExistError, write_new_document,
@@ -86,6 +88,55 @@ class PlaybookIngestionConfig(Config):
     # create-only: a document that already has pieces is skipped and counted,
     # never replaced. The old Playbook/Section/Chunk tiers are not touched.
     piece_writer_enabled: bool = os.getenv("PLAYBOOK_PIECE_WRITER_ENABLED", "false").lower() == "true"
+    # Documentation pages (saf, 2027-01-01). OFF by default, and it needs
+    # structure on. When on, every file must declare ``iri: docs:<name>`` in
+    # its YAML front matter, and a file that does not FAILS: a page's pieces
+    # are never stored without their page. Each piece then carries
+    # ``page_iri``, the namespace below followed by ``<name>``, which is what
+    # the reader asks ``can_read`` about. ``access_scope`` is still required
+    # and is still a label that admits nobody. No reader list is copied.
+    page_iri_enabled: bool = os.getenv("PLAYBOOK_PAGE_IRI_ENABLED", "false").lower() == "true"
+    # The full IRI that ``docs:`` stands for, exactly as the page grants are
+    # keyed. Required when page IRIs are on; never defaulted in code.
+    page_iri_namespace: str = os.getenv("PLAYBOOK_PAGE_IRI_NAMESPACE", "")
+
+
+#: The only prefix a page may declare its IRI in.
+PAGE_IRI_PREFIX = "docs:"
+
+
+class PageIriError(PlaybookIngestError):
+    """A page's IRI could not be read. ``check`` names why; nothing is quoted."""
+
+    def __init__(self, repo_path: str, check: str):
+        self.check = check
+        super().__init__(f"{repo_path}: no page IRI ({check})")
+
+
+def read_page_iri(text: str, namespace: str, repo_path: str = "") -> str:
+    """The page's own IRI, from ``iri: docs:<name>`` in its YAML front matter.
+
+    Refused (``PageIriError``) when the file has no front matter, the front
+    matter is not a YAML mapping, ``iri`` is missing or not in ``docs:``, the
+    name is empty, or the IRI fails ``page_iri_ok``. Only ``docs:`` is
+    expanded, as the page corpus generator allows no other prefix.
+    """
+    lines = normalise_newlines(text).split("\n")
+    count = front_matter_lines(lines)
+    if count == 0:
+        raise PageIriError(repo_path, "no_front_matter")
+    try:
+        meta = yaml.safe_load("\n".join(lines[1:count - 1]))
+    except yaml.YAMLError:
+        raise PageIriError(repo_path, "front_matter_unreadable") from None
+    value = meta.get("iri") if isinstance(meta, dict) else None
+    if not isinstance(value, str) or not value.startswith(PAGE_IRI_PREFIX):
+        raise PageIriError(repo_path, "iri")
+    name = value[len(PAGE_IRI_PREFIX):]
+    iri = namespace + name
+    if not name or not page_iri_ok(iri):
+        raise PageIriError(repo_path, "iri")
+    return iri
 
 
 def repo_name_from_url(url: str) -> str:
@@ -152,7 +203,8 @@ def scan_playbooks(root, path_in_repo: str, suffixes) -> list:
 
 def plan_playbook(text: str, repo_name: str, repo_url: str, repo_path: str,
                   revision: str, structure_scope: Optional[str] = None,
-                  review_ledger: Optional[ReviewLedger] = None) -> dict:
+                  review_ledger: Optional[ReviewLedger] = None,
+                  page_iri_namespace: Optional[str] = None) -> dict:
     """Chunk and outline one RAW markdown file; seal chunk ids; build the cypher.
 
     ``structure_scope`` is None when the structure flag is off, and then the
@@ -160,6 +212,8 @@ def plan_playbook(text: str, repo_name: str, repo_url: str, repo_path: str,
     plan also carries ``structure``: the rule-found pieces, conservation-checked
     and stamped. They are planned, not written. ``review_ledger`` is read for
     the document, only when a scope is given; ``plan["review"]`` carries counts.
+    ``page_iri_namespace`` is given only when page IRIs are on, and then every
+    stamped row carries the page's IRI, or the file is refused.
     """
     row = _row()
     doc_id = playbook_doc_id(repo_name, repo_path)
@@ -204,10 +258,12 @@ def plan_playbook(text: str, repo_name: str, repo_url: str, repo_path: str,
             "revision": revision, "content_sha256": content_sha,
             "chunks": chunks, "cypher": cypher}
     if structure_scope is not None:
+        page_iri = (None if page_iri_namespace is None
+                    else read_page_iri(text, page_iri_namespace, repo_path))
         pieces = extract_structure(text, doc_id, title=stem)
         plan["structure"] = stamp(pieces, doc_id=doc_id, source=repo_url,
                                   path=repo_path, revision=revision,
-                                  access_scope=structure_scope)
+                                  access_scope=structure_scope, page_iri=page_iri)
         rows, review_counts = apply_review(
             plan["structure"], review_ledger.for_document(doc_id) if review_ledger else None)
         plan["structure"], plan["review"] = rows, review_counts
@@ -253,6 +309,17 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                 "with no declared scope is refused, not ingested as open")
         if config.review_ledger.strip():
             ledger = ReviewLedger(open_read_store(config.review_ledger))
+    page_iri_namespace = None
+    if config.page_iri_enabled:
+        if not config.structure_enabled:
+            raise PlaybookIngestError(
+                "page IRIs are on and structure is off; a page IRI is stamped on "
+                "structure pieces, so it needs structure on")
+        page_iri_namespace = config.page_iri_namespace.strip()
+        if not page_iri_namespace or not page_iri_ok(page_iri_namespace):
+            raise PlaybookIngestError(
+                "page IRIs are on and no usable namespace is declared; a page "
+                "IRI is never guessed")
 
     neo4j_client = neo4j.get_client()
     weaviate_client = weaviate.get_client()
@@ -268,7 +335,8 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                     text = (Path(tmpdir) / repo_path).read_text(encoding="utf-8")
                     plan = plan_playbook(text, repo_name, config.git_repo_url, repo_path,
                                          revision, structure_scope=structure_scope,
-                                         review_ledger=ledger)
+                                         review_ledger=ledger,
+                                         page_iri_namespace=page_iri_namespace)
                 except (PlaybookIngestError, MarkdownChunkError, UnicodeDecodeError,
                         LedgerError) as e:
                     counts["failed"] += 1
@@ -278,6 +346,8 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                     if isinstance(e, ConservationError):
                         # Check names only: no count, no line, no text.
                         where = f" ({', '.join(e.checks)})"
+                    if isinstance(e, PageIriError):
+                        where = f" ({e.check})"
                     logger.error(f"playbook file failed: {repo_path}: {type(e).__name__}{where}")
                     continue
                 exists, stored = _stored_content_sha(neo4j_client, plan["doc_id"])

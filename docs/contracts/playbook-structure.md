@@ -80,6 +80,13 @@ The edges reuse the manuals' names where one exists, so a query written for a ma
 - Canonical tool and term nodes carry no text, so they leak nothing. That is the second reason for mentions.
 - doc-tools only writes the label. Enforcing it on a read belongs to the reader, in invincible-agent.
 
+**Page IRI** (documentation pages only; ruled by saf on 2027-01-01). A piece of a documentation page names its page in `page_iri`, a property of its own.
+
+- The reader asks `can_read` on `document <page_iri>`, which is where the page's reader grants already are. No reader list is copied onto a piece.
+- `access_scope` is still required and is still a label that admits nobody. `page_iri` never replaces it.
+- Every piece of the page carries the same `page_iri`, or none of them does. It is a string of at most 256 characters, with no whitespace.
+- It is read from `iri: docs:<name>` in the page's front matter. A page without one is refused: its pieces are never stored without their page.
+
 ## 4. When sources disagree
 
 **The ingest never synthesizes across sources.** It never picks a winner, never merges two texts, and never writes a piece that no single source states. Both pieces are stored, each with its source. Precedence is applied when the pieces are read.
@@ -668,3 +675,16 @@ uri-keyed label on the S1000D path, so the canonical label needs a ruling), a
 file narrowing its scope, any caller of the replace or of the status-only
 update, and any caller for XML manuals (their scope is declared per manifest, ruled
 2026-12-28, and not built).
+
+## 15. What is built: page IRIs, switched off
+
+`PLAYBOOK_PAGE_IRI_ENABLED` is off by default and needs structure on. When it is on, `PLAYBOOK_PAGE_IRI_NAMESPACE` must give the full IRI that `docs:` stands for, exactly as the page grants are keyed. It is never defaulted in code, and the run refuses before the clone without it.
+
+- **Each file** must then declare `iri: docs:<name>` in YAML front matter. Otherwise it fails with one check name: `no_front_matter`, `front_matter_unreadable` or `iri`. The log carries only the path and that name.
+- **The stamp** puts the namespace followed by `<name>` on every row as `page_iri`. With the switch off, no row has the key, and a run is what it was.
+- **The piece writer** refuses a document whose rows disagree, mix rows with and without it, or hold a value that is empty, contains whitespace or is over 256 characters (`page_iri`). The value lands on every Neo4j `:Piece` node.
+
+**Not built:**
+- `page_iri` on the `DocumentPiece` vector rows. saf rules that `field` tokenization on `doc_id`, `access_scope`, `ingest_id` and `page_iri` comes first, before that collection exists on any cluster.
+- Leaving a repository's `README.md` and `_TEMPLATE.md` out of the scan. With the switch on, a file with no front matter fails, and then so does the run.
+- Warnings marked only with an emoji.
