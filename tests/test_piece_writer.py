@@ -1,9 +1,10 @@
-"""The piece writer, create-only (doc_tools/utils/piece_writer.py).
+"""The piece writer: create-only, and the replace with no caller
+(doc_tools/utils/piece_writer.py).
 
 Offline: Neo4j and Weaviate are doubles. The Neo4j double answers each of the
 writer's statements from the rows it was given; it does not execute Cypher, so
-the statements' own text is sealed separately below (create-only: no delete,
-no merge, every match scoped to the document).
+the statements' own text is sealed separately below (no merge, one delete and
+only in the replace, every match scoped to the document).
 """
 import ast
 import hashlib
@@ -49,29 +50,53 @@ def _rows(text=TEXT, doc_id=DOC, scope=SCOPE):
 # Doubles
 # --------------------------------------------------------------------------- #
 class FakeTx:
-    """Answers the writer's statements from an in-memory node list."""
+    """Answers the writer's statements from an in-memory node list.
+
+    Each node carries an element id (``_id``) and its labels (``_labels``).
+    Nodes created or deleted in the transaction are held as pending until the
+    double commits them.
+    """
 
     def __init__(self, store, lose_edge=False, foreign_appears=False, race=False,
-                 short_kind=None):
+                 crossing=0, lose_delete=False, short_kind=None):
         self.store, self.lose_edge = store, lose_edge
         self.short_kind = short_kind
         self.foreign_appears, self.race = foreign_appears, race
+        self.crossing, self.lose_delete = crossing, lose_delete
         self.statements = []
+
+    def _live(self):
+        gone = set(self.store.pending_deleted)
+        return [x for x in self.store.nodes if x["_id"] not in gone] + self.store.pending
 
     def run(self, query, **params):
         self.statements.append((query, params))
         doc = params.get("doc_id")
         if query.startswith("MATCH (p:Piece {doc_id: $doc_id}) RETURN count"):
-            n = len([x for x in self.store.nodes if x["doc_id"] == doc]) + (1 if self.race else 0)
+            n = len([x for x in self._live() if x["doc_id"] == doc]) + (1 if self.race else 0)
             return _Result([{"n": n}])
+        if query.startswith("MATCH (p:Piece {doc_id: $doc_id}) RETURN elementId"):
+            return _Result([{"id": x["_id"], "labels": list(x["_labels"]),
+                             "written_by": x.get("written_by")}
+                            for x in self._live() if x["doc_id"] == doc])
+        if query.startswith("MATCH (p:Piece {doc_id: $doc_id})-[r]-(o)"):
+            return _Result([{"n": self.crossing}])
+        if query.startswith("MATCH (p:Piece {doc_id: $doc_id}) WHERE elementId(p) IN $ids"):
+            hit = [x["_id"] for x in self.store.nodes
+                   if x["_id"] in params["ids"] and x["doc_id"] == doc]
+            if self.lose_delete:
+                hit = hit[1:]
+            self.store.pending_deleted = hit
+            return _Result([{"n": len(hit)}])
         if query.startswith("MATCH (p:Piece) WHERE p.doc_id <> $doc_id"):
-            n = len([x for x in self.store.nodes if x["doc_id"] != doc])
+            n = len([x for x in self._live() if x["doc_id"] != doc])
             if self.foreign_appears and self.store.pending:
                 n += 1
             return _Result([{"n": n}])
         if query.startswith("UNWIND $rows AS r CREATE (p:Piece:"):
             label = re.search(r"CREATE \(p:Piece:(\w+)\)", query).group(1)
-            self.store.pending = [dict(r, _labels=("Piece", label)) for r in params["rows"]]
+            self.store.pending = [dict(r, _labels=("Piece", label), _id=self.store.mint())
+                                  for r in params["rows"]]
             by_kind = {}
             for r in params["rows"]:
                 by_kind[r["kind"]] = by_kind.get(r["kind"], 0) + 1
@@ -82,7 +107,7 @@ class FakeTx:
             ids = {r["piece_id"] for r in self.store.pending}
             n = sum(1 for r in self.store.pending
                     if r["parent_id"] != doc and r["parent_id"] in ids)
-            self.store.pending_edges = n
+            self.store.pending_edges = {doc: n}
             return _Result([{"n": n - (1 if self.lose_edge else 0)}])
         raise AssertionError(f"unexpected statement: {query[:60]}")
 
@@ -94,11 +119,28 @@ class _Result(list):
 
 class FakeNeo4j:
     def __init__(self, nodes=None, **tx_knobs):
-        self.nodes = list(nodes or [])
-        self.edges = 0
-        self.pending, self.pending_edges = [], 0
+        self._next = 0
+        self.nodes = []
+        for n in nodes or []:
+            n = dict(n)
+            n.setdefault("_labels", ("Piece", "PLAYBOOK"))
+            n.setdefault("_id", self.mint())
+            self.nodes.append(n)
+        self.edges_by_doc = {}
+        self._reset()
         self.tx_knobs = tx_knobs
         self.queries, self.transactions = [], []
+
+    def mint(self):
+        self._next += 1
+        return f"e:{self._next}"
+
+    @property
+    def edges(self):
+        return sum(self.edges_by_doc.values())
+
+    def _reset(self):
+        self.pending, self.pending_edges, self.pending_deleted = [], {}, []
 
     def execute_query(self, query, params=None):
         self.queries.append((query, params or {}))
@@ -109,25 +151,43 @@ class FakeNeo4j:
     def execute_write(self, work):
         tx = FakeTx(self, **self.tx_knobs)
         self.transactions.append(tx)
-        self.pending, self.pending_edges = [], 0
+        self._reset()
         try:
             result = work(tx)
         except BaseException:
-            self.pending, self.pending_edges = [], 0   # rolled back
+            self._reset()                                # rolled back
             raise
-        self.nodes.extend(self.pending)                 # committed
-        self.edges += self.pending_edges
-        self.pending, self.pending_edges = [], 0
+        gone = set(self.pending_deleted)                 # committed
+        for doc in {x["doc_id"] for x in self.nodes if x["_id"] in gone}:
+            self.edges_by_doc.pop(doc, None)
+        self.nodes = [x for x in self.nodes if x["_id"] not in gone] + self.pending
+        self.edges_by_doc.update(self.pending_edges)
+        self._reset()
         return result
 
 
+def _matches(obj, flt):
+    """Evaluate a Weaviate v4 filter (a value, or an and of values) on a row."""
+    parts = getattr(flt, "filters", None)
+    if parts is not None:
+        assert type(flt).__name__ == "_FilterAnd", type(flt).__name__
+        return all(_matches(obj, f) for f in parts)
+    op = flt.operator.name
+    assert op in ("EQUAL", "NOT_EQUAL"), op
+    return (obj.get(flt.target) == flt.value) == (op == "EQUAL")
+
+
 class FakeCollection:
-    def __init__(self, props, objects, lose_insert=False):
+    def __init__(self, props, objects, lose_insert=False, fail_cleanup=False,
+                 cleanup_takes_new=None):
         self.props, self.objects, self.lose_insert = props, objects, lose_insert
-        self.deleted = []
+        self.fail_cleanup = fail_cleanup
+        self.cleanup_takes_new = cleanup_takes_new   # an ingest id: also take one of its rows
+        self.deleted, self.deleted_many = [], []
         self.config = SimpleNamespace(get=lambda: SimpleNamespace(
             properties=[SimpleNamespace(name=p) for p in self.props]))
-        self.data = SimpleNamespace(insert=self._insert, delete_by_id=self._delete)
+        self.data = SimpleNamespace(insert=self._insert, delete_by_id=self._delete,
+                                    delete_many=self._delete_many)
         self.aggregate = SimpleNamespace(over_all=self._over_all)
 
     def _insert(self, uuid, properties, vector):
@@ -141,18 +201,30 @@ class FakeCollection:
         self.deleted.append(uuid)
         self.objects.pop(uuid, None)
 
+    def _delete_many(self, where):
+        self.deleted_many.append(where)
+        if self.fail_cleanup:
+            raise RuntimeError("cleanup down")
+        for uuid in [u for u, o in self.objects.items() if _matches(o, where)]:
+            del self.objects[uuid]
+        if self.cleanup_takes_new:
+            uuid = next(u for u, o in self.objects.items()
+                        if o.get("ingest_id") == self.cleanup_takes_new)
+            del self.objects[uuid]
+
     def _over_all(self, filters, total_count):
-        assert filters.target == "doc_id" and total_count
+        assert total_count
         return SimpleNamespace(total_count=sum(
-            1 for o in self.objects.values() if o["doc_id"] == filters.value))
+            1 for o in self.objects.values() if _matches(o, filters)))
 
 
 class FakeWeaviate:
-    def __init__(self, exists=False, props=None, objects=None, lose_insert=False):
+    def __init__(self, exists=False, props=None, objects=None, lose_insert=False,
+                 fail_cleanup=False):
         self.created = []
         self.coll = FakeCollection(
             props if props is not None else [p for p, _ in pw.PROPERTIES],
-            dict(objects or {}), lose_insert)
+            dict(objects or {}), lose_insert, fail_cleanup)
         self._exists = exists
         self.collections = SimpleNamespace(exists=lambda n: self._exists,
                                            create=self._create, get=lambda n: self.coll)
@@ -339,7 +411,7 @@ def test_a_change_to_another_documents_pieces_rolls_back():
     with pytest.raises(pw.PieceWriteError) as e:
         _write(neo, wv)
     assert e.value.checks == ["other_documents"]
-    assert neo.nodes == other and not wv.coll.objects
+    assert [n["piece_id"] for n in neo.nodes] == ["ops.other_x"] and not wv.coll.objects
 
 
 def test_a_vector_row_that_was_not_stored_refuses_before_neo4j():
@@ -500,11 +572,92 @@ def _cypher_strings():
     return out
 
 
-def test_the_module_issues_no_delete_merge_remove_or_set_of_labels():
+def _is_cypher(value):
+    return isinstance(value, str) and re.search(r"\b(MATCH|CREATE|UNWIND|RETURN)\b", value)
+
+
+def _cypher_by_function():
+    """Each function's Cypher: its own literals, and the module constants it names."""
+    tree = ast.parse(Path(pw.__file__).read_text(encoding="utf-8"))
+    named = {}
+    for node in tree.body:
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)):
+            value = node.value
+            if isinstance(value, ast.Constant) and _is_cypher(value.value):
+                named[node.targets[0].id] = value.value
+    out = {}
+    for fn in tree.body:
+        if isinstance(fn, ast.FunctionDef):
+            out[fn.name] = [n.value for n in ast.walk(fn)
+                            if isinstance(n, ast.Constant) and _is_cypher(n.value)]
+            out[fn.name] += [named[n.id] for n in ast.walk(fn)
+                             if isinstance(n, ast.Name) and n.id in named]
+    return out
+
+
+def test_the_module_issues_no_merge_remove_call_or_set_of_labels():
     cypher = " ".join(_cypher_strings())
     assert "CREATE" in cypher and "MATCH" in cypher
-    for word in ("DELETE", "DETACH", "REMOVE", "MERGE", "CALL", "apoc"):
+    for word in ("MERGE", "REMOVE", "CALL", "apoc"):
         assert not re.search(rf"\b{word}\b", cypher), word
+
+
+def test_the_one_delete_is_the_replace_by_selected_element_ids():
+    deletes = [(fn, t) for fn, texts in _cypher_by_function().items() for t in texts
+               if re.search(r"\b(DELETE|DETACH)\b", t)]
+    assert len(deletes) == 1, deletes
+    fn, text = deletes[0]
+    assert fn == "_replace_in_transaction"
+    assert "MATCH (p:Piece {doc_id: $doc_id}) WHERE elementId(p) IN $ids" in text
+    # Module-level strings (outside any function) carry no delete either.
+    assert not [t for t in _cypher_strings() if re.search(r"\b(DELETE|DETACH)\b", t)
+                and t != text]
+
+
+# Every statement of the replace transaction, word for word (rev-a R2, R3). A
+# substring or a node pattern cannot see an OR that widens a WHERE.
+_PINNED = {
+    "_COUNT_DOCUMENT": "MATCH (p:Piece {doc_id: $doc_id}) RETURN count(p) AS n",
+    "_SELECT_OLD": "MATCH (p:Piece {doc_id: $doc_id}) "
+                   "RETURN elementId(p) AS id, labels(p) AS labels, p.written_by AS written_by",
+    "_CROSSING_EDGES": "MATCH (p:Piece {doc_id: $doc_id})-[r]-(o) "
+                       "WHERE NOT o:Piece OR o.doc_id <> $doc_id RETURN count(r) AS n",
+    "_DELETE_SELECTED": "MATCH (p:Piece {doc_id: $doc_id}) WHERE elementId(p) IN $ids "
+                        "DETACH DELETE p RETURN count(*) AS n",
+    "_OTHER_DOCUMENTS": "MATCH (p:Piece) WHERE p.doc_id <> $doc_id RETURN count(p) AS n",
+    "_PART_OF_EDGES": "MATCH (c:Piece {doc_id: $doc_id}) WHERE c.parent_id <> $doc_id "
+                      "MATCH (p:Piece {doc_id: $doc_id, piece_id: c.parent_id}) "
+                      "CREATE (c)-[:PART_OF]->(p) RETURN count(*) AS n",
+}
+_CREATE_NODES = re.compile(
+    r"UNWIND \$rows AS r CREATE \(p:Piece:[A-Z][A-Z0-9_]*\) SET p = r "
+    r"RETURN p\.kind AS kind, count\(p\) AS n")
+
+
+@pytest.mark.parametrize("name", sorted(_PINNED))
+def test_each_replace_statement_is_pinned_word_for_word(name):
+    assert getattr(pw, name) == _PINNED[name]
+
+
+def test_the_replace_transaction_names_its_statements_and_writes_no_other():
+    fn = next(f for f in ast.parse(Path(pw.__file__).read_text(encoding="utf-8")).body
+              if isinstance(f, ast.FunctionDef) and f.name == "_replace_in_transaction")
+    assert not [n.value for n in ast.walk(fn) if isinstance(n, ast.Constant)
+                and _is_cypher(n.value)], "an inline statement in the replace"
+    neo, wv = _seeded()
+    _replace(neo, wv)
+    issued = [q for q, _ in neo.transactions[-1].statements]
+    for q in issued:
+        assert q in _PINNED.values() or _CREATE_NODES.fullmatch(q), q
+    assert set(_PINNED.values()) <= set(issued)
+
+
+def test_the_create_path_has_no_delete_statement():
+    by_fn = _cypher_by_function()
+    for fn in ("_create_in_transaction", "_create_pieces", "write_new_document"):
+        assert by_fn.get(fn) is not None, fn
+        assert not any(re.search(r"\b(DELETE|DETACH)\b", t) for t in by_fn[fn]), fn
 
 
 def test_every_match_of_a_piece_is_scoped_to_the_document():
@@ -534,10 +687,20 @@ def test_every_node_pattern_after_a_match_is_a_piece_of_this_document():
     # double answers by substring and cannot tell. So every node pattern in
     # every MATCH carries :Piece and the document, or is the one stated
     # "every other document" count.
+    # The one exception is the replace's crossing-edge probe: it must reach
+    # the node at the far end of an edge from this document's pieces, and it
+    # only counts, writing nothing. It is allowed by its exact form.
+    probe = "(p:Piece {doc_id: $doc_id})-[r]-(o)"
+    probes = 0
     seen = 0
     for text in _cypher_strings():
         assert text.count("MATCH") == len(_match_clauses(text)), text
         for body, nxt, where in _match_clauses(text):
+            if body.strip() == probe and text == pw._CROSSING_EDGES:
+                assert not re.search(r"\b(CREATE|DELETE|SET|MERGE|REMOVE)\b", text), text
+                assert re.search(r"RETURN count\(r\) AS n$", text.strip()), text
+                probes += 1
+                continue
             nodes = re.findall(r"\(([^()]*)\)", body)
             assert nodes, text
             for node in nodes:
@@ -547,7 +710,7 @@ def test_every_node_pattern_after_a_match_is_a_piece_of_this_document():
                 var, props = m.group(1), m.group(2) or ""
                 stated_other = where.strip().startswith(f"{var}.doc_id <> $doc_id")
                 assert "doc_id: $doc_id" in props or stated_other, f"({node})"
-    assert seen >= 5
+    assert seen >= 8 and probes == 1
 
 
 def test_no_statement_names_a_uri():
@@ -710,3 +873,192 @@ class _Res:
 def pi_context():
     from dagster import build_asset_context
     return build_asset_context()
+
+
+# --------------------------------------------------------------------------- #
+# Replace (no caller; tests only while the re-ingest freeze stands)
+# --------------------------------------------------------------------------- #
+TEXT2 = TEXT.replace("   1. Check the log.\n", "")
+OTHER = "ops.other"
+
+
+def _seeded():
+    _, neo, wv = _write()
+    return neo, wv
+
+
+def _replace(neo, wv, rows=None, **kw):
+    args = dict(doc_id=DOC, domain="playbook", domain_label="PLAYBOOK",
+                ingest_id="run-2", embed=_embed)
+    args.update(kw)
+    return pw.replace_document(neo, wv, rows if rows is not None else _rows(TEXT2), **args)
+
+
+def _doc_nodes(neo, doc=DOC):
+    return [n for n in neo.nodes if n["doc_id"] == doc]
+
+
+def _doc_rows(wv, doc=DOC):
+    return {u: o for u, o in wv.coll.objects.items() if o["doc_id"] == doc}
+
+
+def _deletes(neo):
+    return [(q, p) for tx in neo.transactions for q, p in tx.statements if "DELETE" in q]
+
+
+def test_a_replace_swaps_every_piece_edge_and_vector_row_in_one_write():
+    neo, wv = _seeded()
+    old_ids = {n["_id"] for n in neo.nodes}
+    out = _replace(neo, wv)
+    assert out["deleted"] == 10 and out["pieces"] == 9 and out["edges"] == 8
+    assert out["by_kind"] == {"section": 3, "procedure": 1, "step": 2, "warning": 2, "term": 1}
+    assert out["vector_rows"] == 2 and out["vector_rows_deleted"] == 2
+    nodes = _doc_nodes(neo)
+    assert len(nodes) == 9 and not old_ids & {n["_id"] for n in nodes}
+    assert neo.edges == 8 and len(neo.transactions) == 2
+    rows = _doc_rows(wv)
+    assert len(rows) == 2 and {o["ingest_id"] for o in rows.values()} == {"run-2"}
+    assert all("Check the log" not in o["text"] for o in rows.values())
+
+
+def test_a_replace_leaves_another_documents_pieces_and_rows_alone():
+    neo, wv = _seeded()
+    _write(neo, wv, rows=_rows(doc_id=OTHER), doc_id=OTHER)
+    other_nodes = [dict(n) for n in _doc_nodes(neo, OTHER)]
+    other_rows = dict(_doc_rows(wv, OTHER))
+    _replace(neo, wv)
+    assert _doc_nodes(neo, OTHER) == other_nodes
+    assert _doc_rows(wv, OTHER) == other_rows
+    assert neo.edges == 8 + 9
+
+
+def test_the_delete_names_exactly_the_pieces_just_selected():
+    neo, wv = _seeded()
+    old_ids = sorted(n["_id"] for n in neo.nodes)
+    _replace(neo, wv)
+    (query, params), = _deletes(neo)
+    assert sorted(params["ids"]) == old_ids and params["doc_id"] == DOC
+
+
+def _refused(neo, wv, check):
+    before_nodes = [dict(n) for n in neo.nodes]
+    before_rows = dict(wv.coll.objects)
+    with pytest.raises(pw.PieceWriteError) as e:
+        _replace(neo, wv)
+    assert check in e.value.checks
+    assert neo.nodes == before_nodes, "the old pieces are untouched"
+    assert wv.coll.objects == before_rows, "the new rows are undone, the old kept"
+    assert not wv.coll.deleted_many
+    return e.value
+
+
+def _mark_one(neo, **change):
+    neo.nodes[3] = dict(neo.nodes[3], **change)
+
+
+@pytest.mark.parametrize("check,arrange", [
+    ("foreign_label", lambda neo: _mark_one(neo, _labels=("Piece", "PLAYBOOK", "Concept"))),
+    ("foreign_label", lambda neo: _mark_one(neo, _labels=("Piece", "MANUAL"))),
+    ("unowned", lambda neo: _mark_one(neo, written_by="someone-else")),
+    ("unowned", lambda neo: _mark_one(neo, written_by=None)),
+    ("crossing_edge", lambda neo: neo.tx_knobs.update(crossing=1)),
+])
+def test_a_piece_that_is_not_wholly_this_documents_refuses_before_any_delete(check, arrange):
+    neo, wv = _seeded()
+    arrange(neo)
+    err = _refused(neo, wv, check)
+    assert err.detail == "nothing is deleted"
+    assert not _deletes(neo)
+
+
+@pytest.mark.parametrize("check,knob,value", [
+    ("part_of_edges", "lose_edge", True),
+    ("deleted", "lose_delete", True),
+    ("old_pieces_remain", "lose_delete", True),
+    ("other_documents", "foreign_appears", True),
+    ("written_by_kind", "short_kind", "step"),
+])
+def test_a_failed_count_check_rolls_the_replace_back(check, knob, value):
+    neo, wv = _seeded()
+    neo.tx_knobs[knob] = value
+    err = _refused(neo, wv, check)
+    assert err.detail == "the transaction is rolled back"
+    assert neo.edges == 9
+
+
+def test_a_reused_ingest_id_is_refused_before_any_write():
+    neo, wv = _seeded()
+    before = dict(wv.coll.objects)
+    with pytest.raises(pw.PieceWriteError) as e:
+        _replace(neo, wv, ingest_id="run-1")
+    assert e.value.checks == ["ingest_id_reused"]
+    assert len(neo.transactions) == 1 and wv.coll.objects == before
+
+
+def test_an_embedding_failure_in_a_replace_writes_nothing():
+    neo, wv = _seeded()
+    before_nodes, before_rows = [dict(n) for n in neo.nodes], dict(wv.coll.objects)
+
+    def down(text):
+        raise ConnectionError("embedder down")
+
+    with pytest.raises(pw.PieceWriteError) as e:
+        _replace(neo, wv, embed=down)
+    assert e.value.checks == ["vector"]
+    assert neo.nodes == before_nodes and wv.coll.objects == before_rows
+    assert len(neo.transactions) == 1
+
+
+def test_a_refused_row_set_refuses_the_replace_before_any_write():
+    neo, wv = _seeded()
+    rows = _rows(TEXT2)
+    rows[0] = dict(rows[0], access_scope="")
+    before = dict(wv.coll.objects)
+    with pytest.raises(pw.PieceWriteError):
+        _replace(neo, wv, rows=rows)
+    assert len(neo.transactions) == 1 and wv.coll.objects == before
+
+
+def test_a_failed_cleanup_leaves_old_and_new_rows_never_a_gap():
+    neo, wv = _seeded()
+    wv.coll.fail_cleanup = True
+    with pytest.raises(pw.PieceWriteError) as e:
+        _replace(neo, wv)
+    assert e.value.checks == ["vector_cleanup"]
+    assert len(_doc_nodes(neo)) == 9                   # the pieces were replaced
+    assert sorted(o["ingest_id"] for o in _doc_rows(wv).values()) == [
+        "run-1", "run-1", "run-2", "run-2"]
+
+
+def test_a_cleanup_that_takes_a_new_row_is_refused_with_the_counts():
+    neo, wv = _seeded()
+    wv.coll.cleanup_takes_new = "run-2"
+    with pytest.raises(pw.PieceWriteError) as e:
+        _replace(neo, wv)
+    assert e.value.checks == ["vector_cleanup"]
+    assert "0 older rows remain, 1 of 2 new" in str(e.value)
+
+
+def test_the_cleanup_deletes_only_this_documents_other_ingests():
+    neo, wv = _seeded()
+    _replace(neo, wv)
+    (where,) = wv.coll.deleted_many
+    keep = {"doc_id": DOC, "ingest_id": "run-2"}
+    assert not _matches({"doc_id": OTHER, "ingest_id": "run-1"}, where)
+    assert not _matches(keep, where)
+    assert _matches({"doc_id": DOC, "ingest_id": "run-1"}, where)
+
+
+def test_a_replace_of_a_document_with_no_pieces_writes_it_whole():
+    neo, wv = FakeNeo4j(), FakeWeaviate()
+    out = _replace(neo, wv)
+    assert out["deleted"] == 0 and out["vector_rows_deleted"] == 0
+    assert len(_doc_nodes(neo)) == 9 and len(_doc_rows(wv)) == 2
+
+
+def test_nothing_under_doc_tools_calls_the_replace():
+    pkg = Path(pw.__file__).resolve().parents[1]
+    callers = [str(p.relative_to(pkg)) for p in pkg.rglob("*.py")
+               if p.name != "piece_writer.py"
+               and "replace_document" in p.read_text(encoding="utf-8", errors="replace")]
+    assert callers == []

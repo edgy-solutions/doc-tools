@@ -1,4 +1,4 @@
-"""Stores one document's pieces, create-only (contract
+"""Stores one document's pieces: create-only, and a replace with no caller (contract
 ``docs/contracts/playbook-structure.md`` sections 2, 3 and 7; architect rulings
 of 2026-12-28 on the piece writer).
 
@@ -19,22 +19,35 @@ What is written
 
 Create-only
 -----------
-A document that already has a piece in either store is REFUSED
-(``PiecesExistError``) and nothing is written. Replacing a document's pieces is
-a separate change, and it does not run while the re-ingest freeze stands.
+``write_new_document``: a document that already has a piece in either store is
+REFUSED (``PiecesExistError``) and nothing is written. This is the only writer
+the playbook asset calls.
 
-The one delete
---------------
+The create path's one delete
+----------------------------
 The Weaviate rows are inserted before the Neo4j transaction. If that
 transaction fails, the rows THIS CALL inserted are deleted by the uuids it
 minted, and nothing else: no filter, no other document, no older row.
 Without it a failed transaction would leave vector rows for a document with
 no pieces, and every later run would refuse that document.
 
+Replace (no caller)
+-------------------
+``replace_document`` replaces a document's pieces in one Neo4j transaction
+(``_replace_in_transaction``). NOTHING CALLS IT: re-ingest is frozen, and a
+test fails if any other module under ``doc_tools`` names it. The old pieces are
+selected by ``doc_id`` equality, refused unless every one carries only
+``:Piece`` and this domain's label, carries this module's owner stamp and has
+no edge to a node outside the document, then deleted by the element ids just
+selected; the count deleted, the count left, the new pieces by kind, their
+edges and the other documents' piece count are all checked before the commit.
+Its Weaviate side inserts the new rows first, under the new ``ingest_id``, and
+deletes the document's rows of every other ingest only after the commit, so a
+failure leaves duplicates for a time, never a gap.
+
 Not built here: tool mentions and their canonical nodes (``:Tool`` is already a
 uri-keyed label written by the S1000D path, so the canonical label needs its
-own ruling), a file narrowing its scope, the replace transaction, and the
-status-only update.
+own ruling), a file narrowing its scope, and the status-only update.
 """
 from __future__ import annotations
 
@@ -76,7 +89,7 @@ class PieceWriteError(RuntimeError):
     """
 
     def __init__(self, doc_id: str, checks: list[str], detail: str = ""):
-        self.doc_id, self.checks = doc_id, list(checks)
+        self.doc_id, self.checks, self.detail = doc_id, list(checks), detail
         super().__init__(f"{doc_id}: pieces refused ({', '.join(self.checks)})"
                          + (f": {detail}" if detail else ""))
 
@@ -264,10 +277,20 @@ def ensure_piece_collection(client, name: str = COLLECTION) -> None:
                               f"{name} exists without {len(missing)} piece properties")
 
 
-def _rows_in_collection(collection, doc_id: str) -> int:
+def _doc_filter(doc_id: str, ingest_id: Optional[str] = None, other_ingests: bool = False):
     from weaviate.classes.query import Filter
+    where = Filter.by_property("doc_id").equal(doc_id)
+    if ingest_id is not None:
+        by_ingest = Filter.by_property("ingest_id")
+        where = where & (by_ingest.not_equal(ingest_id) if other_ingests
+                         else by_ingest.equal(ingest_id))
+    return where
+
+
+def _rows_in_collection(collection, doc_id: str, ingest_id: Optional[str] = None,
+                        other_ingests: bool = False) -> int:
     result = collection.aggregate.over_all(
-        filters=Filter.by_property("doc_id").equal(doc_id), total_count=True)
+        filters=_doc_filter(doc_id, ingest_id, other_ingests), total_count=True)
     return int(result.total_count or 0)
 
 
@@ -276,28 +299,39 @@ def _count(tx, query: str, **params) -> int:
     return int(record["n"]) if record else 0
 
 
-def _create_in_transaction(tx, plan: dict) -> dict:
-    """Write one document's pieces inside one Neo4j transaction.
+_OTHER_DOCUMENTS = "MATCH (p:Piece) WHERE p.doc_id <> $doc_id RETURN count(p) AS n"
+# The replace's statements, each named so a test can pin it word for word: a
+# widened WHERE in the delete or in the crossing probe would pass a test that
+# reads a substring or a node pattern.
+_COUNT_DOCUMENT = "MATCH (p:Piece {doc_id: $doc_id}) RETURN count(p) AS n"
+_SELECT_OLD = (
+    "MATCH (p:Piece {doc_id: $doc_id}) "
+    "RETURN elementId(p) AS id, labels(p) AS labels, p.written_by AS written_by")
+_CROSSING_EDGES = (
+    "MATCH (p:Piece {doc_id: $doc_id})-[r]-(o) "
+    "WHERE NOT o:Piece OR o.doc_id <> $doc_id RETURN count(r) AS n")
+_DELETE_SELECTED = (
+    "MATCH (p:Piece {doc_id: $doc_id}) WHERE elementId(p) IN $ids "
+    "DETACH DELETE p RETURN count(*) AS n")
+_PART_OF_EDGES = (
+    "MATCH (c:Piece {doc_id: $doc_id}) WHERE c.parent_id <> $doc_id "
+    "MATCH (p:Piece {doc_id: $doc_id, piece_id: c.parent_id}) "
+    "CREATE (c)-[:PART_OF]->(p) RETURN count(*) AS n")
 
-    Raising rolls the whole transaction back, so the document gets every piece
-    or none. The counts are checked here, before the commit.
-    """
+
+def _create_pieces(tx, plan: dict) -> tuple[dict, int]:
+    """Create the planned nodes and their ``PART_OF`` edges; return what was made."""
     label = _domain_label(plan["domain_label"])
-    doc_id = plan["doc_id"]
-    if _count(tx, "MATCH (p:Piece {doc_id: $doc_id}) RETURN count(p) AS n", doc_id=doc_id):
-        raise PiecesExistError(doc_id, "neo4j")
-    others = "MATCH (p:Piece) WHERE p.doc_id <> $doc_id RETURN count(p) AS n"
-    others_before = _count(tx, others, doc_id=doc_id)
     made = tx.run(
         f"UNWIND $rows AS r CREATE (p:Piece:{label}) SET p = r "
         "RETURN p.kind AS kind, count(p) AS n", rows=plan["nodes"])
     written = {rec["kind"]: int(rec["n"]) for rec in made}
-    edges = _count(
-        tx,
-        "MATCH (c:Piece {doc_id: $doc_id}) WHERE c.parent_id <> $doc_id "
-        "MATCH (p:Piece {doc_id: $doc_id, piece_id: c.parent_id}) "
-        "CREATE (c)-[:PART_OF]->(p) RETURN count(*) AS n", doc_id=doc_id)
-    others_after = _count(tx, others, doc_id=doc_id)
+    edges = _count(tx, _PART_OF_EDGES, doc_id=plan["doc_id"])
+    return written, edges
+
+
+def _check_made(plan: dict, written: dict, edges: int, others_before: int,
+                others_after: int) -> list[str]:
     failed = []
     if written != plan["planned_by_kind"]:
         failed.append("written_by_kind")
@@ -305,23 +339,69 @@ def _create_in_transaction(tx, plan: dict) -> dict:
         failed.append("part_of_edges")
     if others_after != others_before:
         failed.append("other_documents")
+    return failed
+
+
+def _create_in_transaction(tx, plan: dict) -> dict:
+    """Write one document's pieces inside one Neo4j transaction.
+
+    Raising rolls the whole transaction back, so the document gets every piece
+    or none. The counts are checked here, before the commit.
+    """
+    doc_id = plan["doc_id"]
+    if _count(tx, "MATCH (p:Piece {doc_id: $doc_id}) RETURN count(p) AS n", doc_id=doc_id):
+        raise PiecesExistError(doc_id, "neo4j")
+    others_before = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
+    written, edges = _create_pieces(tx, plan)
+    others_after = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
+    failed = _check_made(plan, written, edges, others_before, others_after)
     if failed:
         raise PieceWriteError(doc_id, failed, "the transaction is rolled back")
     return {"by_kind": written, "edges": edges}
 
 
-def write_new_document(neo4j_client, weaviate_client, rows: list[dict], *,
-                       doc_id: str, domain: str, domain_label: str, ingest_id: str,
-                       collection: str = COLLECTION,
-                       embed: Optional[Callable[[str], list]] = None) -> dict:
-    """Write a document that has no pieces yet. Returns the counts written.
+def _replace_in_transaction(tx, plan: dict) -> dict:
+    """Replace one document's pieces inside one Neo4j transaction.
 
-    Order: check the rows, build and embed every vector row (no write yet),
-    refuse if either store already holds the document, insert the vector rows
-    and count them, then write the nodes in one transaction. Raises
-    ``PiecesExistError`` or ``PieceWriteError``; on a raise after the vector
-    insert, the rows this call inserted are deleted by their uuids.
+    The old pieces are selected by ``doc_id`` equality and the owner stamp,
+    and refused unless every one is a piece of this document and nothing else:
+    only ``:Piece`` and this domain's label, written by this module, and with
+    no edge to or from a node outside the document. Only then are they deleted,
+    by the element ids just selected, and the new pieces created. A failed
+    refusal or count check raises, and the transaction is rolled back.
     """
+    doc_id = plan["doc_id"]
+    label = _domain_label(plan["domain_label"])
+    old = list(tx.run(_SELECT_OLD, doc_id=doc_id))
+    failed = []
+    if any(set(rec["labels"]) - {"Piece", label} for rec in old):
+        failed.append("foreign_label")
+    if any(rec["written_by"] != WRITTEN_BY for rec in old):
+        failed.append("unowned")
+    crossing = _count(tx, _CROSSING_EDGES, doc_id=doc_id)
+    if crossing:
+        failed.append("crossing_edge")
+    if failed:
+        raise PieceWriteError(doc_id, failed, "nothing is deleted")
+    others_before = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
+    ids = [rec["id"] for rec in old]
+    deleted = _count(tx, _DELETE_SELECTED, doc_id=doc_id, ids=ids)
+    remaining = _count(tx, _COUNT_DOCUMENT, doc_id=doc_id)
+    written, edges = _create_pieces(tx, plan)
+    others_after = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
+    failed = _check_made(plan, written, edges, others_before, others_after)
+    if deleted != len(ids):
+        failed.append("deleted")
+    if remaining:
+        failed.append("old_pieces_remain")
+    if failed:
+        raise PieceWriteError(doc_id, failed, "the transaction is rolled back")
+    return {"by_kind": written, "edges": edges, "deleted": deleted}
+
+
+def _prepare(rows: list[dict], *, doc_id: str, domain: str, domain_label: str,
+             ingest_id: str, embed) -> tuple[dict, list, list]:
+    """Check the rows and embed every vector row. Writes nothing."""
     if embed is None:
         from doc_tools.utils.embed import embed_document as embed
     _domain_label(domain_label)
@@ -338,14 +418,58 @@ def write_new_document(neo4j_client, weaviate_client, rows: list[dict], *,
         if not vector:
             raise PieceWriteError(doc_id, ["vector"], "a row has no vector")
         vectors.append(vector)
-
     planned_by_kind: dict[str, int] = {}
     for n in nodes:
         planned_by_kind[n["kind"]] = planned_by_kind.get(n["kind"], 0) + 1
     plan = {"doc_id": doc_id, "domain_label": domain_label, "nodes": nodes,
             "planned_by_kind": planned_by_kind,
             "planned_edges": sum(1 for n in nodes if n["parent_id"] != doc_id)}
+    return plan, vrows, vectors
 
+
+def _insert_rows(coll, doc_id: str, vrows: list, vectors: list, inserted: list,
+                 ingest_id: str) -> None:
+    for row, vector in zip(vrows, vectors):
+        uuid = row_uuid(row)
+        coll.data.insert(uuid=uuid, properties=row, vector=vector)
+        inserted.append(uuid)
+    stored = _rows_in_collection(coll, doc_id, ingest_id)
+    if stored != len(vrows):
+        raise PieceWriteError(doc_id, ["vector_count"],
+                              f"{len(vrows)} inserted, {stored} stored")
+
+
+def _undo_and_raise(e: BaseException, coll, doc_id: str, inserted: list) -> None:
+    undone = _undo(coll, inserted)
+    if undone != len(inserted) and isinstance(e, Exception):
+        raise PieceWriteError(
+            doc_id, [*getattr(e, "checks", [type(e).__name__]), "undo"],
+            f"{len(inserted)} vector rows inserted, {undone} deleted") from e
+    raise e
+
+
+def _review_counts(nodes: list[dict]) -> dict:
+    review: dict[str, int] = {}
+    for n in nodes:
+        review[n["review_status"]] = review.get(n["review_status"], 0) + 1
+    return review
+
+
+def write_new_document(neo4j_client, weaviate_client, rows: list[dict], *,
+                       doc_id: str, domain: str, domain_label: str, ingest_id: str,
+                       collection: str = COLLECTION,
+                       embed: Optional[Callable[[str], list]] = None) -> dict:
+    """Write a document that has no pieces yet. Returns the counts written.
+
+    Order: check the rows, build and embed every vector row (no write yet),
+    refuse if either store already holds the document, insert the vector rows
+    and count them, then write the nodes in one transaction. Raises
+    ``PiecesExistError`` or ``PieceWriteError``; on a raise after the vector
+    insert, the rows this call inserted are deleted by their uuids.
+    """
+    plan, vrows, vectors = _prepare(rows, doc_id=doc_id, domain=domain,
+                                    domain_label=domain_label, ingest_id=ingest_id,
+                                    embed=embed)
     ensure_piece_collection(weaviate_client, collection)
     coll = weaviate_client.collections.get(collection)
     if _rows_in_collection(coll, doc_id):
@@ -355,29 +479,64 @@ def write_new_document(neo4j_client, weaviate_client, rows: list[dict], *,
 
     inserted: list[str] = []
     try:
-        for row, vector in zip(vrows, vectors):
-            uuid = row_uuid(row)
-            coll.data.insert(uuid=uuid, properties=row, vector=vector)
-            inserted.append(uuid)
-        stored = _rows_in_collection(coll, doc_id)
-        if stored != len(vrows):
-            raise PieceWriteError(doc_id, ["vector_count"],
-                                  f"{len(vrows)} inserted, {stored} stored")
+        _insert_rows(coll, doc_id, vrows, vectors, inserted, ingest_id)
         written = neo4j_client.execute_write(lambda tx: _create_in_transaction(tx, plan))
     except BaseException as e:
-        undone = _undo(coll, inserted)
-        if undone != len(inserted) and isinstance(e, Exception):
-            raise PieceWriteError(
-                doc_id, [*getattr(e, "checks", [type(e).__name__]), "undo"],
-                f"{len(inserted)} vector rows inserted, {undone} deleted") from e
-        raise
+        _undo_and_raise(e, coll, doc_id, inserted)
 
-    review: dict[str, int] = {}
-    for n in nodes:
-        review[n["review_status"]] = review.get(n["review_status"], 0) + 1
-    return {"pieces": len(nodes), "by_kind": written["by_kind"],
+    return {"pieces": len(plan["nodes"]), "by_kind": written["by_kind"],
             "edges": written["edges"], "vector_rows": len(vrows),
-            "review": review}
+            "review": _review_counts(plan["nodes"])}
+
+
+def replace_document(neo4j_client, weaviate_client, rows: list[dict], *,
+                     doc_id: str, domain: str, domain_label: str, ingest_id: str,
+                     collection: str = COLLECTION,
+                     embed: Optional[Callable[[str], list]] = None) -> dict:
+    """Replace a document's pieces with ``rows`` (contract section 7).
+
+    NOT CALLED ANYWHERE. Re-ingest is frozen; this function exists to be
+    reviewed and tested, and a test fails if any module under ``doc_tools``
+    other than this one names it.
+
+    Order: check and embed (no write); insert the new vector rows under the
+    new ``ingest_id`` and count them; replace the nodes in one transaction
+    (``_replace_in_transaction``); then delete this document's vector rows of
+    every OTHER ingest and count what is left. A failure before the commit
+    deletes the rows this call inserted, by their uuids. A failure in the last
+    step leaves old and new rows side by side, never a gap, and is raised with
+    the counts.
+    """
+    plan, vrows, vectors = _prepare(rows, doc_id=doc_id, domain=domain,
+                                    domain_label=domain_label, ingest_id=ingest_id,
+                                    embed=embed)
+    ensure_piece_collection(weaviate_client, collection)
+    coll = weaviate_client.collections.get(collection)
+    if _rows_in_collection(coll, doc_id, ingest_id):
+        raise PieceWriteError(doc_id, ["ingest_id_reused"])
+
+    inserted: list[str] = []
+    try:
+        _insert_rows(coll, doc_id, vrows, vectors, inserted, ingest_id)
+        written = neo4j_client.execute_write(lambda tx: _replace_in_transaction(tx, plan))
+    except BaseException as e:
+        _undo_and_raise(e, coll, doc_id, inserted)
+
+    stale_before = _rows_in_collection(coll, doc_id, ingest_id, other_ingests=True)
+    try:
+        coll.data.delete_many(where=_doc_filter(doc_id, ingest_id, other_ingests=True))
+    except Exception as e:
+        raise PieceWriteError(doc_id, ["vector_cleanup"],
+                              f"{stale_before} older rows not deleted: {type(e).__name__}") from e
+    stale_after = _rows_in_collection(coll, doc_id, ingest_id, other_ingests=True)
+    current = _rows_in_collection(coll, doc_id, ingest_id)
+    if stale_after or current != len(vrows):
+        raise PieceWriteError(doc_id, ["vector_cleanup"],
+                              f"{stale_after} older rows remain, {current} of {len(vrows)} new")
+    return {"pieces": len(plan["nodes"]), "by_kind": written["by_kind"],
+            "edges": written["edges"], "deleted": written["deleted"],
+            "vector_rows": len(vrows), "vector_rows_deleted": stale_before,
+            "review": _review_counts(plan["nodes"])}
 
 
 def _count_existing(neo4j_client, doc_id: str) -> int:

@@ -380,7 +380,7 @@ BOUNDED: dict[Key, Entry] = {
     ("utils/concept_identity.py", "<module>", "CONCEPT_ID_CONSTRAINT"):
         Entry("constant", "",
               "module constant: a string literal assigned at module level"),
-    ("utils/piece_writer.py", "_create_in_transaction", "label"):
+    ("utils/piece_writer.py", "_create_pieces", "label"):
         Entry("validated", "_domain_label",
               "bound from piece_writer._domain_label(), which matches ^[A-Z][A-Z0-9_]*$ and raises otherwise"),
 }
