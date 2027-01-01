@@ -8,6 +8,13 @@ glossary are found by a model in the contract and are NOT built here.
 
 What a rule finds
 -----------------
+* **Ids**: a section keeps the chunker's id. A procedure, step, warning or
+  term id is its section's id plus a suffix (``__procedure``,
+  ``__step-001``, ``__warning-001``, ``__term-001``). A heading can slug to
+  the same text -- a subsection titled "Procedure" -- so a derived id that a
+  section or an earlier piece already holds takes ``_2``, ``_3``... rather
+  than the document being refused for an id used twice. Only such a document
+  gets a suffix; every other id is as before.
 * **Section**: every heading the chunker places (``md_chunks.layout``), with
   the lines it owns up to the next heading of any level. Text before the first
   heading, and a file with no heading, are sections too; they take the section
@@ -394,6 +401,19 @@ def _extract(text: str, doc_id: str, title: Optional[str]) -> list[Piece]:
     headings = frozenset(i for n in layout(text, doc_id)
                          for i in range(n.heading.line, n.heading.body_start))
     pieces: list[Piece] = []
+    sections = _sections(text, doc_id, title, scanned)
+    taken = {section["id"] for section in sections}
+
+    def fresh(base: str) -> str:
+        """``base``, or ``base_2``, ``base_3``... if a section or an earlier
+        piece already holds it. A heading can slug to a derived suffix: a
+        subsection titled "Procedure" has the id its parent's procedure would
+        have, "Warning 001" the id of its parent's first warning."""
+        minted, n = base, 2
+        while minted in taken:
+            minted, n = f"{base}_{n}", n + 1
+        taken.add(minted)
+        return minted
 
     def piece(kind: str, piece_id: str, parent: str, section: dict,
               first: int, last: int, attrs: dict, body: Optional[str] = None) -> Piece:
@@ -406,7 +426,7 @@ def _extract(text: str, doc_id: str, title: Optional[str]) -> list[Piece]:
         pieces.append(made)
         return made
 
-    for section in _sections(text, doc_id, title, scanned):
+    for section in sections:
         span = _trim(scanned, section["first"], section["end"])
         if span is None:
             continue
@@ -419,7 +439,7 @@ def _extract(text: str, doc_id: str, title: Optional[str]) -> list[Piece]:
         found = _walk(scanned, body_first, section["end"], glossary, headings)
 
         steps = [f for f in found if f.kind == "step"]
-        procedure_id = f"{sid}__procedure"
+        procedure_id = fresh(f"{sid}__procedure") if steps else ""
         if steps:
             piece("procedure", procedure_id, sid, section, span[0], span[1],
                   {"step_count": len(steps)})
@@ -428,7 +448,7 @@ def _extract(text: str, doc_id: str, title: Optional[str]) -> list[Piece]:
         for item in found:
             body = _text_of(scanned, item)
             if item.kind == "step":
-                ids[id(item)] = step_id(procedure_id, item.attrs["path"])
+                ids[id(item)] = fresh(step_id(procedure_id, item.attrs["path"]))
                 parent = ids[id(item.parent)] if item.parent is not None else procedure_id
                 piece("step", ids[id(item)], parent, section,
                       item.first, item.last, dict(item.attrs), body)
@@ -442,10 +462,10 @@ def _extract(text: str, doc_id: str, title: Optional[str]) -> list[Piece]:
                     parent, on = procedure_id, "procedure"
                 else:
                     parent, on = sid, "section"
-                piece("warning", f"{sid}__warning-{number:03d}", parent, section,
+                piece("warning", fresh(f"{sid}__warning-{number:03d}"), parent, section,
                       item.first, item.last, {**item.attrs, "attached_to": on}, body)
             else:
-                piece("term", f"{sid}__term-{number:03d}", sid, section,
+                piece("term", fresh(f"{sid}__term-{number:03d}"), sid, section,
                       item.first, item.last,
                       {**item.attrs, "definition": "\n".join([item.rest, *item.tail])}, body)
     return pieces
