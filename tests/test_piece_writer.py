@@ -58,20 +58,43 @@ class FakeTx:
     """
 
     def __init__(self, store, lose_edge=False, foreign_appears=False, race=False,
-                 crossing=0, lose_delete=False, short_kind=None):
+                 crossing=0, lose_delete=False, lose_set=False, short_kind=None):
         self.store, self.lose_edge = store, lose_edge
         self.short_kind = short_kind
         self.foreign_appears, self.race = foreign_appears, race
-        self.crossing, self.lose_delete = crossing, lose_delete
+        self.crossing, self.lose_delete, self.lose_set = crossing, lose_delete, lose_set
         self.statements = []
 
     def _live(self):
-        gone = set(self.store.pending_deleted)
-        return [x for x in self.store.nodes if x["_id"] not in gone] + self.store.pending
+        gone, sets = set(self.store.pending_deleted), self.store.pending_set
+        return [dict(x, review_status=sets[x["_id"]]) if x["_id"] in sets else x
+                for x in self.store.nodes if x["_id"] not in gone] + self.store.pending
+
+    def _decided(self, params):
+        live = self._live()
+        for d in params["decisions"]:
+            for x in live:
+                if (x["doc_id"], x["piece_id"], x.get("text_sha256")) == (
+                        params["doc_id"], d["piece_id"], d["text_sha256"]):
+                    yield d, x
 
     def run(self, query, **params):
         self.statements.append((query, params))
         doc = params.get("doc_id")
+        if query.startswith("UNWIND $decisions AS d MATCH") and "SET " not in query:
+            return _Result([{"piece_id": x["piece_id"], "review_status": x["review_status"],
+                             "written_by": x.get("written_by")}
+                            for _, x in self._decided(params)])
+        if query.startswith("UNWIND $decisions AS d MATCH"):
+            hits = list(self._decided(params))
+            if self.lose_set:
+                hits = hits[1:]
+            for d, x in hits:
+                self.store.pending_set[x["_id"]] = d["review_status"]
+            return _Result([{"n": len(hits)}])
+        if query.startswith("MATCH (p:Piece {doc_id: $doc_id}) RETURN p.piece_id"):
+            return _Result([{"piece_id": x["piece_id"], "review_status": x["review_status"]}
+                            for x in self._live() if x["doc_id"] == doc])
         if query.startswith("MATCH (p:Piece {doc_id: $doc_id}) RETURN count"):
             n = len([x for x in self._live() if x["doc_id"] == doc]) + (1 if self.race else 0)
             return _Result([{"n": n}])
@@ -141,6 +164,7 @@ class FakeNeo4j:
 
     def _reset(self):
         self.pending, self.pending_edges, self.pending_deleted = [], {}, []
+        self.pending_set = {}
 
     def execute_query(self, query, params=None):
         self.queries.append((query, params or {}))
@@ -160,7 +184,9 @@ class FakeNeo4j:
         gone = set(self.pending_deleted)                 # committed
         for doc in {x["doc_id"] for x in self.nodes if x["_id"] in gone}:
             self.edges_by_doc.pop(doc, None)
-        self.nodes = [x for x in self.nodes if x["_id"] not in gone] + self.pending
+        sets = self.pending_set
+        self.nodes = [dict(x, review_status=sets[x["_id"]]) if x["_id"] in sets else x
+                      for x in self.nodes if x["_id"] not in gone] + self.pending
         self.edges_by_doc.update(self.pending_edges)
         self._reset()
         return result
@@ -183,11 +209,13 @@ class FakeCollection:
         self.props, self.objects, self.lose_insert = props, objects, lose_insert
         self.fail_cleanup = fail_cleanup
         self.cleanup_takes_new = cleanup_takes_new   # an ingest id: also take one of its rows
-        self.deleted, self.deleted_many = [], []
+        self.deleted, self.deleted_many, self.updated = [], [], []
+        self.fail_update = self.lose_update = self.strip_vector_on_update = False
+        self.query = SimpleNamespace(fetch_objects=self._fetch)
         self.config = SimpleNamespace(get=lambda: SimpleNamespace(
             properties=[SimpleNamespace(name=p) for p in self.props]))
         self.data = SimpleNamespace(insert=self._insert, delete_by_id=self._delete,
-                                    delete_many=self._delete_many)
+                                    delete_many=self._delete_many, update=self._update)
         self.aggregate = SimpleNamespace(over_all=self._over_all)
 
     def _insert(self, uuid, properties, vector):
@@ -211,6 +239,27 @@ class FakeCollection:
             uuid = next(u for u, o in self.objects.items()
                         if o.get("ingest_id") == self.cleanup_takes_new)
             del self.objects[uuid]
+
+    def _update(self, uuid, properties):
+        """A PATCH: it merges properties into an existing object, never creates one."""
+        uuid = str(uuid)
+        if uuid not in self.objects:
+            raise AssertionError("update of a missing object")
+        if self.fail_update and self.updated:
+            raise RuntimeError("update down")
+        self.updated.append((uuid, dict(properties)))
+        if self.lose_update:
+            return
+        self.objects[uuid].update(properties)
+        if self.strip_vector_on_update:
+            self.objects[uuid]["_vector"] = None
+
+    def _fetch(self, filters, limit, return_properties, include_vector):
+        hits = [(u, o) for u, o in self.objects.items() if _matches(o, filters)][:limit]
+        return SimpleNamespace(objects=[SimpleNamespace(
+            uuid=u, properties={k: o.get(k) for k in return_properties},
+            vector={"default": o.get("_vector")} if include_vector and o.get("_vector") else {})
+            for u, o in hits])
 
     def _over_all(self, filters, total_count):
         assert total_count
@@ -562,10 +611,24 @@ def test_an_unreviewed_piece_is_written_not_hidden():
 # --------------------------------------------------------------------------- #
 # The statements themselves: create-only and scoped to one document
 # --------------------------------------------------------------------------- #
+def _docstrings(tree):
+    """The docstring constants, which are prose, not statements."""
+    out = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+                out.add(id(first.value))
+    return out
+
+
 def _cypher_strings():
     tree = ast.parse(Path(pw.__file__).read_text(encoding="utf-8"))
+    prose = _docstrings(tree)
     out = []
     for node in ast.walk(tree):
+        if id(node) in prose:
+            continue
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             if re.search(r"\b(MATCH|CREATE|UNWIND|RETURN)\b", node.value):
                 out.append(node.value)
@@ -579,6 +642,7 @@ def _is_cypher(value):
 def _cypher_by_function():
     """Each function's Cypher: its own literals, and the module constants it names."""
     tree = ast.parse(Path(pw.__file__).read_text(encoding="utf-8"))
+    prose = _docstrings(tree)
     named = {}
     for node in tree.body:
         if (isinstance(node, ast.Assign) and len(node.targets) == 1
@@ -590,9 +654,11 @@ def _cypher_by_function():
     for fn in tree.body:
         if isinstance(fn, ast.FunctionDef):
             out[fn.name] = [n.value for n in ast.walk(fn)
-                            if isinstance(n, ast.Constant) and _is_cypher(n.value)]
-            out[fn.name] += [named[n.id] for n in ast.walk(fn)
-                             if isinstance(n, ast.Name) and n.id in named]
+                            if isinstance(n, ast.Constant) and _is_cypher(n.value)
+                            and id(n) not in prose]
+            names = dict.fromkeys(n.id for n in ast.walk(fn)
+                                  if isinstance(n, ast.Name) and n.id in named)
+            out[fn.name] += [named[name] for name in names]
     return out
 
 
@@ -1061,4 +1127,236 @@ def test_nothing_under_doc_tools_calls_the_replace():
     callers = [str(p.relative_to(pkg)) for p in pkg.rglob("*.py")
                if p.name != "piece_writer.py"
                and "replace_document" in p.read_text(encoding="utf-8", errors="replace")]
+    assert callers == []
+
+
+# --------------------------------------------------------------------------- #
+# Status-only update (no caller yet)
+# --------------------------------------------------------------------------- #
+def _review_seeded(term=False, neo=None, wv=None, doc_id=DOC):
+    rows = _rows(doc_id=doc_id)
+    for r in rows:
+        if r["kind"] == "step" or (term and r["kind"] == "term"):
+            r.update(review_required=True, review_status="unreviewed")
+    _, neo, wv = _write(neo, wv, rows=rows, doc_id=doc_id)
+    return neo, wv
+
+
+def _decide(neo, kind, status, doc_id=DOC, **change):
+    return [dict({"doc_id": doc_id, "piece_id": n["piece_id"],
+                  "text_sha256": n["text_sha256"], "status": status,
+                  "reviewer_role": "ops", "seq": 1}, **change)
+            for n in neo.nodes if n["kind"] == kind and n["doc_id"] == doc_id]
+
+
+def _update(neo, wv, decisions, **kw):
+    return pw.update_review_status(neo, wv, decisions, doc_id=kw.pop("doc_id", DOC), **kw)
+
+
+def _row(wv, kind, doc_id=DOC):
+    return next(o for o in wv.coll.objects.values()
+                if o["kind"] == kind and o["doc_id"] == doc_id)
+
+
+def _snapshot(neo, wv):
+    return [dict(n) for n in neo.nodes], {u: dict(o) for u, o in wv.coll.objects.items()}
+
+
+def test_approving_every_step_reaches_the_pieces_and_the_procedure_row():
+    neo, wv = _review_seeded()
+    ids, uuids = [n["_id"] for n in neo.nodes], set(wv.coll.objects)
+    assert _row(wv, "procedure")["review_status"] == "unreviewed"
+    out = _update(neo, wv, _decide(neo, "step", "approved"))
+    assert out == {"updated": 3, "vector_rows": 1, "vector_rows_changed": 1}
+    assert {n["review_status"] for n in neo.nodes if n["kind"] == "step"} == {"approved"}
+    assert _row(wv, "procedure")["review_status"] == "approved"
+    assert _row(wv, "term")["review_status"] == pw.NOT_REQUIRED
+    assert [n["_id"] for n in neo.nodes] == ids and set(wv.coll.objects) == uuids
+    assert [list(p) for _, p in wv.coll.updated] == [["review_status"]]
+
+
+def test_one_rejected_step_rejects_the_row():
+    neo, wv = _review_seeded()
+    _update(neo, wv, _decide(neo, "step", "rejected")[:1])
+    assert _row(wv, "procedure")["review_status"] == "rejected"
+
+
+def test_a_row_whose_roll_up_does_not_move_is_not_patched():
+    neo, wv = _review_seeded()
+    out = _update(neo, wv, _decide(neo, "step", "approved")[:1])
+    assert out["vector_rows_changed"] == 0 and not wv.coll.updated
+    assert _row(wv, "procedure")["review_status"] == "unreviewed"
+
+
+def test_the_same_decisions_twice_change_nothing_the_second_time():
+    neo, wv = _review_seeded()
+    _update(neo, wv, _decide(neo, "step", "approved"))
+    before = _snapshot(neo, wv)
+    out = _update(neo, wv, _decide(neo, "step", "approved"))
+    assert out["updated"] == 3 and out["vector_rows_changed"] == 0
+    assert _snapshot(neo, wv) == before
+
+
+def _refused_update(neo, wv, decisions, check, **kw):
+    before = _snapshot(neo, wv)
+    with pytest.raises(pw.PieceWriteError) as e:
+        _update(neo, wv, decisions, **kw)
+    assert check in e.value.checks
+    assert _snapshot(neo, wv) == before and not wv.coll.updated
+    return e.value
+
+
+def test_a_decision_about_text_the_piece_no_longer_has_refuses_the_update():
+    neo, wv = _review_seeded()
+    decisions = _decide(neo, "step", "approved")
+    decisions[1]["text_sha256"] = hashlib.sha256(b"older text").hexdigest()
+    err = _refused_update(neo, wv, decisions, "unmatched")
+    assert err.detail == "nothing is updated"
+
+
+def test_a_piece_without_the_owner_stamp_refuses_the_update():
+    neo, wv = _review_seeded()
+    i = next(i for i, n in enumerate(neo.nodes) if n["kind"] == "step")
+    neo.nodes[i] = dict(neo.nodes[i], written_by="someone-else")
+    _refused_update(neo, wv, _decide(neo, "step", "approved"), "unowned")
+
+
+def test_a_piece_that_needs_no_review_takes_no_decision():
+    neo, wv = _review_seeded()
+    _refused_update(neo, wv, _decide(neo, "warning", "approved"), "not_reviewable")
+
+
+def test_a_lost_set_rolls_the_update_back():
+    neo, wv = _review_seeded()
+    neo.tx_knobs["lose_set"] = True
+    err = _refused_update(neo, wv, _decide(neo, "step", "approved"), "updated")
+    assert err.detail == "the transaction is rolled back"
+
+
+def test_a_document_with_rows_from_two_ingests_is_refused_before_any_write():
+    neo, wv = _review_seeded()
+    wv.coll.objects["stale"] = dict(_row(wv, "term"), ingest_id="run-0", _vector=[1.0])
+    _refused_update(neo, wv, _decide(neo, "step", "approved"), "mixed_ingests")
+    assert len(neo.transactions) == 1
+
+
+def test_a_row_that_names_a_piece_neo4j_does_not_hold_is_refused_and_rolled_back():
+    neo, wv = _review_seeded()
+    row = _row(wv, "procedure")
+    held = {n["piece_id"] for n in neo.nodes}
+    row["piece_ids"] = list(row["piece_ids"]) + [DOC + "#step-999"]
+    assert DOC + "#step-999" not in held
+    err = _refused_update(neo, wv, _decide(neo, "step", "approved"), "vector_rows")
+    assert err.detail == "the transaction is rolled back"
+    assert {n["review_status"] for n in neo.nodes if n["kind"] == "step"} == {"unreviewed"}
+
+
+def _good(neo):
+    return _decide(neo, "step", "approved")[:1]
+
+
+@pytest.mark.parametrize("check,mutate", [
+    ("empty", lambda ds: []),
+    ("piece_id_unique", lambda ds: ds + ds),
+    ("doc_id", lambda ds: [dict(ds[0], doc_id="ops.other")]),
+    ("piece_id_prefix", lambda ds: [dict(ds[0], piece_id="other_x")]),
+    ("piece_id_prefix", lambda ds: [dict(ds[0], piece_id=DOC)]),
+    ("text_hash", lambda ds: [dict(ds[0], text_sha256="abc")]),
+    ("text_hash", lambda ds: [dict(ds[0], text_sha256=None)]),
+    ("review", lambda ds: [dict(ds[0], status=pw.NOT_REQUIRED)]),
+    ("review", lambda ds: [dict(ds[0], status="maybe")]),
+])
+def test_each_decision_check_refuses_by_name_before_any_write(check, mutate):
+    neo, wv = _review_seeded()
+    _refused_update(neo, wv, mutate(_good(neo)), check)
+    assert len(neo.transactions) == 1
+
+
+def test_a_failed_row_patch_is_reported_and_a_second_run_repairs_it():
+    neo, wv = _review_seeded(term=True)
+    decisions = _decide(neo, "step", "approved") + _decide(neo, "term", "rejected")
+    wv.coll.fail_update = True
+    with pytest.raises(pw.PieceWriteError) as e:
+        _update(neo, wv, decisions)
+    assert e.value.checks == ["vector_status"] and "1 of 2 rows set" in str(e.value)
+    assert {n["review_status"] for n in neo.nodes if n["kind"] == "term"} == {"rejected"}
+    wv.coll.fail_update = False
+    out = _update(neo, wv, decisions)
+    assert out["vector_rows"] == 2 and out["vector_rows_changed"] == 1
+    assert _row(wv, "procedure")["review_status"] == "approved"
+    assert _row(wv, "term")["review_status"] == "rejected"
+
+
+def test_a_patch_that_did_not_land_is_caught_on_the_read_back():
+    neo, wv = _review_seeded()
+    wv.coll.lose_update = True
+    with pytest.raises(pw.PieceWriteError) as e:
+        _update(neo, wv, _decide(neo, "step", "approved"))
+    assert e.value.checks == ["vector_status"]
+
+
+def test_a_patch_that_strips_the_vector_is_caught():
+    neo, wv = _review_seeded()
+    wv.coll.strip_vector_on_update = True
+    with pytest.raises(pw.PieceWriteError) as e:
+        _update(neo, wv, _decide(neo, "step", "approved"))
+    assert e.value.checks == ["vector_lost"]
+
+
+def test_an_update_leaves_another_documents_pieces_and_rows_alone():
+    neo, wv = _review_seeded()
+    _review_seeded(neo=neo, wv=wv, doc_id=OTHER)
+    other = ([dict(n) for n in neo.nodes if n["doc_id"] == OTHER],
+             {u: dict(o) for u, o in wv.coll.objects.items() if o["doc_id"] == OTHER})
+    _update(neo, wv, _decide(neo, "step", "rejected"))
+    assert ([dict(n) for n in neo.nodes if n["doc_id"] == OTHER],
+            {u: dict(o) for u, o in wv.coll.objects.items() if o["doc_id"] == OTHER}) == other
+    assert _row(wv, "procedure", OTHER)["review_status"] == "unreviewed"
+
+
+_STATUS_PATH = ("decision_rows", "_status_in_transaction", "_fetch_rows", "_has_vector",
+                "update_review_status")
+
+
+def test_the_status_path_never_creates_or_deletes_in_neo4j():
+    by_fn = _cypher_by_function()
+    texts = [t for fn in _STATUS_PATH for t in by_fn.get(fn, [])]
+    # four literals, and the other-documents count the path names as a constant
+    assert len(texts) == 5
+    assert pw._OTHER_DOCUMENTS in texts
+    for t in texts:
+        for word in ("CREATE", "DELETE", "DETACH", "MERGE", "REMOVE"):
+            assert not re.search(rf"\b{word}\b", t), (word, t)
+    sets = [t for t in texts if re.search(r"\bSET\b", t)]
+    assert len(sets) == 1
+    assert re.findall(r"\bSET\b[^R]*", sets[0]) == ["SET p.review_status = d.review_status "]
+
+
+def test_every_decision_statement_is_keyed_on_piece_and_text_hash():
+    # The double matches by parameters, so the key in the statement text is sealed here.
+    texts = _cypher_by_function()["_status_in_transaction"]
+    decided = [t for t in texts if "$decisions" in t]
+    assert len(decided) == 2
+    for t in decided:
+        assert ("MATCH (p:Piece {doc_id: $doc_id, piece_id: d.piece_id, "
+                "text_sha256: d.text_sha256})") in t, t
+
+
+def test_the_status_path_never_inserts_or_deletes_a_vector_row():
+    tree = ast.parse(Path(pw.__file__).read_text(encoding="utf-8"))
+    called = set()
+    for fn in tree.body:
+        if isinstance(fn, ast.FunctionDef) and fn.name in _STATUS_PATH:
+            called |= {n.func.attr for n in ast.walk(fn)
+                       if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)}
+    assert "update" in called and "fetch_objects" in called
+    assert not called & {"insert", "insert_many", "delete_by_id", "delete_many", "create",
+                         "replace", "batch", "ensure_piece_collection"}
+
+
+def test_nothing_under_doc_tools_calls_the_status_update():
+    pkg = Path(pw.__file__).resolve().parents[1]
+    callers = [str(p.relative_to(pkg)) for p in pkg.rglob("*.py")
+               if p.name != "piece_writer.py"
+               and "update_review_status" in p.read_text(encoding="utf-8", errors="replace")]
     assert callers == []

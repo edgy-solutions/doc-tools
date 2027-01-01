@@ -533,13 +533,15 @@ root.
 8. A suggested type is not checked against earlier entries for the same piece
    and hash, nor against the piece. It is a record of what the caller saw.
 
-## 14. What is built: the piece writer, create-only, and a replace with no caller
+## 14. What is built: the piece writer, create-only, with a replace and a status-only update that nothing calls
 
 Ruled by the architect on 2026-12-28: vector rows go in a new collection with
 scope and review properties; the old playbook nodes and rows are not touched;
-the writer rides a roll switched off. This section covers the first two of
-three steps: creating a document's pieces, and replacing them (built, with no
-caller). A status-only update for a later review decision is not built.
+the writer rides a roll switched off; a later review decision reaches the store
+by a status-only update keyed on `piece_id` and `text_sha256` that never
+deletes and never creates. All three steps are built: creating a document's
+pieces (behind the flag), and replacing them and the status-only update (both
+with no caller).
 
 | Claim | Where |
 | --- | --- |
@@ -612,8 +614,36 @@ under `doc_tools` names it. When it is called:
 
 A replace of a document with no pieces writes it whole.
 
+**The status-only update, with no caller.** `update_review_status` takes
+review decisions in the ledger's shape (`doc_id`, `piece_id`, `text_sha256`,
+`status`; any other field is ignored) and nothing calls it yet.
+
+1. The decisions are checked: one document, piece ids that start with it and
+   are unique, a 64-hex text hash, and a status of approved, rejected or
+   unreviewed.
+2. The document's vector rows are read. Rows from more than one `ingest_id`
+   mean a replace has not finished its cleanup, and the update is refused
+   (`mixed_ingests`).
+3. One Neo4j transaction matches each decided piece by `doc_id`, `piece_id`
+   AND `text_sha256`, and refuses before any change if one is not found
+   (`unmatched`: a decision about text the piece no longer has), lacks the
+   owner stamp (`unowned`), or needs no review (`not_reviewable`). It then sets
+   `review_status` and nothing else, and checks: the count set equals the
+   decisions, the document's and the other documents' piece counts are
+   unchanged, every decided piece reads back with its new status, and every
+   piece the affected rows name exists.
+4. Each vector row that holds a decided piece is set, by uuid, to the roll-up
+   of its pieces' statuses, with a PATCH of `review_status` alone; a row whose
+   roll-up does not move is not touched. The rows are read back: each must
+   carry its new status and still have its vector.
+
+A failure in step 4 leaves Neo4j updated and is raised with the counts. Running
+the same decisions again repairs it: every step is idempotent. Neither store
+gets an insert, a create or a delete from this path, and a test seals that.
+A proposed warning's chosen type is not carried: this update is status-only.
+
 **Not built:** tool mentions and canonical nodes (`:Tool` is already a
 uri-keyed label on the S1000D path, so the canonical label needs a ruling), a
-file narrowing its scope, the status-only update, any caller of the replace,
-and any caller for XML manuals (their scope is declared per manifest, ruled
+file narrowing its scope, any caller of the replace or of the status-only
+update, and any caller for XML manuals (their scope is declared per manifest, ruled
 2026-12-28, and not built).
