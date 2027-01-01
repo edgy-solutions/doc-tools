@@ -438,6 +438,55 @@ def test_a_bold_term_is_read_only_under_a_glossary_heading_and_a_definition_list
     assert _kinds("# Glossary\n\n**A**: one\n", "term") and not _kinds("# Definitions\n\n**A**: one\n", "term")
 
 
+def _ids(pieces, kind):
+    return [(p.piece_id, p.parent_id, p.section_id) for p in pieces if p.kind == kind]
+
+
+def test_a_subsection_titled_procedure_beside_its_parents_steps_is_not_refused():
+    # The layout build-linux found: the subsection's section id and the parent's
+    # procedure id were both d_a__procedure, so the document was refused.
+    pieces = extract_structure("# A\n\n1. x\n\n## Procedure\n\n1. y\n", "d")
+    assert [p.kind for p in pieces] == ["section", "procedure", "step",
+                                        "section", "procedure", "step"]
+    assert _ids(pieces, "section") == [("d_a", "d", "d_a"),
+                                       ("d_a__procedure", "d_a", "d_a__procedure")]
+    assert _ids(pieces, "procedure") == [
+        ("d_a__procedure_2", "d_a", "d_a"),
+        ("d_a__procedure__procedure", "d_a__procedure", "d_a__procedure")]
+    assert _ids(pieces, "step") == [
+        ("d_a__procedure_2__step-001", "d_a__procedure_2", "d_a"),
+        ("d_a__procedure__procedure__step-001", "d_a__procedure__procedure",
+         "d_a__procedure")]
+    assert [p.text for p in pieces if p.kind == "step"] == ["x", "y"]
+
+
+def test_a_suffix_already_taken_twice_moves_on_to_the_next_number():
+    text = "# A\n\n1. x\n\n## Procedure\n\none\n\n## Procedure\n\ntwo\n"
+    pieces = extract_structure(text, "d")
+    assert [i for i, *_ in _ids(pieces, "section")] == ["d_a", "d_a__procedure",
+                                                        "d_a__procedure_2"]
+    assert _ids(pieces, "procedure") == [("d_a__procedure_3", "d_a", "d_a")]
+    assert _ids(pieces, "step") == [("d_a__procedure_3__step-001", "d_a__procedure_3", "d_a")]
+
+
+@pytest.mark.parametrize("body, heading, kind, taken", [
+    ("> [!WARNING]\n> hot\n", "Warning 001", "warning", "d_a__warning-001"),
+    ("E\n: a term\n", "Term 001", "term", "d_a__term-001"),
+])
+def test_a_subsection_named_like_a_warning_or_a_term_does_not_take_its_id(
+        body, heading, kind, taken):
+    pieces = extract_structure(f"# A\n\n{body}\n## {heading}\n\ntext\n", "d")
+    assert [i for i, *_ in _ids(pieces, "section")] == ["d_a", taken]
+    assert _ids(pieces, kind) == [(f"{taken}_2", "d_a", "d_a")]
+
+
+def test_a_document_with_no_such_heading_keeps_its_ids():
+    pieces = extract_structure("# A\n\n1. x\n\n> [!NOTE]\n> n\n\nE\n: t\n", "d")
+    assert [p.piece_id for p in pieces] == [
+        "d_a", "d_a__procedure", "d_a__procedure__step-001", "d_a__warning-001",
+        "d_a__term-001"]
+
+
 def test_every_piece_id_starts_with_the_document_id_and_is_unique():
     for md in sorted([*RULES.glob("*.md"), *HAND.glob("*.md")]):
         if md.name == "README.md":
