@@ -610,13 +610,24 @@ def extract_structure(text: str, doc_id: str, title: Optional[str] = None) -> li
     return pieces
 
 
+#: A page IRI's longest form: the reader refuses a longer one.
+PAGE_IRI_MAX = 256
+
+
 def stamp(pieces: list[Piece], *, doc_id: str, source: str, path: str,
-          revision: str, access_scope: str) -> list[dict]:
+          revision: str, access_scope: str,
+          page_iri: Optional[str] = None) -> list[dict]:
     """Rows carrying what every piece must carry: its source and its scope.
 
     Refuses an empty source, path, commit or scope. A source with no declared
     scope is not ingested as open (contract section 3). A structural piece
     needs no review, so ``review_required`` is False and no status is set.
+
+    ``page_iri`` is given only for a documentation page (saf, 2027-01-01): the
+    page's own IRI, the same on every piece, which the reader asks ``can_read``
+    about. It never replaces ``access_scope``, which stays a label that admits
+    nobody. Given, it must be non-empty, hold no whitespace and be at most
+    ``PAGE_IRI_MAX`` characters. Not given, no row has the key.
     """
     missing = [name for name, value in (("source", source), ("path", path),
                                         ("revision", revision),
@@ -626,6 +637,9 @@ def stamp(pieces: list[Piece], *, doc_id: str, source: str, path: str,
         raise StructureError(
             f"{doc_id}: every piece must carry a source and a scope; "
             f"missing {', '.join(missing)}")
+    if page_iri is not None and not page_iri_ok(page_iri):
+        raise StructureError(f"{doc_id}: page_iri is empty, holds whitespace or is too long")
+    extra = {} if page_iri is None else {"page_iri": page_iri}
     return [{
         "piece_id": p.piece_id, "kind": p.kind, "doc_id": doc_id,
         "parent_id": p.parent_id, "section_id": p.section_id,
@@ -634,8 +648,15 @@ def stamp(pieces: list[Piece], *, doc_id: str, source: str, path: str,
         "text": p.text, "text_sha256": p.text_sha256,
         "found_by": p.found_by, "review_required": False,
         "source": source, "path": path, "revision": revision,
-        "access_scope": access_scope, **{f"attr_{k}": v for k, v in p.attrs.items()},
+        "access_scope": access_scope, **extra,
+        **{f"attr_{k}": v for k, v in p.attrs.items()},
     } for p in pieces]
+
+
+def page_iri_ok(value) -> bool:
+    """A string, non-empty, with no whitespace, at most ``PAGE_IRI_MAX`` long."""
+    return (isinstance(value, str) and 0 < len(value) <= PAGE_IRI_MAX
+            and not any(c.isspace() for c in value))
 
 
 def counts_by_kind(pieces) -> dict:
