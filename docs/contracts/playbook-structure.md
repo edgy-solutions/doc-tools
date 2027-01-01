@@ -569,6 +569,27 @@ before the repository is read.
   that needs review carries its ledger status, and is refused without one. A
   procedure row carries the least reviewed status of its pieces: rejected,
   then unreviewed, then approved.
+- **The warning count.** Every procedure node carries `warning_count`, the
+  warnings attached to it or to one of its steps. Every section node carries
+  it too, counting the warnings attached to the section itself. So every
+  warning is counted on exactly one node, and a reader can compare each stored
+  count with the warnings it finds. The writer computes the count. A row that already carries one is
+  refused (`warning_count_supplied`). A warning that no count can hold, such as
+  one whose parent is a term or another warning, refuses the document
+  (`warning_count`). The replace writes the count afresh. The status-only
+  update never touches it.
+
+  The S1000D parser (`parsers/s1000d_rdf.py`), whose graph is synced whole
+  into Neo4j, writes the same fact on the data module as `mil:hasWarningCount`
+  (`hasWarningCount` on the node): the number of warning nodes it wrote, and 0
+  for a module with none. It refuses the module (`WarningCountError`) when a
+  warning element has no text, or when the graph already holds warning nodes
+  or a count for that module that this parse did not write. invincible-agent's
+  reader refuses a module whose stored count differs from the warnings it
+  finds. A missing count never blocks the answer (ruled 2026-12-31): the
+  warnings found are shown, with a line saying it could not be confirmed that
+  every warning is shown. Modules ingested before this change carry no count
+  until they are ingested again. That re-ingest is Chris's to order.
 
 **Create-only.** A document that has a piece in Neo4j or a row in the
 collection is refused, counted as `pieces_skipped_existing`, and nothing is
