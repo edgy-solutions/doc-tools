@@ -569,9 +569,12 @@ before the repository is read.
   the document. A section at the top has no edge.
 - **Neo4j indexes.** Before anything is written, each write (create or replace)
   creates `piece_doc_id` on `:Piece` `doc_id`, `piece_piece_id` on `:Piece`
-  `piece_id` and `piece_parent_id` on `:Piece` `parent_id`, each `IF NOT EXISTS` (build-linux #1045; architect, 2027-01-01).
+  `piece_id`, `piece_parent_id` on `:Piece` `parent_id` (build-linux #1045; architect, 2027-01-01)
+  and `piece_page_iri` on `:Piece` `page_iri` (build-linux #1049; architect, 2027-01-02),
+  each `IF NOT EXISTS`. The early piece check here and build-linux's
+  stored-page read (#1049) find a page's pieces through `piece_page_iri`.
   A statement that fails refuses the document (`index`). Nothing drops an
-  index. Not built: an index on `page_iri`.
+  index.
 - **Weaviate, collection `DocumentPiece`.** One row per procedure: its steps
   and the warnings attached to it or to one of its steps, in line order. One
   row per term. A warning attached to a section is in no row. Each row carries
@@ -704,7 +707,6 @@ update, and any caller for XML manuals (their scope is declared per manifest, ru
 
 **Not built:**
 - A caller for `move_document`. Re-ingest is frozen.
-- An index on `Piece.page_iri`. The early piece check reads every `:Piece` until there is one; the record is found through the constraint's index.
 - `page_iri` on the `DocumentPiece` vector rows. saf rules that `field` tokenization on `doc_id`, `access_scope`, `ingest_id` and `page_iri` comes first, before that collection exists on any cluster.
 - Leaving a repository's `README.md` and `_TEMPLATE.md` out of the scan. With the switch on, a file with no front matter fails, and then so does the run.
 - Warnings marked only with an emoji.

@@ -21,11 +21,12 @@ from tests.test_playbook_ingestion import (  # the same offline harness
 PROCEDURE = "# Fix\n\n> [!WARNING]\n> Careful.\n\n1. one\n2. two\n"
 
 
-def test_the_three_statements_are_pinned_word_for_word():
+def test_the_four_statements_are_pinned_word_for_word():
     assert pw.PIECE_INDEXES == (
         "CREATE INDEX piece_doc_id IF NOT EXISTS FOR (p:Piece) ON (p.doc_id)",
         "CREATE INDEX piece_piece_id IF NOT EXISTS FOR (p:Piece) ON (p.piece_id)",
         "CREATE INDEX piece_parent_id IF NOT EXISTS FOR (p:Piece) ON (p.parent_id)",
+        "CREATE INDEX piece_page_iri IF NOT EXISTS FOR (p:Piece) ON (p.page_iri)",
     )
 
 

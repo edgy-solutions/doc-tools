@@ -376,11 +376,14 @@ def ensure_piece_collection(client, name: str = COLLECTION) -> None:
 
 #: The indexes a reader selects pieces by: a document's pieces by ``doc_id``,
 #: one piece by ``piece_id``, a piece's children by ``parent_id`` (build-linux,
-#: #1045). Each is created ``IF NOT EXISTS`` and never dropped here.
+#: #1045), and the pieces of one page by ``page_iri`` (build-linux, #1049), which
+#: the early piece check reads too. Each is created ``IF NOT EXISTS`` and never
+#: dropped here.
 PIECE_INDEXES = (
     "CREATE INDEX piece_doc_id IF NOT EXISTS FOR (p:Piece) ON (p.doc_id)",
     "CREATE INDEX piece_piece_id IF NOT EXISTS FOR (p:Piece) ON (p.piece_id)",
     "CREATE INDEX piece_parent_id IF NOT EXISTS FOR (p:Piece) ON (p.parent_id)",
+    "CREATE INDEX piece_page_iri IF NOT EXISTS FOR (p:Piece) ON (p.page_iri)",
 )
 
 #: The name record (saf, 2027-01-02): one per page name, holding the name and
