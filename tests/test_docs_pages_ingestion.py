@@ -58,9 +58,9 @@ def _declared_env(monkeypatch):
 
 def _cfg(repo, **kw):
     """A run: the declarations go to the environment, the rest to the config."""
-    env = dict(git_repo_url=str(repo), pages_path_in_repo=PAGES,
+    env = dict(git_repo_url=str(repo), pages_path_in_repo=PAGES, not_pages=NOT_PAGES,
                access_scope="platform-docs", page_iri_namespace=NS)
-    values = dict(not_pages=NOT_PAGES)
+    values = {}
     for k, v in kw.items():
         (env if k in dp.DEPLOYMENT_DECLARED else values)[k] = v
     for k, v in env.items():
@@ -129,10 +129,10 @@ def test_a_run_config_cannot_switch_it_on():
 # --------------------------------------------------------------------------
 
 def test_the_declarations_are_no_config_fields():
-    assert set(dp.DocsPagesIngestionConfig.model_fields) == {"git_token_username", "not_pages"}
+    assert set(dp.DocsPagesIngestionConfig.model_fields) == {"git_token_username"}
     assert set(dp.DEPLOYMENT_DECLARED) == {
-        "git_repo_url", "git_branch", "git_ssl_verify",
-        "pages_path_in_repo", "access_scope", "page_iri_namespace"}
+        "git_repo_url", "git_branch", "git_ssl_verify", "pages_path_in_repo",
+        "not_pages", "access_scope", "page_iri_namespace"}
 
 
 def _launch(config):
@@ -197,7 +197,7 @@ def test_the_branch_defaults_to_main_and_only_false_turns_tls_off(
         raise dp.DocsPagesIngestError("stop here")
     monkeypatch.setattr(dp, "clone_playbook_repo", clone)
     with pytest.raises(dp.DocsPagesIngestError, match="stop here"):
-        _run(dp.DocsPagesIngestionConfig(not_pages=NOT_PAGES))
+        _run(dp.DocsPagesIngestionConfig())
     assert seen == [expected]
 
 
