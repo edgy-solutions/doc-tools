@@ -71,7 +71,8 @@ DEPLOYMENT_DECLARED = {
 
 # Why a markdown entry in the pages folder was skipped without being read.
 SKIP_LINK = "link"                      # a link whose target is in the pages folder
-SKIP_OUTSIDE = "outside_folder"         # a link whose target is not directly in it
+SKIP_OUTSIDE = "outside_folder"         # a link whose target is not directly in it,
+                                        # or that never resolves (a loop)
 SKIP_NOT_A_FILE = "not_a_regular_file"  # a folder, or anything else not a file
 SKIP_REASONS = (SKIP_LINK, SKIP_OUTSIDE, SKIP_NOT_A_FILE)
 
@@ -128,7 +129,11 @@ def scan_pages(root, pages_path: str, not_pages):
     if not parts or PurePosixPath(pages_path).is_absolute() or ".." in parts:
         raise DocsPagesIngestError("the pages path must name a folder inside the repository")
     base = root_p.joinpath(*parts)
-    if base.resolve() != base:
+    try:
+        through_a_link = base.resolve() != base
+    except (OSError, RuntimeError):     # a link loop: it resolves nowhere
+        through_a_link = True
+    if through_a_link:
         raise DocsPagesIngestError("the pages path must name a folder inside the repository, "
                                    "and reach it through no link")
     if not base.is_dir():
@@ -142,7 +147,11 @@ def scan_pages(root, pages_path: str, not_pages):
         if p.suffix != PAGE_SUFFIX or p.name in not_pages:
             continue
         if p.is_symlink():
-            skipped[rel(p)] = SKIP_LINK if p.resolve().parent == base else SKIP_OUTSIDE
+            try:
+                inside = p.resolve().parent == base
+            except (OSError, RuntimeError):   # a link loop: it resolves nowhere
+                inside = False
+            skipped[rel(p)] = SKIP_LINK if inside else SKIP_OUTSIDE
         elif not p.is_file():
             skipped[rel(p)] = SKIP_NOT_A_FILE
         else:

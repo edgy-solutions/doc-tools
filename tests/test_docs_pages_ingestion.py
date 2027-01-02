@@ -227,9 +227,11 @@ def test_the_pages_path_names_a_folder_inside_the_repository(path, tmp_path):
 LINKS = {f"{PAGES}/gamma.md": "alpha.md",                 # in the folder: still a link
          f"{PAGES}/delta.md": "../../../outside.md",      # out of the repository
          f"{PAGES}/epsilon.md": "sub/deep.md",            # below the folder
-         f"{PAGES}/zeta.md": "../other.md"}               # beside it
+         f"{PAGES}/zeta.md": "../other.md",               # beside it
+         f"{PAGES}/theta.md": "theta.md"}                 # itself: resolves nowhere
 SKIPPED = {f"{PAGES}/gamma.md": dp.SKIP_LINK, f"{PAGES}/delta.md": dp.SKIP_OUTSIDE,
            f"{PAGES}/epsilon.md": dp.SKIP_OUTSIDE, f"{PAGES}/zeta.md": dp.SKIP_OUTSIDE,
+           f"{PAGES}/theta.md": dp.SKIP_OUTSIDE,
            f"{PAGES}/eta.md": dp.SKIP_NOT_A_FILE}
 
 
@@ -253,19 +255,20 @@ def test_a_link_is_skipped_unread_and_counted_in_a_run(tmp_path, on, monkeypatch
     md = res.metadata
     assert (md["pages_written"], md["failed"]) == (2, 0)
     assert (md["skipped_link"], md["skipped_outside_folder"],
-            md["skipped_not_a_regular_file"]) == (1, 3, 1)
+            md["skipped_not_a_regular_file"]) == (1, 4, 1)
     assert {"alpha.md", "beta.md"} <= set(read)
-    assert not set(read) & {"gamma.md", "delta.md", "epsilon.md", "zeta.md", "eta.md",
+    assert not set(read) & {"gamma.md", "delta.md", "epsilon.md", "zeta.md", "eta.md", "theta.md",
                             "outside.md", "deep.md", "other.md"}
     assert {n.get("doc_id") for n in neo.nodes} == {_doc(A), _doc(B)}
     assert sorted(w for w in on["warning"] if "skipped unread" in w) == sorted(
         f"{p}: not a page, skipped unread ({r})" for p, r in SKIPPED.items())
 
 
-def test_a_pages_path_reached_through_a_link_is_refused(tmp_path):
-    repo = _repo(tmp_path, links={"docs/linked": "runbooks"})
+@pytest.mark.parametrize("path,target", [("docs/linked", "runbooks"), ("docs/loop", "loop")])
+def test_a_pages_path_reached_through_a_link_is_refused(path, target, tmp_path):
+    repo = _repo(tmp_path, links={path: target})
     with pytest.raises(dp.DocsPagesIngestError, match="no link"):
-        dp.scan_pages(repo, "docs/linked", frozenset())
+        dp.scan_pages(repo, path, frozenset())
 
 
 def test_an_empty_pages_folder_is_refused(tmp_path, on):
