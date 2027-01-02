@@ -21,7 +21,7 @@ from doc_tools.review_ledger.writer import (
     DirectoryStore, LedgerWriter, S3Store, open_store,
 )
 from tests.test_playbook_ingestion import (  # the same offline harness
-    FakeNeo4jClient, _cfg, _make_repo, _run, harness,  # noqa: F401
+    FakeNeo4jClient, _cfg, _make_repo, _playbook_env, _run, harness,  # noqa: F401
 )
 
 ROOT = Path(__file__).resolve().parent.parent

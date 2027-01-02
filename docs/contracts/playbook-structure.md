@@ -288,6 +288,40 @@ by rule, and the conservation checks. Nothing else in this file is built.
 **The flag is `PLAYBOOK_STRUCTURE_ENABLED` and it defaults to off.** With it
 off, the ingest does exactly what it did before the flag existed.
 
+**The deployment declares the source, and never a run** (saf, 2027-01-02).
+Whatever decides what is stored, under which scope and page, and which review
+marks it is read against, is read from the environment when the asset runs. No
+config field carries it, so a run config that names one is refused at launch.
+That covers the three switches (`PLAYBOOK_STRUCTURE_ENABLED`,
+`PLAYBOOK_PIECE_WRITER_ENABLED`, `PLAYBOOK_PAGE_IRI_ENABLED`) and eight
+declarations:
+
+- the repository (`PLAYBOOK_GIT_REPO_URL`);
+- the branch (`PLAYBOOK_GIT_BRANCH`); unset or empty is `main`;
+- TLS verification (`PLAYBOOK_GIT_SSL_VERIFY`); it is off only for an exact
+  `false` (trimmed, any case), so a misspelling keeps it on;
+- the playbook folder (`PLAYBOOK_PATH_IN_REPO`); unset or empty is the
+  repository root;
+- the access scope (`PLAYBOOK_ACCESS_SCOPE`);
+- the review ledger (`PLAYBOOK_REVIEW_LEDGER`);
+- the vector collection (`PLAYBOOK_VECTOR_COLLECTION_NAME`); unset or empty is
+  `DocumentChunk`;
+- the namespace `docs:` stands for (`PLAYBOOK_PAGE_IRI_NAMESPACE`).
+
+A switch is on only for `true` (trimmed, any case). Only the token's user
+name (`PLAYBOOK_GIT_TOKEN_USERNAME`) stays config: it changes who signs in,
+not what is stored.
+
+**A playbook is a regular file** (saf, 2027-01-02). The scan takes the
+regular files with a playbook suffix anywhere under the folder, and skips
+`.git`. Every link under the folder is skipped and never read or entered,
+wherever it points. It is counted by reason in the run's metadata
+(`skipped_link` for a target inside the folder, `skipped_outside_folder` for
+one outside it or a link that never resolves, and `skipped_not_a_regular_file`
+for an entry with a playbook suffix that is not a file). It is logged as a
+warning with its path. The folder itself must lie inside the repository, and
+no link may be on the way to it.
+
 **With it on, nothing is stored for a piece** unless the piece writer is on
 too (section 14). The flag does three things only:
 

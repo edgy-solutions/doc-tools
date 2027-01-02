@@ -73,9 +73,43 @@ def harness(monkeypatch):
     return indexed, ensured
 
 
+# The deployment's declarations and switches, as the asset reads them.
+DECLARED = {**pi.DEPLOYMENT_DECLARED, **pi.SWITCHES}
+_MP = None
+
+
+@pytest.fixture(autouse=True)
+def _playbook_env(monkeypatch):
+    """Each test starts with none of the deployment's playbook settings set.
+
+    A file that uses ``_cfg`` imports this fixture, so it runs there too."""
+    global _MP
+    for name in DECLARED.values():
+        monkeypatch.delenv(name, raising=False)
+    _MP = monkeypatch
+    yield
+    _MP = None
+
+
+def _declare(**values):
+    """Set the deployment: exactly these declarations and switches, the rest unset."""
+    for name in DECLARED.values():
+        _MP.delenv(name, raising=False)
+    for field, value in values.items():
+        if isinstance(value, bool):
+            value = "true" if value else "false"
+        _MP.setenv(DECLARED[field], str(value))
+
+
 def _cfg(repo, **kw):
-    return pi.PlaybookIngestionConfig(git_repo_url=str(repo), playbook_path_in_repo="runbooks",
-                                      git_ssl_verify=True, **kw)
+    """The run config, with the deployment around it set in the environment.
+
+    A declared key goes to the environment, as the deployment would set it;
+    the rest is config. Each call sets the deployment afresh."""
+    declared = {"git_repo_url": str(repo), "playbook_path_in_repo": "runbooks"}
+    declared.update({k: v for k, v in kw.items() if k in DECLARED})
+    _declare(**declared)
+    return pi.PlaybookIngestionConfig(**{k: v for k, v in kw.items() if k not in DECLARED})
 
 
 def _run(cfg, neo4j_client=None):
@@ -87,7 +121,7 @@ def _run(cfg, neo4j_client=None):
 def test_revision_is_head_and_recorded(tmp_path, harness):
     repo = _make_repo(tmp_path)
     head = _git(repo, "rev-parse", "HEAD")
-    assert pi.clone_playbook_repo(_cfg(repo), str(tmp_path / "c")) == head
+    assert pi.clone_playbook_repo(pi.clone_settings(_cfg(repo)), str(tmp_path / "c")) == head
     assert re.fullmatch(r"[0-9a-f]{40}", head)
     res, n = _run(_cfg(repo))
     assert res.metadata["revision"] == head
@@ -109,7 +143,7 @@ def test_token_is_read_at_clone_time_and_never_reaches_argv_error_or_log(tmp_pat
 
     monkeypatch.setattr(pi.subprocess, "run", run)
     monkeypatch.setattr(pi.logger, "error", lambda m, *a, **k: logged.append(str(m)))
-    cfg = pi.PlaybookIngestionConfig(git_repo_url=str(tmp_path / "nope"), git_ssl_verify=True)
+    cfg = pi.clone_settings(_cfg(tmp_path / "nope"))
     with pytest.raises(RuntimeError) as ei:
         pi.clone_playbook_repo(cfg, str(tmp_path / "d"))
     cmd, env = seen[0]
@@ -127,7 +161,7 @@ def test_no_token_means_no_header(tmp_path, monkeypatch):
     monkeypatch.setattr(pi.subprocess, "run",
                         lambda cmd, **k: seen.append(k.get("env") or {}) or real(cmd, **k))
     repo = _make_repo(tmp_path)
-    cfg = pi.PlaybookIngestionConfig(git_repo_url=str(repo), git_ssl_verify=True)
+    cfg = pi.clone_settings(_cfg(repo))
     assert len(pi.clone_playbook_repo(cfg, str(tmp_path / "d"))) == 40
     assert "GIT_CONFIG_VALUE_0" not in seen[0]
 
@@ -171,10 +205,10 @@ def test_an_outline_and_chunker_id_disagreement_fails_the_file_with_no_graph_wri
 
 def test_scan_filters_sorts_and_rejects_escapes(tmp_path):
     repo = _make_repo(tmp_path)
-    assert pi.scan_playbooks(repo, "runbooks", (".md",)) == [
-        "runbooks/headless.md", "runbooks/nested.md"]
-    assert pi.scan_playbooks(repo, "", (".md",))[0] == "outside.md"
-    assert pi.scan_playbooks(repo, "runbooks", (".txt",)) == ["runbooks/notes.txt"]
+    assert pi.scan_playbooks(repo, "runbooks", (".md",)) == (
+        ["runbooks/headless.md", "runbooks/nested.md"], {})
+    assert pi.scan_playbooks(repo, "", (".md",))[0][0] == "outside.md"
+    assert pi.scan_playbooks(repo, "runbooks", (".txt",)) == (["runbooks/notes.txt"], {})
     with pytest.raises(ValueError):
         pi.scan_playbooks(repo, "../x", (".md",))
     with pytest.raises(FileNotFoundError):
@@ -188,7 +222,7 @@ def test_suffixes_and_domain_come_from_the_row(tmp_path, harness, monkeypatch):
                         dataclasses.replace(row, file_suffixes=(".txt",), domain_type="other_dom"))
     seen = []
     monkeypatch.setattr(pi, "scan_playbooks",
-                        lambda r, p, s: seen.append(tuple(s)) or ["runbooks/nested.md"])
+                        lambda r, p, s: seen.append(tuple(s)) or (["runbooks/nested.md"], {}))
     _run(_cfg(repo))
     assert seen == [(".txt",)]
     indexed, _ = harness
@@ -278,11 +312,11 @@ def test_empty_scan_and_empty_url_raise(tmp_path, harness):
     _git(repo, "add", "empty/keep.txt")
     _git(repo, "commit", "-q", "-m", "e")
     with pytest.raises(pi.PlaybookIngestError):
-        _run(pi.PlaybookIngestionConfig(git_repo_url=str(repo), playbook_path_in_repo="empty"))
+        _run(_cfg(repo, playbook_path_in_repo="empty"))
     with pytest.raises(ValueError, match=URL_ENV):
-        _run(pi.PlaybookIngestionConfig(git_repo_url=""))
+        _run(_cfg(""))
     with pytest.raises(ValueError, match=URL_ENV):
-        pi.clone_playbook_repo(pi.PlaybookIngestionConfig(git_repo_url=""), str(tmp_path / "z"))
+        pi.clone_playbook_repo(pi.clone_settings(_cfg("")), str(tmp_path / "z"))
 
 
 def test_different_stored_content_skips_same_content_rewrites(tmp_path, harness):

@@ -910,7 +910,7 @@ def test_execute_write_runs_the_work_in_one_driver_write_transaction():
 # --------------------------------------------------------------------------- #
 from doc_tools.assets import playbook_ingestion as pi  # noqa: E402
 from tests.test_playbook_ingestion import (  # noqa: E402  the same offline harness
-    FakeNeo4jClient, _cfg, _make_repo, _run, harness,
+    FakeNeo4jClient, _cfg, _make_repo, _playbook_env, _run, harness,  # noqa: F401
 )
 
 PROCEDURE = "# Fix\n\n> [!WARNING]\n> Careful.\n\n1. one\n2. two\n"
@@ -921,7 +921,7 @@ def _meta(res):
 
 
 def test_the_writer_is_off_by_default_and_never_called(tmp_path, harness, monkeypatch):
-    assert pi.PlaybookIngestionConfig(git_repo_url="x").piece_writer_enabled is False
+    assert pi.switched_on("piece_writer_enabled") is False
     monkeypatch.setattr(pi, "write_new_document",
                         lambda *a, **k: pytest.fail("the writer ran while off"))
     repo = _make_repo(tmp_path, extra={"runbooks/fix.md": PROCEDURE})
