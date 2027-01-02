@@ -95,6 +95,9 @@ class PlaybookIngestionConfig(Config):
     # ``page_iri``, the namespace below followed by ``<name>``, which is what
     # the reader asks ``can_read`` about. ``access_scope`` is still required
     # and is still a label that admits nobody. No reader list is copied.
+    # One name names one page: two files of one run that declare the same
+    # name both FAIL (``shared``), and the piece writer refuses a page whose
+    # name another document's pieces already hold (``page_iri_taken``).
     page_iri_enabled: bool = os.getenv("PLAYBOOK_PAGE_IRI_ENABLED", "false").lower() == "true"
     # The full IRI that ``docs:`` stands for, exactly as the page grants are
     # keyed. Required when page IRIs are on; never defaulted in code.
@@ -106,11 +109,33 @@ PAGE_IRI_PREFIX = "docs:"
 
 
 class PageIriError(PlaybookIngestError):
-    """A page's IRI could not be read. ``check`` names why; nothing is quoted."""
+    """A page's IRI could not be read, or is not its own. ``check`` names why;
+    nothing is quoted."""
 
     def __init__(self, repo_path: str, check: str):
         self.check = check
-        super().__init__(f"{repo_path}: no page IRI ({check})")
+        if check == SHARED:
+            super().__init__(f"{repo_path}: page IRI declared by another file too ({check})")
+        else:
+            super().__init__(f"{repo_path}: no page IRI ({check})")
+
+
+#: The check a file fails when another file of the same run declares its name.
+SHARED = "shared"
+
+
+def shared_page_iris(declared) -> set:
+    """The page IRIs that more than one file declares (saf, 2027-01-01).
+
+    ``declared`` is the IRI each file declares, one entry per file. One name
+    names one page, and file order is no claim to it, so every file that
+    declares one of these is refused, not all but the first. IRIs are
+    compared as exact strings, after ``docs:`` is expanded.
+    """
+    seen, shared = set(), set()
+    for iri in declared:
+        (shared if iri in seen else seen).add(iri)
+    return shared
 
 
 def read_page_iri(text: str, namespace: str, repo_path: str = "") -> str:
@@ -330,8 +355,23 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
             if not files:
                 raise PlaybookIngestError("no playbook files matched the scan (an empty scan is not success)")
             _ensure_weaviate_collection(weaviate_client, config.vector_collection_name)
+            declared = {}
+            if page_iri_namespace is not None:
+                # Every file's name is read before any is written, so both
+                # files that share one are refused. A file whose name cannot
+                # be read fails in its own turn below.
+                for repo_path in files:
+                    try:
+                        declared[repo_path] = read_page_iri(
+                            (Path(tmpdir) / repo_path).read_text(encoding="utf-8"),
+                            page_iri_namespace, repo_path)
+                    except (PageIriError, UnicodeDecodeError):
+                        pass
+            shared = shared_page_iris(declared.values())
             for repo_path in files:
                 try:
+                    if declared.get(repo_path) in shared:
+                        raise PageIriError(repo_path, SHARED)
                     text = (Path(tmpdir) / repo_path).read_text(encoding="utf-8")
                     plan = plan_playbook(text, repo_name, config.git_repo_url, repo_path,
                                          revision, structure_scope=structure_scope,

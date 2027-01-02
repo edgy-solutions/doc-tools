@@ -30,6 +30,14 @@ Each write first creates the Neo4j indexes on ``:Piece`` ``doc_id`` and
 ``piece_id`` if absent (``ensure_piece_indexes``). A failure refuses the
 document before anything is written. Nothing here drops an index.
 
+One page, one name
+------------------
+A document whose rows carry ``page_iri`` is refused (``page_iri_taken``) while
+another document's pieces in the store carry the same value, and a lookup that
+fails refuses it too (``page_iri_lookup``). The check runs before the vector
+insert and again inside the transaction. A page that moved is refused until its
+old document's pieces are gone; nothing here retires them.
+
 The create path's one delete
 ----------------------------
 The Weaviate rows are inserted before the Neo4j transaction. If that
@@ -404,6 +412,10 @@ _OTHER_DOCUMENTS = "MATCH (p:Piece) WHERE p.doc_id <> $doc_id RETURN count(p) AS
 # widened WHERE in the delete or in the crossing probe would pass a test that
 # reads a substring or a node pattern.
 _COUNT_DOCUMENT = "MATCH (p:Piece {doc_id: $doc_id}) RETURN count(p) AS n"
+#: Another document's pieces that already name this page (saf, 2027-01-01): one
+#: ``page_iri`` names one page, so a name held elsewhere refuses the write.
+_PAGE_TAKEN = ("MATCH (p:Piece {page_iri: $page_iri}) WHERE p.doc_id <> $doc_id "
+               "RETURN count(p) AS n")
 _SELECT_OLD = (
     "MATCH (p:Piece {doc_id: $doc_id}) "
     "RETURN elementId(p) AS id, labels(p) AS labels, p.written_by AS written_by")
@@ -417,6 +429,40 @@ _PART_OF_EDGES = (
     "MATCH (c:Piece {doc_id: $doc_id}) WHERE c.parent_id <> $doc_id "
     "MATCH (p:Piece {doc_id: $doc_id, piece_id: c.parent_id}) "
     "CREATE (c)-[:PART_OF]->(p) RETURN count(*) AS n")
+
+
+def _page_taken_in(tx, plan: dict) -> bool:
+    """Whether another document's pieces already carry this plan's page IRI.
+
+    False with no page IRI, and then nothing is asked. A lookup that answers
+    no row refuses the document (fail closed).
+    """
+    if plan["page_iri"] is None:
+        return False
+    record = tx.run(_PAGE_TAKEN, doc_id=plan["doc_id"], page_iri=plan["page_iri"]).single()
+    if record is None:
+        raise PieceWriteError(plan["doc_id"], ["page_iri_lookup"], "no answer")
+    return int(record["n"]) > 0
+
+
+def _refuse_a_taken_page(neo4j_client, plan: dict) -> None:
+    """Refuse, before anything is written, a page another document's pieces name.
+
+    Fail closed: a lookup that raises or answers nothing refuses the document
+    (``page_iri_lookup``), as a name that is held does (``page_iri_taken``).
+    The transaction asks again before it creates, so a write in between is
+    still seen.
+    """
+    if plan["page_iri"] is None:
+        return
+    try:
+        rows = list(neo4j_client.execute_query(
+            _PAGE_TAKEN, {"doc_id": plan["doc_id"], "page_iri": plan["page_iri"]}) or [])
+        taken = int(rows[0]["n"])
+    except Exception as e:
+        raise PieceWriteError(plan["doc_id"], ["page_iri_lookup"], type(e).__name__) from e
+    if taken:
+        raise PieceWriteError(plan["doc_id"], ["page_iri_taken"], "nothing is written")
 
 
 def _create_pieces(tx, plan: dict) -> tuple[dict, int]:
@@ -451,6 +497,8 @@ def _create_in_transaction(tx, plan: dict) -> dict:
     doc_id = plan["doc_id"]
     if _count(tx, "MATCH (p:Piece {doc_id: $doc_id}) RETURN count(p) AS n", doc_id=doc_id):
         raise PiecesExistError(doc_id, "neo4j")
+    if _page_taken_in(tx, plan):
+        raise PieceWriteError(doc_id, ["page_iri_taken"], "the transaction is rolled back")
     others_before = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
     written, edges = _create_pieces(tx, plan)
     others_after = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
@@ -481,6 +529,8 @@ def _replace_in_transaction(tx, plan: dict) -> dict:
     crossing = _count(tx, _CROSSING_EDGES, doc_id=doc_id)
     if crossing:
         failed.append("crossing_edge")
+    if _page_taken_in(tx, plan):
+        failed.append("page_iri_taken")
     if failed:
         raise PieceWriteError(doc_id, failed, "nothing is deleted")
     others_before = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
@@ -522,6 +572,7 @@ def _prepare(rows: list[dict], *, doc_id: str, domain: str, domain_label: str,
     for n in nodes:
         planned_by_kind[n["kind"]] = planned_by_kind.get(n["kind"], 0) + 1
     plan = {"doc_id": doc_id, "domain_label": domain_label, "nodes": nodes,
+            "page_iri": nodes[0].get("page_iri") if nodes else None,
             "planned_by_kind": planned_by_kind,
             "planned_edges": sum(1 for n in nodes if n["parent_id"] != doc_id)}
     return plan, vrows, vectors
@@ -577,6 +628,7 @@ def write_new_document(neo4j_client, weaviate_client, rows: list[dict], *,
         raise PiecesExistError(doc_id, "weaviate")
     if _count_existing(neo4j_client, doc_id):
         raise PiecesExistError(doc_id, "neo4j")
+    _refuse_a_taken_page(neo4j_client, plan)
 
     inserted: list[str] = []
     try:
@@ -616,6 +668,7 @@ def replace_document(neo4j_client, weaviate_client, rows: list[dict], *,
     coll = weaviate_client.collections.get(collection)
     if _rows_in_collection(coll, doc_id, ingest_id):
         raise PieceWriteError(doc_id, ["ingest_id_reused"])
+    _refuse_a_taken_page(neo4j_client, plan)
 
     inserted: list[str] = []
     try:
