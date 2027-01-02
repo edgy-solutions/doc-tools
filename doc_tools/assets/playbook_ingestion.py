@@ -307,6 +307,18 @@ def _stored_content_sha(neo4j_client, doc_id: str):
     return True, rows[0].get("content_sha256")
 
 
+#: The checks whose log line names the file by a hash (saf, 2027-01-02): a
+#: refusal over a page name says neither the page nor the file in clear.
+NAME_REFUSALS = (SHARED, "page_iri_taken", "page_iri_lookup")
+
+
+def _named_in_log(repo_path: str, checks) -> str:
+    """The file as a log line names it: its path, or for a name refusal a hash."""
+    if any(c in NAME_REFUSALS for c in checks):
+        return "path sha256:" + hashlib.sha256(repo_path.encode("utf-8")).hexdigest()[:8]
+    return repo_path
+
+
 @asset(group_name="playbook_ingestion")
 def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                          neo4j: Neo4jResource, weaviate: WeaviateResource) -> MaterializeResult:
@@ -386,9 +398,11 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                     if isinstance(e, ConservationError):
                         # Check names only: no count, no line, no text.
                         where = f" ({', '.join(e.checks)})"
+                    named = repo_path
                     if isinstance(e, PageIriError):
                         where = f" ({e.check})"
-                    logger.error(f"playbook file failed: {repo_path}: {type(e).__name__}{where}")
+                        named = _named_in_log(repo_path, [e.check])
+                    logger.error(f"playbook file failed: {named}: {type(e).__name__}{where}")
                     continue
                 exists, stored = _stored_content_sha(neo4j_client, plan["doc_id"])
                 if exists and stored != plan["content_sha256"]:
@@ -428,7 +442,7 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                                        "(this writer only creates)")
                     except PieceWriteError as e:
                         counts["failed"] += 1
-                        logger.error(f"playbook pieces failed: {repo_path}: "
+                        logger.error(f"playbook pieces failed: {_named_in_log(repo_path, e.checks)}: "
                                      f"{type(e).__name__} ({', '.join(e.checks)})")
                         continue
                     else:
