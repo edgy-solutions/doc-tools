@@ -691,11 +691,20 @@ update, and any caller for XML manuals (their scope is declared per manifest, ru
 - **One name names one page** (saf, 2027-01-01). Names are compared as exact strings after `docs:` is expanded.
   - Two or more files of one run that declare the same name all fail with `shared`, and the rest of the run writes. File order is no claim to a name, so the first file is refused too.
   - The piece writer refuses a document whose name another document's pieces already hold in the store (`page_iri_taken`). It asks before the vector insert and again inside the transaction, and a lookup that fails or answers nothing refuses the document (`page_iri_lookup`). Only the pieces are refused here: the file's older tiers are written before the writer runs, as for any refusal by the writer.
-  - A page that moves to another file is refused until its old document's pieces are retired.
+  - A page that moves to another file is refused as a new document while its old document holds the name.
+- **The name record is the authority** (saf, 2027-01-02). There is one `:PageName` node per name, unique on `page_iri` by the constraint `page_name_unique`, and it carries only `page_iri` and the owning `doc_id`.
+  - The writer creates the constraint if it is absent, before the first write of a named document. A failure refuses the document (`page_name_constraint`). The Neo4j user needs the right to create it when the switch goes on.
+  - The writer claims the name with a `MERGE` in the same transaction as the pieces. If the record names another document, the whole transaction is rolled back (`page_iri_taken`) and the vector rows just inserted are deleted, so the losing document is never findable by search. Two writers that both passed the early check meet at the constraint, and one of them loses.
+  - The early check before the vector insert now also reads the record, so most losers are refused before any vector row exists. Between a loser's insert and its undo, its rows exist for a moment; an undo that fails is reported with its counts.
+  - A replace keeps the record when the name stays, claims the new one when it changes, and releases the document's other records in the same transaction that deletes its old pieces.
+  - `move_document` hands a page to a new document. In one transaction it deletes the old document's pieces, moves the record's owner to the new document, releases the old document's other records, and creates the new pieces. It refuses when the old document does not hold the name (`page_iri_not_held`), when a third document's pieces or record hold it (`page_iri_taken`), and when the new document already has pieces. After the commit it deletes the old document's vector rows (`vector_cleanup` if that fails). Nothing calls it.
+  - The record is not a `:Piece` and has no `uri`, so no walk, search or listing returns it. Only the piece writer names it.
+  - A log line for a name refusal (`shared`, `page_iri_taken`, `page_iri_lookup`) gives the path only as `path sha256:` and the first 8 hex of its hash, never the path or the name.
+  - These are tested against a double. A run against a real Neo4j is owed before the switch goes on.
 
 **Not built:**
-- Retiring a moved page's old pieces. The writer only creates, and re-ingest is frozen.
-- An index on `page_iri`. The store check reads every `:Piece` until there is one.
+- A caller for `move_document`. Re-ingest is frozen.
+- An index on `Piece.page_iri`. The early piece check reads every `:Piece` until there is one; the record is found through the constraint's index.
 - `page_iri` on the `DocumentPiece` vector rows. saf rules that `field` tokenization on `doc_id`, `access_scope`, `ingest_id` and `page_iri` comes first, before that collection exists on any cluster.
 - Leaving a repository's `README.md` and `_TEMPLATE.md` out of the scan. With the switch on, a file with no front matter fails, and then so does the run.
 - Warnings marked only with an emoji.

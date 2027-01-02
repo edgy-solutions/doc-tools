@@ -5,6 +5,8 @@ of the run writes. A page whose name another document's pieces already hold in
 the store is refused by the piece writer, and a lookup that fails refuses it too.
 Offline: the store is the writer tests' double.
 """
+import hashlib
+
 import pytest
 
 from doc_tools.assets import playbook_ingestion as pi
@@ -34,6 +36,11 @@ def _errors(monkeypatch):
     logged = []
     monkeypatch.setattr(pi.logger, "error", lambda m, *a, **k: logged.append(str(m)))
     return logged
+
+
+def _hashed(path):
+    """A name refusal's log line names the file by this, never in clear (saf, 2027-01-02)."""
+    return "path sha256:" + hashlib.sha256(path.encode("utf-8")).hexdigest()[:8]
 
 
 def _written_paths(n):
@@ -68,8 +75,9 @@ def test_two_files_declaring_one_name_are_both_refused_and_the_rest_writes(
         _run(_on(repo), n)
     assert "1 written" in str(ei.value) and "4 failed" in str(ei.value)
     assert sorted(logged) == sorted(NO_FRONT_MATTER + [
-        "playbook file failed: runbooks/a.md: PageIriError (shared)",
-        "playbook file failed: runbooks/b.md: PageIriError (shared)"])
+        f"playbook file failed: {_hashed('runbooks/a.md')}: PageIriError (shared)",
+        f"playbook file failed: {_hashed('runbooks/b.md')}: PageIriError (shared)"])
+    assert not [m for m in logged if "runbooks/a.md" in m or "runbooks/b.md" in m]
     assert _written_paths(n) == {"runbooks/c.md"}
     indexed = {row["path"] for row in harness[0]}
     assert indexed == {"runbooks/c.md"}            # no chunk of a refused file
@@ -273,7 +281,7 @@ def test_the_asset_logs_a_taken_name_by_its_check_and_stores_no_piece(
             return neo.execute_write(work)
 
         def execute_query(self, query, params=None):
-            if ":Piece" in query:
+            if ":Piece" in query or "PageName" in query:
                 return neo.execute_query(query, params)
             return super().execute_query(query, params)
 
@@ -283,5 +291,7 @@ def test_the_asset_logs_a_taken_name_by_its_check_and_stores_no_piece(
     with pytest.raises(pi.PlaybookIngestError):
         pi.ingest_playbook_repo(pi_context(), _on(repo, piece_writer_enabled=True),
                                 _Res(Both()), _Res(wv))
-    assert "playbook pieces failed: runbooks/fix.md: PieceWriteError (page_iri_taken)" in logged
+    assert (f"playbook pieces failed: {_hashed('runbooks/fix.md')}: "
+            "PieceWriteError (page_iri_taken)") in logged
+    assert not [m for m in logged if "runbooks/fix.md" in m]
     assert len(neo.nodes) == 1 and wv.coll.objects == {}

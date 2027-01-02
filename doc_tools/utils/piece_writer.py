@@ -35,8 +35,21 @@ One page, one name
 A document whose rows carry ``page_iri`` is refused (``page_iri_taken``) while
 another document's pieces in the store carry the same value, and a lookup that
 fails refuses it too (``page_iri_lookup``). The check runs before the vector
-insert and again inside the transaction. A page that moved is refused until its
-old document's pieces are gone; nothing here retires them.
+insert and again inside the transaction.
+
+The authority is the name record (saf, 2027-01-02): one ``:PageName`` node per
+name, unique on ``page_iri`` by a constraint created before the write, holding
+the name and its owning ``doc_id`` and nothing else. The write that stores a
+document's pieces claims its name in the same transaction (``MERGE``); a name
+another document holds refuses the whole transaction, so of two writes racing
+for one name one commits and the other is rolled back, and its vector rows are
+deleted as for any failed transaction. A replace that drops or changes the name
+releases the old one in its own transaction. A page that moves to another
+document is refused until ``move_document`` retires the old document's pieces,
+and that one transaction hands the name over: a name is never free while its
+old pieces stand, and never held by a document with no pieces. The record is
+not a ``:Piece`` and carries no ``uri``, so nothing that reads, walks, searches
+or lists pieces meets it.
 
 The create path's one delete
 ----------------------------
@@ -370,20 +383,35 @@ PIECE_INDEXES = (
     "CREATE INDEX piece_parent_id IF NOT EXISTS FOR (p:Piece) ON (p.parent_id)",
 )
 
+#: The name record (saf, 2027-01-02): one per page name, holding the name and
+#: the owning ``doc_id`` only. Store bookkeeping, never a ``:Piece``.
+NAME_LABEL = "PageName"
+#: Serialises a claim: two transactions that MERGE one name meet at this
+#: constraint, and the second sees the first's record once it commits.
+PAGE_NAME_CONSTRAINT = ("CREATE CONSTRAINT page_name_unique IF NOT EXISTS "
+                        "FOR (n:PageName) REQUIRE n.page_iri IS UNIQUE")
 
-def ensure_piece_indexes(neo4j_client, doc_id: str) -> None:
+
+def ensure_piece_indexes(neo4j_client, doc_id: str, page_named: bool = False) -> None:
     """Create the piece indexes if absent. Runs before anything is written.
 
     A statement that fails refuses the document (``index``), as a collection
     without its properties does: nothing is written with the store in an
     unknown shape. Each runs on its own, outside the write transaction, as a
-    schema statement cannot share a transaction with a write.
+    schema statement cannot share a transaction with a write. A document that
+    names a page also creates the name constraint (``page_name_constraint``),
+    so no name is ever claimed without it.
     """
     for statement in PIECE_INDEXES:
         try:
             neo4j_client.execute_query(statement)
         except Exception as e:
             raise PieceWriteError(doc_id, ["index"], type(e).__name__) from e
+    if page_named:
+        try:
+            neo4j_client.execute_query(PAGE_NAME_CONSTRAINT)
+        except Exception as e:
+            raise PieceWriteError(doc_id, ["page_name_constraint"], type(e).__name__) from e
 
 
 def _doc_filter(doc_id: str, ingest_id: Optional[str] = None, other_ingests: bool = False):
@@ -417,6 +445,21 @@ _COUNT_DOCUMENT = "MATCH (p:Piece {doc_id: $doc_id}) RETURN count(p) AS n"
 #: ``page_iri`` names one page, so a name held elsewhere refuses the write.
 _PAGE_TAKEN = ("MATCH (p:Piece {page_iri: $page_iri}) WHERE p.doc_id <> $doc_id "
                "RETURN count(p) AS n")
+#: The same, for a move: neither the moving document nor the one it retires.
+_PAGE_TAKEN_ELSEWHERE = ("MATCH (p:Piece {page_iri: $page_iri}) WHERE NOT p.doc_id IN $doc_ids "
+                         "RETURN count(p) AS n")
+#: The name record's owner, or no row when the name is free.
+_NAME_OWNER = "MATCH (n:PageName {page_iri: $page_iri}) RETURN n.doc_id AS owner"
+#: The claim: makes the record if the name is free, and answers its owner.
+_CLAIM_NAME = ("MERGE (n:PageName {page_iri: $page_iri}) "
+               "ON CREATE SET n.doc_id = $doc_id RETURN n.doc_id AS owner")
+#: Every name this document holds except ``$page_iri`` (all of them when null).
+_RELEASE_NAMES = ("MATCH (n:PageName {doc_id: $doc_id}) "
+                  "WHERE $page_iri IS NULL OR n.page_iri <> $page_iri "
+                  "DELETE n RETURN count(*) AS n")
+#: A move: the retired document's record, handed to the moving one.
+_HAND_OVER = ("MATCH (n:PageName {page_iri: $page_iri, doc_id: $from_doc_id}) "
+              "SET n.doc_id = $doc_id RETURN count(n) AS n")
 _SELECT_OLD = (
     "MATCH (p:Piece {doc_id: $doc_id}) "
     "RETURN elementId(p) AS id, labels(p) AS labels, p.written_by AS written_by")
@@ -446,24 +489,46 @@ def _page_taken_in(tx, plan: dict) -> bool:
     return int(record["n"]) > 0
 
 
-def _refuse_a_taken_page(neo4j_client, plan: dict) -> None:
-    """Refuse, before anything is written, a page another document's pieces name.
+def _claim_name(tx, plan: dict) -> str:
+    """Claim this plan's page name in the open transaction; return its owner.
 
-    Fail closed: a lookup that raises or answers nothing refuses the document
-    (``page_iri_lookup``), as a name that is held does (``page_iri_taken``).
-    The transaction asks again before it creates, so a write in between is
-    still seen.
+    The owner is this document unless another holds the name. No answer
+    refuses the document (fail closed).
+    """
+    record = tx.run(_CLAIM_NAME, doc_id=plan["doc_id"], page_iri=plan["page_iri"]).single()
+    if record is None or record.get("owner") is None:
+        raise PieceWriteError(plan["doc_id"], ["page_iri_lookup"], "no answer")
+    return record["owner"]
+
+
+def _refuse_a_taken_page(neo4j_client, plan: dict, moving_from: Optional[str] = None) -> None:
+    """Refuse, before anything is written, a page another document holds.
+
+    Held means another document's pieces carry the name, or its name record
+    names another document (for a move, the retired document is not
+    "another"). Fail closed: a lookup that raises or answers nothing refuses
+    the document (``page_iri_lookup``), as a name that is held does
+    (``page_iri_taken``). This is the early refusal only: the transaction
+    claims the name, and the claim is the authority.
     """
     if plan["page_iri"] is None:
         return
+    doc_id, page_iri = plan["doc_id"], plan["page_iri"]
+    holders = {doc_id} if moving_from is None else {doc_id, moving_from}
     try:
-        rows = list(neo4j_client.execute_query(
-            _PAGE_TAKEN, {"doc_id": plan["doc_id"], "page_iri": plan["page_iri"]}) or [])
+        if moving_from is None:
+            rows = list(neo4j_client.execute_query(
+                _PAGE_TAKEN, {"doc_id": doc_id, "page_iri": page_iri}) or [])
+        else:
+            rows = list(neo4j_client.execute_query(
+                _PAGE_TAKEN_ELSEWHERE, {"doc_ids": sorted(holders), "page_iri": page_iri}) or [])
         taken = int(rows[0]["n"])
+        owners = [r["owner"] for r in
+                  (neo4j_client.execute_query(_NAME_OWNER, {"page_iri": page_iri}) or [])]
     except Exception as e:
-        raise PieceWriteError(plan["doc_id"], ["page_iri_lookup"], type(e).__name__) from e
-    if taken:
-        raise PieceWriteError(plan["doc_id"], ["page_iri_taken"], "nothing is written")
+        raise PieceWriteError(doc_id, ["page_iri_lookup"], type(e).__name__) from e
+    if taken or any(o not in holders for o in owners):
+        raise PieceWriteError(doc_id, ["page_iri_taken"], "nothing is written")
 
 
 def _create_pieces(tx, plan: dict) -> tuple[dict, int]:
@@ -500,6 +565,8 @@ def _create_in_transaction(tx, plan: dict) -> dict:
         raise PiecesExistError(doc_id, "neo4j")
     if _page_taken_in(tx, plan):
         raise PieceWriteError(doc_id, ["page_iri_taken"], "the transaction is rolled back")
+    if plan["page_iri"] is not None and _claim_name(tx, plan) != doc_id:
+        raise PieceWriteError(doc_id, ["page_iri_taken"], "the transaction is rolled back")
     others_before = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
     written, edges = _create_pieces(tx, plan)
     others_after = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
@@ -532,12 +599,16 @@ def _replace_in_transaction(tx, plan: dict) -> dict:
         failed.append("crossing_edge")
     if _page_taken_in(tx, plan):
         failed.append("page_iri_taken")
+    elif plan["page_iri"] is not None and _claim_name(tx, plan) != doc_id:
+        failed.append("page_iri_taken")
     if failed:
         raise PieceWriteError(doc_id, failed, "nothing is deleted")
     others_before = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
     ids = [rec["id"] for rec in old]
     deleted = _count(tx, _DELETE_SELECTED, doc_id=doc_id, ids=ids)
     remaining = _count(tx, _COUNT_DOCUMENT, doc_id=doc_id)
+    # A name the new pieces no longer carry is released with the old pieces.
+    _count(tx, _RELEASE_NAMES, doc_id=doc_id, page_iri=plan["page_iri"])
     written, edges = _create_pieces(tx, plan)
     others_after = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
     failed = _check_made(plan, written, edges, others_before, others_after)
@@ -548,6 +619,58 @@ def _replace_in_transaction(tx, plan: dict) -> dict:
     if failed:
         raise PieceWriteError(doc_id, failed, "the transaction is rolled back")
     return {"by_kind": written, "edges": edges, "deleted": deleted}
+
+
+def _move_in_transaction(tx, plan: dict, from_doc_id: str) -> dict:
+    """Retire ``from_doc_id``'s pieces and write this plan's, in one transaction.
+
+    The moving document must have no pieces, the retired one's pieces must
+    pass the replace's ownership refusals, and the page's name record must be
+    held by the retired document. Then its pieces are deleted, the record is
+    handed to the moving document, every other name the retired document held
+    is released, and the new pieces are created. Any failure rolls it all back.
+    """
+    doc_id, page_iri = plan["doc_id"], plan["page_iri"]
+    if _count(tx, _COUNT_DOCUMENT, doc_id=doc_id):
+        raise PiecesExistError(doc_id, "neo4j")
+    label = _domain_label(plan["domain_label"])
+    old = list(tx.run(_SELECT_OLD, doc_id=from_doc_id))
+    failed = []
+    if not old:
+        failed.append("no_old_pieces")
+    if any(set(rec["labels"]) - {"Piece", label} for rec in old):
+        failed.append("foreign_label")
+    if any(rec["written_by"] != WRITTEN_BY for rec in old):
+        failed.append("unowned")
+    if _count(tx, _CROSSING_EDGES, doc_id=from_doc_id):
+        failed.append("crossing_edge")
+    owner = tx.run(_NAME_OWNER, page_iri=page_iri).single()
+    if owner is None or owner.get("owner") != from_doc_id:
+        failed.append("page_iri_not_held")
+    if _count(tx, _PAGE_TAKEN_ELSEWHERE, page_iri=page_iri,
+              doc_ids=sorted({doc_id, from_doc_id})):
+        failed.append("page_iri_taken")
+    if failed:
+        raise PieceWriteError(doc_id, failed, "nothing is deleted")
+    others_before = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
+    ids = [rec["id"] for rec in old]
+    deleted = _count(tx, _DELETE_SELECTED, doc_id=from_doc_id, ids=ids)
+    remaining = _count(tx, _COUNT_DOCUMENT, doc_id=from_doc_id)
+    handed = _count(tx, _HAND_OVER, page_iri=page_iri, from_doc_id=from_doc_id, doc_id=doc_id)
+    released = _count(tx, _RELEASE_NAMES, doc_id=from_doc_id, page_iri=None)
+    written, edges = _create_pieces(tx, plan)
+    others_after = _count(tx, _OTHER_DOCUMENTS, doc_id=doc_id)
+    failed = _check_made(plan, written, edges, others_before - len(ids), others_after)
+    if deleted != len(ids):
+        failed.append("deleted")
+    if remaining:
+        failed.append("old_pieces_remain")
+    if handed != 1:
+        failed.append("hand_over")
+    if failed:
+        raise PieceWriteError(doc_id, failed, "the transaction is rolled back")
+    return {"by_kind": written, "edges": edges, "deleted": deleted,
+            "names_released": released}
 
 
 def _prepare(rows: list[dict], *, doc_id: str, domain: str, domain_label: str,
@@ -623,7 +746,7 @@ def write_new_document(neo4j_client, weaviate_client, rows: list[dict], *,
                                     domain_label=domain_label, ingest_id=ingest_id,
                                     embed=embed)
     ensure_piece_collection(weaviate_client, collection)
-    ensure_piece_indexes(neo4j_client, doc_id)
+    ensure_piece_indexes(neo4j_client, doc_id, page_named=plan["page_iri"] is not None)
     coll = weaviate_client.collections.get(collection)
     if _rows_in_collection(coll, doc_id):
         raise PiecesExistError(doc_id, "weaviate")
@@ -665,7 +788,7 @@ def replace_document(neo4j_client, weaviate_client, rows: list[dict], *,
                                     domain_label=domain_label, ingest_id=ingest_id,
                                     embed=embed)
     ensure_piece_collection(weaviate_client, collection)
-    ensure_piece_indexes(neo4j_client, doc_id)
+    ensure_piece_indexes(neo4j_client, doc_id, page_named=plan["page_iri"] is not None)
     coll = weaviate_client.collections.get(collection)
     if _rows_in_collection(coll, doc_id, ingest_id):
         raise PieceWriteError(doc_id, ["ingest_id_reused"])
@@ -693,6 +816,67 @@ def replace_document(neo4j_client, weaviate_client, rows: list[dict], *,
             "edges": written["edges"], "deleted": written["deleted"],
             "vector_rows": len(vrows), "vector_rows_deleted": stale_before,
             "review": _review_counts(plan["nodes"])}
+
+
+def move_document(neo4j_client, weaviate_client, rows: list[dict], *,
+                  doc_id: str, from_doc_id: str, domain: str, domain_label: str,
+                  ingest_id: str, collection: str = COLLECTION,
+                  embed: Optional[Callable[[str], list]] = None) -> dict:
+    """Move a page from ``from_doc_id`` to ``doc_id``: retire the old document's
+    pieces and write the new one's, handing the page's name over (saf,
+    2027-01-02).
+
+    NOT CALLED ANYWHERE. It deletes another document's pieces, and re-ingest is
+    frozen; this function exists to be reviewed and tested, and a test fails if
+    any module under ``doc_tools`` other than this one names it.
+
+    Order: check and embed (no write); refuse if the new document has pieces
+    in either store, or if a document other than these two holds the name;
+    insert the new vector rows and count them; then one transaction
+    (``_move_in_transaction``). A failure before the commit deletes the rows
+    this call inserted, by their uuids. After the commit the retired
+    document's vector rows are deleted and counted; a failure there is raised
+    with the counts, and the old rows stay until it is run again.
+    """
+    plan, vrows, vectors = _prepare(rows, doc_id=doc_id, domain=domain,
+                                    domain_label=domain_label, ingest_id=ingest_id,
+                                    embed=embed)
+    if plan["page_iri"] is None:
+        raise PieceWriteError(doc_id, ["page_iri"], "a move names the page it moves")
+    if from_doc_id == doc_id:
+        raise PieceWriteError(doc_id, ["move_to_self"])
+    ensure_piece_collection(weaviate_client, collection)
+    ensure_piece_indexes(neo4j_client, doc_id, page_named=True)
+    coll = weaviate_client.collections.get(collection)
+    if _rows_in_collection(coll, doc_id):
+        raise PiecesExistError(doc_id, "weaviate")
+    if _count_existing(neo4j_client, doc_id):
+        raise PiecesExistError(doc_id, "neo4j")
+    _refuse_a_taken_page(neo4j_client, plan, moving_from=from_doc_id)
+
+    inserted: list[str] = []
+    try:
+        _insert_rows(coll, doc_id, vrows, vectors, inserted, ingest_id)
+        written = neo4j_client.execute_write(
+            lambda tx: _move_in_transaction(tx, plan, from_doc_id))
+    except BaseException as e:
+        _undo_and_raise(e, coll, doc_id, inserted)
+
+    retired_before = _rows_in_collection(coll, from_doc_id)
+    try:
+        coll.data.delete_many(where=_doc_filter(from_doc_id))
+    except Exception as e:
+        raise PieceWriteError(doc_id, ["vector_cleanup"],
+                              f"{retired_before} retired rows not deleted: {type(e).__name__}") from e
+    retired_after = _rows_in_collection(coll, from_doc_id)
+    current = _rows_in_collection(coll, doc_id, ingest_id)
+    if retired_after or current != len(vrows):
+        raise PieceWriteError(doc_id, ["vector_cleanup"],
+                              f"{retired_after} retired rows remain, {current} of {len(vrows)} new")
+    return {"pieces": len(plan["nodes"]), "by_kind": written["by_kind"],
+            "edges": written["edges"], "deleted": written["deleted"],
+            "names_released": written["names_released"], "vector_rows": len(vrows),
+            "vector_rows_deleted": retired_before, "review": _review_counts(plan["nodes"])}
 
 
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")

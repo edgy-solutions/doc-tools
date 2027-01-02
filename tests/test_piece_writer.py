@@ -58,8 +58,13 @@ class FakeTx:
     """
 
     def __init__(self, store, lose_edge=False, foreign_appears=False, race=False,
-                 crossing=0, lose_delete=False, lose_set=False, short_kind=None):
+                 crossing=0, lose_delete=False, lose_set=False, short_kind=None,
+                 before_claim=None):
         self.store, self.lose_edge = store, lose_edge
+        # Runs once, just before a name is claimed: what another transaction
+        # commits while this one is open. A claim sees it, as a MERGE on a
+        # unique name waits for and then sees the other's commit.
+        self.before_claim = before_claim
         self.short_kind = short_kind
         self.foreign_appears, self.race = foreign_appears, race
         self.crossing, self.lose_delete, self.lose_set = crossing, lose_delete, lose_set
@@ -69,6 +74,11 @@ class FakeTx:
         gone, sets = set(self.store.pending_deleted), self.store.pending_set
         return [dict(x, review_status=sets[x["_id"]]) if x["_id"] in sets else x
                 for x in self.store.nodes if x["_id"] not in gone] + self.store.pending
+
+    def _names(self):
+        if self.store.pending_names is None:
+            self.store.pending_names = dict(self.store.names)
+        return self.store.pending_names
 
     def _decided(self, params):
         live = self._live()
@@ -114,6 +124,36 @@ class FakeTx:
         if query.startswith("MATCH (p:Piece {page_iri: $page_iri}) WHERE p.doc_id <> $doc_id"):
             return _Result([{"n": len([x for x in self._live() if x["doc_id"] != doc
                                        and x.get("page_iri") == params["page_iri"]])}])
+        if query == pw._PAGE_TAKEN_ELSEWHERE:
+            return _Result([{"n": len([x for x in self._live()
+                                       if x["doc_id"] not in params["doc_ids"]
+                                       and x.get("page_iri") == params["page_iri"]])}])
+        if query == pw._CLAIM_NAME:
+            if self.before_claim is not None:
+                hook, self.before_claim = self.before_claim, None
+                hook(self.store)
+            names, name = self._names(), params["page_iri"]
+            if name not in names and name in self.store.names:
+                names[name] = self.store.names[name]        # committed meanwhile
+            names.setdefault(name, doc)
+            return _Result([{"owner": names[name]}])
+        if query == pw._NAME_OWNER:
+            names = self._names()
+            return _Result([{"owner": names[params["page_iri"]]}]
+                           if params["page_iri"] in names else [])
+        if query == pw._RELEASE_NAMES:
+            names = self._names()
+            gone = [k for k, v in names.items() if v == doc
+                    and (params["page_iri"] is None or k != params["page_iri"])]
+            for k in gone:
+                del names[k]
+            return _Result([{"n": len(gone)}])
+        if query == pw._HAND_OVER:
+            names = self._names()
+            if names.get(params["page_iri"]) != params["from_doc_id"]:
+                return _Result([{"n": 0}])
+            names[params["page_iri"]] = doc
+            return _Result([{"n": 1}])
         if query.startswith("MATCH (p:Piece) WHERE p.doc_id <> $doc_id"):
             n = len([x for x in self._live() if x["doc_id"] != doc])
             if self.foreign_appears and self.store.pending:
@@ -144,8 +184,9 @@ class _Result(list):
 
 
 class FakeNeo4j:
-    def __init__(self, nodes=None, **tx_knobs):
+    def __init__(self, nodes=None, names=None, **tx_knobs):
         self._next = 0
+        self.names = dict(names or {})       # committed name records: page_iri -> doc_id
         self.nodes = []
         for n in nodes or []:
             n = dict(n)
@@ -168,13 +209,20 @@ class FakeNeo4j:
     def _reset(self):
         self.pending, self.pending_edges, self.pending_deleted = [], {}, []
         self.pending_set = {}
+        self.pending_names = None
 
     def execute_query(self, query, params=None):
         self.queries.append((query, params or {}))
         if query.startswith("MATCH (p:Piece {doc_id: $doc_id}) RETURN count"):
             return [{"n": len([x for x in self.nodes if x["doc_id"] == params["doc_id"]])}]
-        if query in pw.PIECE_INDEXES:
+        if query in pw.PIECE_INDEXES or query == pw.PAGE_NAME_CONSTRAINT:
             return []
+        if query == pw._NAME_OWNER:
+            name = params["page_iri"]
+            return [{"owner": self.names[name]}] if name in self.names else []
+        if query == pw._PAGE_TAKEN_ELSEWHERE:
+            return [{"n": len([x for x in self.nodes if x["doc_id"] not in params["doc_ids"]
+                               and x.get("page_iri") == params["page_iri"]])}]
         if query.startswith("MATCH (p:Piece {page_iri: $page_iri}) WHERE p.doc_id <> $doc_id"):
             return [{"n": len([x for x in self.nodes if x["doc_id"] != params["doc_id"]
                                and x.get("page_iri") == params["page_iri"]])}]
@@ -196,6 +244,8 @@ class FakeNeo4j:
         self.nodes = [dict(x, review_status=sets[x["_id"]]) if x["_id"] in sets else x
                       for x in self.nodes if x["_id"] not in gone] + self.pending
         self.edges_by_doc.update(self.pending_edges)
+        if self.pending_names is not None:
+            self.names = self.pending_names
         self._reset()
         return result
 
@@ -670,23 +720,52 @@ def _cypher_by_function():
     return out
 
 
+# The name record's statements (saf, 2027-01-02), word for word. They are the
+# only statements that reach a node that is not a :Piece, and the seals below
+# allow them by these exact strings and no other.
+_NAME_PINNED = {
+    "_NAME_OWNER": "MATCH (n:PageName {page_iri: $page_iri}) RETURN n.doc_id AS owner",
+    "_CLAIM_NAME": "MERGE (n:PageName {page_iri: $page_iri}) "
+                   "ON CREATE SET n.doc_id = $doc_id RETURN n.doc_id AS owner",
+    "_RELEASE_NAMES": "MATCH (n:PageName {doc_id: $doc_id}) "
+                      "WHERE $page_iri IS NULL OR n.page_iri <> $page_iri "
+                      "DELETE n RETURN count(*) AS n",
+    "_HAND_OVER": "MATCH (n:PageName {page_iri: $page_iri, doc_id: $from_doc_id}) "
+                  "SET n.doc_id = $doc_id RETURN count(n) AS n",
+}
+
+
+@pytest.mark.parametrize("name", sorted(_NAME_PINNED))
+def test_each_name_record_statement_is_pinned_word_for_word(name):
+    assert getattr(pw, name) == _NAME_PINNED[name]
+
+
 def test_the_module_issues_no_merge_remove_call_or_set_of_labels():
-    cypher = " ".join(_cypher_strings())
+    # The one MERGE is the name claim (saf, 2027-01-02). A MERGE on a piece
+    # would update a node this call did not create; the claim's is the record.
+    texts = _cypher_strings()
+    cypher = " ".join(t for t in texts if t not in _NAME_PINNED.values())
     assert "CREATE" in cypher and "MATCH" in cypher
     for word in ("MERGE", "REMOVE", "CALL", "apoc"):
         assert not re.search(rf"\b{word}\b", cypher), word
+    assert [t for t in texts if re.search(r"\bMERGE\b", t)] == [_NAME_PINNED["_CLAIM_NAME"]]
+    assert not re.search(r"\b(REMOVE|CALL|apoc)\b", " ".join(texts))
 
 
-def test_the_one_delete_is_the_replace_by_selected_element_ids():
-    deletes = [(fn, t) for fn, texts in _cypher_by_function().items() for t in texts
-               if re.search(r"\b(DELETE|DETACH)\b", t)]
-    assert len(deletes) == 1, deletes
-    fn, text = deletes[0]
-    assert fn == "_replace_in_transaction"
+def test_the_one_piece_delete_is_by_selected_element_ids_and_the_one_name_delete_a_release():
+    release = _NAME_PINNED["_RELEASE_NAMES"]
+    by_fn = _cypher_by_function()
+    deletes = [(fn, t) for fn, texts in by_fn.items() for t in texts
+               if re.search(r"\b(DELETE|DETACH)\b", t) and t != release]
+    assert sorted(fn for fn, _ in deletes) == ["_move_in_transaction",
+                                               "_replace_in_transaction"], deletes
+    (text,) = {t for _, t in deletes}
     assert "MATCH (p:Piece {doc_id: $doc_id}) WHERE elementId(p) IN $ids" in text
-    # Module-level strings (outside any function) carry no delete either.
+    # Module-level strings (outside any function) carry no other delete.
     assert not [t for t in _cypher_strings() if re.search(r"\b(DELETE|DETACH)\b", t)
-                and t != text]
+                and t not in (text, release)]
+    assert sorted(fn for fn, texts in by_fn.items() if release in texts) == [
+        "_move_in_transaction", "_replace_in_transaction"]
 
 
 # Every statement of the replace transaction, word for word (rev-a R2, R3). A
@@ -723,7 +802,8 @@ def test_the_replace_transaction_names_its_statements_and_writes_no_other():
     _replace(neo, wv)
     issued = [q for q, _ in neo.transactions[-1].statements]
     for q in issued:
-        assert q in _PINNED.values() or _CREATE_NODES.fullmatch(q), q
+        assert (q in _PINNED.values() or _CREATE_NODES.fullmatch(q)
+                or q in (_NAME_PINNED["_CLAIM_NAME"], _NAME_PINNED["_RELEASE_NAMES"])), q
     assert set(_PINNED.values()) <= set(issued)
 
 
@@ -737,7 +817,8 @@ def test_the_create_path_has_no_delete_statement():
 def test_every_match_of_a_piece_is_scoped_to_the_document():
     for text in _cypher_strings():
         for pattern in re.findall(r"\(\w+:Piece[^)]*\)", text):
-            if "MATCH" in text and "WHERE p.doc_id <> $doc_id" not in text:
+            if ("MATCH" in text and "WHERE p.doc_id <> $doc_id" not in text
+                    and "WHERE NOT p.doc_id IN $doc_ids" not in text):
                 assert "doc_id: $doc_id" in pattern, pattern
 
 
@@ -765,9 +846,16 @@ def test_every_node_pattern_after_a_match_is_a_piece_of_this_document():
     # the node at the far end of an edge from this document's pieces, and it
     # only counts, writing nothing. It is allowed by its exact form.
     probe = "(p:Piece {doc_id: $doc_id})-[r]-(o)"
+    # The name record's statements are allowed by their pinned text only: they
+    # reach a :PageName, never a :Piece.
     probes = 0
     seen = 0
+    names = 0
     for text in _cypher_strings():
+        if text in _NAME_PINNED.values():
+            assert ":Piece" not in text, text
+            names += 1
+            continue
         assert text.count("MATCH") == len(_match_clauses(text)), text
         for body, nxt, where in _match_clauses(text):
             if body.strip() == probe and text == pw._CROSSING_EDGES:
@@ -782,9 +870,10 @@ def test_every_node_pattern_after_a_match_is_a_piece_of_this_document():
                 m = re.fullmatch(r"(\w+):Piece(?:\s*\{(.*)\})?", node.strip())
                 assert m, f"not a :Piece pattern: ({node})"
                 var, props = m.group(1), m.group(2) or ""
-                stated_other = where.strip().startswith(f"{var}.doc_id <> $doc_id")
+                stated_other = (where.strip().startswith(f"{var}.doc_id <> $doc_id")
+                                or where.strip().startswith(f"NOT {var}.doc_id IN $doc_ids"))
                 assert "doc_id: $doc_id" in props or stated_other, f"({node})"
-    assert seen >= 8 and probes == 1
+    assert seen >= 8 and probes == 1 and names == len(_NAME_PINNED)
 
 
 def test_no_statement_names_a_uri():
@@ -977,7 +1066,9 @@ def _doc_rows(wv, doc=DOC):
 
 
 def _deletes(neo):
-    return [(q, p) for tx in neo.transactions for q, p in tx.statements if "DELETE" in q]
+    """The piece deletes issued (a name release is not one)."""
+    return [(q, p) for tx in neo.transactions for q, p in tx.statements
+            if "DELETE" in q and ":Piece" in q]
 
 
 def test_a_replace_swaps_every_piece_edge_and_vector_row_in_one_write():
