@@ -210,8 +210,11 @@ def test_a_replace_under_a_name_another_record_holds_is_refused_and_deletes_noth
     _write(neo, wv, A)
     neo.names[NS + "mending"] = "docs.elsewhere"
     nodes, objects, names = list(neo.nodes), dict(wv.coll.objects), dict(neo.names)
+    opened = len(neo.transactions)
     assert _refused(_replace, neo, wv, _renamed(A, "mending")) == ["page_iri_taken"]
     assert neo.nodes == nodes and wv.coll.objects == objects and neo.names == names
+    # Refused before the vector insert: nothing was inserted and undone.
+    assert len(neo.transactions) == opened and wv.coll.deleted == []
 
 
 def test_a_replace_that_loses_the_claim_in_its_transaction_deletes_nothing():

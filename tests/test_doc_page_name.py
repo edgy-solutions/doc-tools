@@ -243,12 +243,16 @@ def test_the_replace_refuses_a_name_another_document_holds_before_any_delete():
     neo, wv = FakeNeo4j(), FakeWeaviate()
     _write(neo, wv, rows)
     neo.nodes.append(dict(_holder(), _labels=("Piece", "PLAYBOOK"), _id=neo.mint()))
-    before = list(neo.nodes)
+    before, rows_before, opened = list(neo.nodes), dict(wv.coll.objects), len(neo.transactions)
     with pytest.raises(pw.PieceWriteError) as ei:
         pw.replace_document(neo, wv, rows, doc_id=doc, domain="playbook",
                             domain_label="PLAYBOOK", ingest_id="run-2", embed=_embed)
     assert ei.value.checks == ["page_iri_taken"]
     assert neo.nodes == before
+    # Refused before the vector insert: no transaction was opened and no row
+    # was inserted and then undone, so the refused document was never findable.
+    assert len(neo.transactions) == opened
+    assert wv.coll.objects == rows_before and wv.coll.deleted == []
 
 
 def test_the_replace_transaction_refuses_a_name_taken_after_the_first_look():
