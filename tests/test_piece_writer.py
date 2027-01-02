@@ -173,6 +173,8 @@ class FakeNeo4j:
         self.queries.append((query, params or {}))
         if query.startswith("MATCH (p:Piece {doc_id: $doc_id}) RETURN count"):
             return [{"n": len([x for x in self.nodes if x["doc_id"] == params["doc_id"]])}]
+        if query in pw.PIECE_INDEXES:
+            return []
         if query.startswith("MATCH (p:Piece {page_iri: $page_iri}) WHERE p.doc_id <> $doc_id"):
             return [{"n": len([x for x in self.nodes if x["doc_id"] != params["doc_id"]
                                and x.get("page_iri") == params["page_iri"]])}]

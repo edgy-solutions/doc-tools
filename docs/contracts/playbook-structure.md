@@ -555,7 +555,7 @@ with no caller).
 | The writer and its checks | `doc_tools/utils/piece_writer.py` |
 | One Neo4j write transaction | `Neo4jClient.execute_write`, `doc_tools/utils/neo4j_client.py` |
 | The flag, and the call per written file | `doc_tools/assets/playbook_ingestion.py` |
-| The tests | `tests/test_piece_writer.py` |
+| The tests | `tests/test_piece_writer.py`, `tests/test_piece_indexes.py` |
 
 **The flag is `PLAYBOOK_PIECE_WRITER_ENABLED` and it defaults to off.** It
 needs `PLAYBOOK_STRUCTURE_ENABLED` on; with structure off the run is refused
@@ -567,6 +567,11 @@ before the repository is read.
   the stamped row, a `review_status` and `written_by: piece-writer`. No piece
   carries a `uri`. A `PART_OF` edge runs from each piece to its parent inside
   the document. A section at the top has no edge.
+- **Neo4j indexes.** Before anything is written, each write (create or replace)
+  creates `piece_doc_id` on `:Piece` `doc_id`, `piece_piece_id` on `:Piece`
+  `piece_id` and `piece_parent_id` on `:Piece` `parent_id`, each `IF NOT EXISTS` (build-linux #1045; architect, 2027-01-01).
+  A statement that fails refuses the document (`index`). Nothing drops an
+  index. Not built: an index on `page_iri`.
 - **Weaviate, collection `DocumentPiece`.** One row per procedure: its steps
   and the warnings attached to it or to one of its steps, in line order. One
   row per term. A warning attached to a section is in no row. Each row carries
