@@ -170,6 +170,8 @@ class FakeNeo4j:
         self.queries.append((query, params or {}))
         if query.startswith("MATCH (p:Piece {doc_id: $doc_id}) RETURN count"):
             return [{"n": len([x for x in self.nodes if x["doc_id"] == params["doc_id"]])}]
+        if query in pw.PIECE_INDEXES:
+            return []
         raise AssertionError(f"unexpected query: {query[:60]}")
 
     def execute_write(self, work):

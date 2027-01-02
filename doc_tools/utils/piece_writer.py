@@ -24,6 +24,12 @@ Create-only
 REFUSED (``PiecesExistError``) and nothing is written. This is the only writer
 the playbook asset calls.
 
+Indexes
+-------
+Each write first creates the Neo4j indexes on ``:Piece`` ``doc_id`` and
+``piece_id`` if absent (``ensure_piece_indexes``). A failure refuses the
+document before anything is written. Nothing here drops an index.
+
 The create path's one delete
 ----------------------------
 The Weaviate rows are inserted before the Neo4j transaction. If that
@@ -347,6 +353,30 @@ def ensure_piece_collection(client, name: str = COLLECTION) -> None:
                               f"{name} exists without {len(missing)} piece properties")
 
 
+#: The indexes a reader selects pieces by: a document's pieces by ``doc_id``,
+#: one piece by ``piece_id`` (build-linux, #1045). Each is created ``IF NOT
+#: EXISTS`` and never dropped here.
+PIECE_INDEXES = (
+    "CREATE INDEX piece_doc_id IF NOT EXISTS FOR (p:Piece) ON (p.doc_id)",
+    "CREATE INDEX piece_piece_id IF NOT EXISTS FOR (p:Piece) ON (p.piece_id)",
+)
+
+
+def ensure_piece_indexes(neo4j_client, doc_id: str) -> None:
+    """Create the piece indexes if absent. Runs before anything is written.
+
+    A statement that fails refuses the document (``index``), as a collection
+    without its properties does: nothing is written with the store in an
+    unknown shape. Each runs on its own, outside the write transaction, as a
+    schema statement cannot share a transaction with a write.
+    """
+    for statement in PIECE_INDEXES:
+        try:
+            neo4j_client.execute_query(statement)
+        except Exception as e:
+            raise PieceWriteError(doc_id, ["index"], type(e).__name__) from e
+
+
 def _doc_filter(doc_id: str, ingest_id: Optional[str] = None, other_ingests: bool = False):
     from weaviate.classes.query import Filter
     where = Filter.by_property("doc_id").equal(doc_id)
@@ -541,6 +571,7 @@ def write_new_document(neo4j_client, weaviate_client, rows: list[dict], *,
                                     domain_label=domain_label, ingest_id=ingest_id,
                                     embed=embed)
     ensure_piece_collection(weaviate_client, collection)
+    ensure_piece_indexes(neo4j_client, doc_id)
     coll = weaviate_client.collections.get(collection)
     if _rows_in_collection(coll, doc_id):
         raise PiecesExistError(doc_id, "weaviate")
@@ -581,6 +612,7 @@ def replace_document(neo4j_client, weaviate_client, rows: list[dict], *,
                                     domain_label=domain_label, ingest_id=ingest_id,
                                     embed=embed)
     ensure_piece_collection(weaviate_client, collection)
+    ensure_piece_indexes(neo4j_client, doc_id)
     coll = weaviate_client.collections.get(collection)
     if _rows_in_collection(coll, doc_id, ingest_id):
         raise PieceWriteError(doc_id, ["ingest_id_reused"])
