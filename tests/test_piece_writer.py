@@ -111,6 +111,9 @@ class FakeTx:
                 hit = hit[1:]
             self.store.pending_deleted = hit
             return _Result([{"n": len(hit)}])
+        if query.startswith("MATCH (p:Piece {page_iri: $page_iri}) WHERE p.doc_id <> $doc_id"):
+            return _Result([{"n": len([x for x in self._live() if x["doc_id"] != doc
+                                       and x.get("page_iri") == params["page_iri"]])}])
         if query.startswith("MATCH (p:Piece) WHERE p.doc_id <> $doc_id"):
             n = len([x for x in self._live() if x["doc_id"] != doc])
             if self.foreign_appears and self.store.pending:
@@ -170,6 +173,9 @@ class FakeNeo4j:
         self.queries.append((query, params or {}))
         if query.startswith("MATCH (p:Piece {doc_id: $doc_id}) RETURN count"):
             return [{"n": len([x for x in self.nodes if x["doc_id"] == params["doc_id"]])}]
+        if query.startswith("MATCH (p:Piece {page_iri: $page_iri}) WHERE p.doc_id <> $doc_id"):
+            return [{"n": len([x for x in self.nodes if x["doc_id"] != params["doc_id"]
+                               and x.get("page_iri") == params["page_iri"]])}]
         raise AssertionError(f"unexpected query: {query[:60]}")
 
     def execute_write(self, work):
