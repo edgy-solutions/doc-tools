@@ -26,8 +26,8 @@ the playbook asset calls.
 
 Indexes
 -------
-Each write first creates the Neo4j indexes on ``:Piece`` ``doc_id`` and
-``piece_id`` if absent (``ensure_piece_indexes``). A failure refuses the
+Each write first creates the Neo4j indexes on ``:Piece`` ``doc_id``,
+``piece_id`` and ``parent_id`` if absent (``ensure_piece_indexes``). A failure refuses the
 document before anything is written. Nothing here drops an index.
 
 One page, one name
@@ -362,11 +362,12 @@ def ensure_piece_collection(client, name: str = COLLECTION) -> None:
 
 
 #: The indexes a reader selects pieces by: a document's pieces by ``doc_id``,
-#: one piece by ``piece_id`` (build-linux, #1045). Each is created ``IF NOT
-#: EXISTS`` and never dropped here.
+#: one piece by ``piece_id``, a piece's children by ``parent_id`` (build-linux,
+#: #1045). Each is created ``IF NOT EXISTS`` and never dropped here.
 PIECE_INDEXES = (
     "CREATE INDEX piece_doc_id IF NOT EXISTS FOR (p:Piece) ON (p.doc_id)",
     "CREATE INDEX piece_piece_id IF NOT EXISTS FOR (p:Piece) ON (p.piece_id)",
+    "CREATE INDEX piece_parent_id IF NOT EXISTS FOR (p:Piece) ON (p.parent_id)",
 )
 
 

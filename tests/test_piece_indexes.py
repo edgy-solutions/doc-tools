@@ -1,5 +1,6 @@
-"""The piece writer creates the ``:Piece`` indexes on ``doc_id`` and ``piece_id``
-if absent, before it writes anything (build-linux #1045; architect, 2027-01-01).
+"""The piece writer creates the ``:Piece`` indexes on ``doc_id``, ``piece_id`` and
+``parent_id`` if absent, before it writes anything (build-linux #1045; architect,
+2027-01-01 and 2027-01-02).
 
 Offline: the store is the writer tests' double. The writer is off by default, so
 with it off no index statement is issued.
@@ -20,10 +21,11 @@ from tests.test_playbook_ingestion import (  # the same offline harness
 PROCEDURE = "# Fix\n\n> [!WARNING]\n> Careful.\n\n1. one\n2. two\n"
 
 
-def test_the_two_statements_are_pinned_word_for_word():
+def test_the_three_statements_are_pinned_word_for_word():
     assert pw.PIECE_INDEXES == (
         "CREATE INDEX piece_doc_id IF NOT EXISTS FOR (p:Piece) ON (p.doc_id)",
         "CREATE INDEX piece_piece_id IF NOT EXISTS FOR (p:Piece) ON (p.piece_id)",
+        "CREATE INDEX piece_parent_id IF NOT EXISTS FOR (p:Piece) ON (p.parent_id)",
     )
 
 

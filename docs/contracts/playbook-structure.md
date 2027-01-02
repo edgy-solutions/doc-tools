@@ -568,10 +568,10 @@ before the repository is read.
   carries a `uri`. A `PART_OF` edge runs from each piece to its parent inside
   the document. A section at the top has no edge.
 - **Neo4j indexes.** Before anything is written, each write (create or replace)
-  creates `piece_doc_id` on `:Piece` `doc_id` and `piece_piece_id` on `:Piece`
-  `piece_id`, each `IF NOT EXISTS` (build-linux #1045; architect, 2027-01-01).
+  creates `piece_doc_id` on `:Piece` `doc_id`, `piece_piece_id` on `:Piece`
+  `piece_id` and `piece_parent_id` on `:Piece` `parent_id`, each `IF NOT EXISTS` (build-linux #1045; architect, 2027-01-01).
   A statement that fails refuses the document (`index`). Nothing drops an
-  index. Not built: an index on `parent_id` or `page_iri`.
+  index. Not built: an index on `page_iri`.
 - **Weaviate, collection `DocumentPiece`.** One row per procedure: its steps
   and the warnings attached to it or to one of its steps, in line order. One
   row per term. A warning attached to a section is in no row. Each row carries
