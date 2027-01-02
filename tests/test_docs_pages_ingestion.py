@@ -4,6 +4,7 @@ Offline: a local git repository, and the piece writer's doubles for the stores.
 """
 import base64
 import hashlib
+import pathlib
 import subprocess
 
 import pytest
@@ -19,8 +20,10 @@ PAGES = "docs/runbooks"
 NOT_PAGES = "README.md,_TEMPLATE.md"
 
 
-def _repo(tmp_path, pages=None):
-    """A platform repository: pages, two not-pages, a nested file, and files outside."""
+def _repo(tmp_path, pages=None, links=None):
+    """A platform repository: pages, two not-pages, a nested file, and files outside.
+
+    ``links`` maps a repo path to a link target, made before the commit."""
     repo = tmp_path / "platform"
     (repo / PAGES / "sub").mkdir(parents=True)
     files = {f"{PAGES}/alpha.md": _page("alpha"), f"{PAGES}/beta.md": _page("beta"),
@@ -30,17 +33,38 @@ def _repo(tmp_path, pages=None):
              "docs/other.md": _page("other"), "top.md": _page("top")}
     files.update(pages or {})
     for name, body in files.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
         (repo / name).write_text(body)
+    for name, target in (links or {}).items():
+        (repo / name).symlink_to(target)
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "init")
     return repo
 
 
+_MP = {}
+
+
+@pytest.fixture(autouse=True)
+def _declared_env(monkeypatch):
+    """No test inherits a declaration from the shell; ``_cfg`` sets them."""
+    for env in dp.DEPLOYMENT_DECLARED.values():
+        monkeypatch.delenv(env, raising=False)
+    _MP["mp"] = monkeypatch
+    yield
+    _MP.clear()
+
+
 def _cfg(repo, **kw):
-    values = dict(git_repo_url=str(repo), pages_path_in_repo=PAGES, not_pages=NOT_PAGES,
-                  access_scope="platform-docs", page_iri_namespace=NS, git_ssl_verify=True)
-    values.update(kw)
+    """A run: the four declarations go to the environment, the rest to the config."""
+    env = dict(git_repo_url=str(repo), pages_path_in_repo=PAGES,
+               access_scope="platform-docs", page_iri_namespace=NS)
+    values = dict(not_pages=NOT_PAGES, git_ssl_verify=True)
+    for k, v in kw.items():
+        (env if k in dp.DEPLOYMENT_DECLARED else values)[k] = v
+    for k, v in env.items():
+        _MP["mp"].setenv(dp.DEPLOYMENT_DECLARED[k], v)
     return dp.DocsPagesIngestionConfig(**values)
 
 
@@ -100,6 +124,57 @@ def test_a_run_config_cannot_switch_it_on():
     assert not [f for f in dp.DocsPagesIngestionConfig.model_fields if "enab" in f or "switch" in f]
 
 
+# --------------------------------------------------------------------------
+# Set by the deployment, never by a run (saf, 2027-01-02).
+# --------------------------------------------------------------------------
+
+def test_the_four_declarations_are_no_config_fields():
+    assert set(dp.DocsPagesIngestionConfig.model_fields) == {
+        "git_branch", "git_token_username", "git_ssl_verify", "not_pages"}
+    assert set(dp.DEPLOYMENT_DECLARED) == {
+        "git_repo_url", "pages_path_in_repo", "access_scope", "page_iri_namespace"}
+
+
+def _launch(config):
+    """Launch the asset with a run config, as the launchpad or a sensor would."""
+    from dagster import materialize
+    return materialize([dp.ingest_docs_pages], raise_on_error=False,
+                       resources={"neo4j": _Res(FakeNeo4j()), "weaviate": _Res(FakeWeaviate())},
+                       run_config={"ops": {"ingest_docs_pages": {"config": config}}})
+
+
+@pytest.mark.parametrize("field", sorted(dp.DEPLOYMENT_DECLARED))
+def test_a_run_config_naming_a_declaration_is_refused_at_launch(field, on, monkeypatch):
+    from dagster import DagsterInvalidConfigError
+    began = []
+    monkeypatch.setattr(dp, "switched_on", lambda: began.append(1) or True)
+    with pytest.raises(DagsterInvalidConfigError, match=f'unexpected config entry "{field}"'):
+        _launch({field: "urn:a-run-s-own#"})
+    assert began == []
+
+
+def test_a_run_config_may_still_name_the_branch(monkeypatch):
+    monkeypatch.delenv(dp.ENABLED_ENV, raising=False)
+    result = _launch({"git_branch": "main", "git_ssl_verify": True})   # the check is not blind
+    assert not result.success
+    failures = [e for e in result.all_events if e.is_step_failure]
+    assert "switched off" in str(failures[0].step_failure_data.error)   # the body ran
+
+
+def test_the_declarations_are_read_when_the_asset_runs(tmp_path, on, monkeypatch):
+    cfg = _cfg(tmp_path / "at-build")
+    monkeypatch.setenv(dp.URL_ENV, str(tmp_path / "at-run"))
+    seen = []
+
+    def clone(c, dest, token_env):
+        seen.append((c.git_repo_url, c.git_branch, token_env))
+        raise dp.DocsPagesIngestError("stop here")
+    monkeypatch.setattr(dp, "clone_playbook_repo", clone)
+    with pytest.raises(dp.DocsPagesIngestError, match="stop here"):
+        _run(cfg)
+    assert seen == [(str(tmp_path / "at-run"), "main", dp.TOKEN_ENV)]
+
+
 def test_nothing_launches_the_job():
     from doc_tools import definitions
     from tests.test_kinds_route import _what_reaches
@@ -137,15 +212,60 @@ def test_the_not_pages_are_file_names():
 
 def test_the_scan_reads_the_pages_folder_alone_and_leaves_out_the_not_pages(tmp_path):
     repo = _repo(tmp_path)
-    assert dp.scan_pages(repo, PAGES, {"README.md", "_TEMPLATE.md"}) == [A, B]
-    assert dp.scan_pages(repo, PAGES, frozenset()) == [
-        f"{PAGES}/README.md", f"{PAGES}/_TEMPLATE.md", A, B]
+    assert dp.scan_pages(repo, PAGES, {"README.md", "_TEMPLATE.md"}) == ([A, B], {})
+    assert dp.scan_pages(repo, PAGES, frozenset()) == ([
+        f"{PAGES}/README.md", f"{PAGES}/_TEMPLATE.md", A, B], {})
 
 
 @pytest.mark.parametrize("path", [".", "..", "/", "../platform", f"{PAGES}/alpha.md", "absent"])
 def test_the_pages_path_names_a_folder_inside_the_repository(path, tmp_path):
     with pytest.raises(dp.DocsPagesIngestError):
         dp.scan_pages(_repo(tmp_path), path, frozenset())
+
+
+# A page is a regular file directly in the pages folder (saf, 2027-01-02).
+LINKS = {f"{PAGES}/gamma.md": "alpha.md",                 # in the folder: still a link
+         f"{PAGES}/delta.md": "../../../outside.md",      # out of the repository
+         f"{PAGES}/epsilon.md": "sub/deep.md",            # below the folder
+         f"{PAGES}/zeta.md": "../other.md"}               # beside it
+SKIPPED = {f"{PAGES}/gamma.md": dp.SKIP_LINK, f"{PAGES}/delta.md": dp.SKIP_OUTSIDE,
+           f"{PAGES}/epsilon.md": dp.SKIP_OUTSIDE, f"{PAGES}/zeta.md": dp.SKIP_OUTSIDE,
+           f"{PAGES}/eta.md": dp.SKIP_NOT_A_FILE}
+
+
+def _linked_repo(tmp_path):
+    (tmp_path / "outside.md").write_text(_page("outside"))
+    return _repo(tmp_path, {f"{PAGES}/eta.md/inner.txt": "a folder named like a page"},
+                 links=LINKS)
+
+
+def test_a_link_or_a_folder_is_no_page_and_is_named_by_reason(tmp_path):
+    assert dp.scan_pages(_linked_repo(tmp_path), PAGES, {"README.md", "_TEMPLATE.md"}) == (
+        [A, B], SKIPPED)
+
+
+def test_a_link_is_skipped_unread_and_counted_in_a_run(tmp_path, on, monkeypatch):
+    repo = _linked_repo(tmp_path)
+    read, real = [], pathlib.Path.read_text
+    monkeypatch.setattr(pathlib.Path, "read_text",
+                        lambda self, *a, **k: read.append(self.name) or real(self, *a, **k))
+    res, neo, wv = _run(_cfg(repo))
+    md = res.metadata
+    assert (md["pages_written"], md["failed"]) == (2, 0)
+    assert (md["skipped_link"], md["skipped_outside_folder"],
+            md["skipped_not_a_regular_file"]) == (1, 3, 1)
+    assert {"alpha.md", "beta.md"} <= set(read)
+    assert not set(read) & {"gamma.md", "delta.md", "epsilon.md", "zeta.md", "eta.md",
+                            "outside.md", "deep.md", "other.md"}
+    assert {n.get("doc_id") for n in neo.nodes} == {_doc(A), _doc(B)}
+    assert sorted(w for w in on["warning"] if "skipped unread" in w) == sorted(
+        f"{p}: not a page, skipped unread ({r})" for p, r in SKIPPED.items())
+
+
+def test_a_pages_path_reached_through_a_link_is_refused(tmp_path):
+    repo = _repo(tmp_path, links={"docs/linked": "runbooks"})
+    with pytest.raises(dp.DocsPagesIngestError, match="no link"):
+        dp.scan_pages(repo, "docs/linked", frozenset())
 
 
 def test_an_empty_pages_folder_is_refused(tmp_path, on):
