@@ -706,5 +706,22 @@ update, and any caller for XML manuals (their scope is declared per manifest, ru
 - A caller for `move_document`. Re-ingest is frozen.
 - An index on `Piece.page_iri`. The early piece check reads every `:Piece` until there is one; the record is found through the constraint's index.
 - `page_iri` on the `DocumentPiece` vector rows. saf rules that `field` tokenization on `doc_id`, `access_scope`, `ingest_id` and `page_iri` comes first, before that collection exists on any cluster.
-- Leaving a repository's `README.md` and `_TEMPLATE.md` out of the scan. With the switch on, a file with no front matter fails, and then so does the run.
+- Leaving a repository's `README.md` and `_TEMPLATE.md` out of the playbook asset's scan. With the switch on, a file with no front matter fails, and then so does the run. The documentation pages asset (section 16) leaves out the files its deployment declares.
 - Warnings marked only with an emoji.
+
+## 16. What is built: the platform's documentation pages as pieces, switched off
+
+`ingest_docs_pages` stores each of the platform's documentation pages as pieces. It is registered as `docs_pages_ingest_job`, and no sensor or schedule launches it.
+
+- **The switch** is `DOCS_PAGES_INGEST_ENABLED=true`, read from the environment when the asset runs. It is not a config field, so a run's config cannot turn it on. With it off, the asset refuses before the clone.
+- **Declared, never guessed.** The repository (`DOCS_PAGES_GIT_REPO_URL`), the pages folder (`DOCS_PAGES_PATH_IN_REPO`), the access scope label (`DOCS_PAGES_ACCESS_SCOPE`) and the namespace `docs:` stands for (`DOCS_PAGES_IRI_NAMESPACE`) must all be declared. If any one is missing, the run refuses before the clone. The token is read from `DOCS_PAGES_GIT_TOKEN` at clone time, never from the playbook's variable.
+- **The scan** takes the `.md` files directly in the pages folder, without recursing, and leaves out the file names declared in `DOCS_PAGES_NOT_PAGES`. These are the files the platform's own page generator reads. A not-page is a file name, never a path. Any other markdown file there is a page, and it fails if it has no front matter. An empty scan refuses the run.
+- **Each page** is planned as a playbook file with structure and page IRIs on (sections 14 and 15). It is stored by the piece writer, create-only, with its name record. A page whose pieces already exist is skipped and counted; a failed page is counted, and the run fails after the rest are written.
+- **Only pieces are written.** The playbook asset's older tiers (Playbook, Section and Chunk nodes, and DocumentChunk vector rows) are not, because those rows name no page, and a reader of them would never ask `can_read`.
+- **Logs** give a path and a check name. A name refusal gives the path only by its hash.
+
+**Before the switch goes on:**
+- `field` tokenization on the `DocumentPiece` properties `doc_id`, `access_scope`, `ingest_id` and `page_iri` (saf, 2027-01-01), built before the collection exists on any cluster.
+- A run of the piece writer and the name record against a real Neo4j, and the right for the writer's user to create the indexes and the name constraint.
+- The ruling on the pages' 22 unmarked caution lines (saf, 2027-01-01). Until then, steps and warnings answers over these pages stay off on the reader's side.
+- Any run against a cluster is Chris's to order.

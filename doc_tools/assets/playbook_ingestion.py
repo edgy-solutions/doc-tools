@@ -174,13 +174,16 @@ def _row():
     return content_kind.KIND_MAPPING["playbook"]
 
 
-def clone_playbook_repo(config, dest: str) -> str:
-    """Clone ``config`` into ``dest`` and return the full HEAD sha."""
+def clone_playbook_repo(config, dest: str, token_env: str = TOKEN_ENV) -> str:
+    """Clone ``config`` into ``dest`` and return the full HEAD sha.
+
+    The token is read from ``token_env`` at clone time, so each source that
+    clones names its own variable."""
     if not config.git_repo_url:
         raise ValueError(f"git_repo_url is empty: set {URL_ENV} or the run config")
     git_cmd = ["git"]
     env = dict(os.environ)
-    token = os.environ.get(TOKEN_ENV, "")
+    token = os.environ.get(token_env, "")
     secrets = []
     if token:
         userpass = f"{config.git_token_username}:{token}"
@@ -312,6 +315,22 @@ def _stored_content_sha(neo4j_client, doc_id: str):
 NAME_REFUSALS = (SHARED, "page_iri_taken", "page_iri_lookup")
 
 
+def failure_line(repo_path: str, e: BaseException) -> str:
+    """The path and the refusal of a file that failed, for a log line.
+
+    Only the type is given, because a message can quote the document. A line
+    number quotes nothing, so it is added; a conservation failure gives its
+    check names only. A name refusal gives the path by its hash."""
+    where = f" at line {e.line}" if isinstance(e, UnclosedCommentError) else ""
+    if isinstance(e, ConservationError):
+        where = f" ({', '.join(e.checks)})"
+    named = repo_path
+    if isinstance(e, PageIriError):
+        where = f" ({e.check})"
+        named = _named_in_log(repo_path, [e.check])
+    return f"{named}: {type(e).__name__}{where}"
+
+
 def _named_in_log(repo_path: str, checks) -> str:
     """The file as a log line names it: its path, or for a name refusal a hash."""
     if any(c in NAME_REFUSALS for c in checks):
@@ -392,17 +411,7 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                 except (PlaybookIngestError, MarkdownChunkError, UnicodeDecodeError,
                         LedgerError) as e:
                     counts["failed"] += 1
-                    # Only the type is logged, because a message can quote the
-                    # document. A line number quotes nothing, so it is added.
-                    where = f" at line {e.line}" if isinstance(e, UnclosedCommentError) else ""
-                    if isinstance(e, ConservationError):
-                        # Check names only: no count, no line, no text.
-                        where = f" ({', '.join(e.checks)})"
-                    named = repo_path
-                    if isinstance(e, PageIriError):
-                        where = f" ({e.check})"
-                        named = _named_in_log(repo_path, [e.check])
-                    logger.error(f"playbook file failed: {named}: {type(e).__name__}{where}")
+                    logger.error(f"playbook file failed: {failure_line(repo_path, e)}")
                     continue
                 exists, stored = _stored_content_sha(neo4j_client, plan["doc_id"])
                 if exists and stored != plan["content_sha256"]:
