@@ -683,8 +683,14 @@ update, and any caller for XML manuals (their scope is declared per manifest, ru
 - **Each file** must then declare `iri: docs:<name>` in YAML front matter. Otherwise it fails with one check name: `no_front_matter`, `front_matter_unreadable` or `iri`. The log carries only the path and that name.
 - **The stamp** puts the namespace followed by `<name>` on every row as `page_iri`. With the switch off, no row has the key, and a run is what it was.
 - **The piece writer** refuses a document whose rows disagree, mix rows with and without it, or hold a value that is empty, contains whitespace or is over 256 characters (`page_iri`). The value lands on every Neo4j `:Piece` node.
+- **One name names one page** (saf, 2027-01-01). Names are compared as exact strings after `docs:` is expanded.
+  - Two or more files of one run that declare the same name all fail with `shared`, and the rest of the run writes. File order is no claim to a name, so the first file is refused too.
+  - The piece writer refuses a document whose name another document's pieces already hold in the store (`page_iri_taken`). It asks before the vector insert and again inside the transaction, and a lookup that fails or answers nothing refuses the document (`page_iri_lookup`). Only the pieces are refused here: the file's older tiers are written before the writer runs, as for any refusal by the writer.
+  - A page that moves to another file is refused until its old document's pieces are retired.
 
 **Not built:**
+- Retiring a moved page's old pieces. The writer only creates, and re-ingest is frozen.
+- An index on `page_iri`. The store check reads every `:Piece` until there is one.
 - `page_iri` on the `DocumentPiece` vector rows. saf rules that `field` tokenization on `doc_id`, `access_scope`, `ingest_id` and `page_iri` comes first, before that collection exists on any cluster.
 - Leaving a repository's `README.md` and `_TEMPLATE.md` out of the scan. With the switch on, a file with no front matter fails, and then so does the run.
 - Warnings marked only with an emoji.
