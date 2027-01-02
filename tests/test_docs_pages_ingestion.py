@@ -57,10 +57,10 @@ def _declared_env(monkeypatch):
 
 
 def _cfg(repo, **kw):
-    """A run: the four declarations go to the environment, the rest to the config."""
+    """A run: the declarations go to the environment, the rest to the config."""
     env = dict(git_repo_url=str(repo), pages_path_in_repo=PAGES,
                access_scope="platform-docs", page_iri_namespace=NS)
-    values = dict(not_pages=NOT_PAGES, git_ssl_verify=True)
+    values = dict(not_pages=NOT_PAGES)
     for k, v in kw.items():
         (env if k in dp.DEPLOYMENT_DECLARED else values)[k] = v
     for k, v in env.items():
@@ -128,11 +128,11 @@ def test_a_run_config_cannot_switch_it_on():
 # Set by the deployment, never by a run (saf, 2027-01-02).
 # --------------------------------------------------------------------------
 
-def test_the_four_declarations_are_no_config_fields():
-    assert set(dp.DocsPagesIngestionConfig.model_fields) == {
-        "git_branch", "git_token_username", "git_ssl_verify", "not_pages"}
+def test_the_declarations_are_no_config_fields():
+    assert set(dp.DocsPagesIngestionConfig.model_fields) == {"git_token_username", "not_pages"}
     assert set(dp.DEPLOYMENT_DECLARED) == {
-        "git_repo_url", "pages_path_in_repo", "access_scope", "page_iri_namespace"}
+        "git_repo_url", "git_branch", "git_ssl_verify",
+        "pages_path_in_repo", "access_scope", "page_iri_namespace"}
 
 
 def _launch(config):
@@ -153,26 +153,52 @@ def test_a_run_config_naming_a_declaration_is_refused_at_launch(field, on, monke
     assert began == []
 
 
-def test_a_run_config_may_still_name_the_branch(monkeypatch):
+def test_a_run_config_may_still_name_the_token_user(monkeypatch):
     monkeypatch.delenv(dp.ENABLED_ENV, raising=False)
-    result = _launch({"git_branch": "main", "git_ssl_verify": True})   # the check is not blind
+    result = _launch({"git_token_username": "x-access-token"})   # the check is not blind
     assert not result.success
     failures = [e for e in result.all_events if e.is_step_failure]
     assert "switched off" in str(failures[0].step_failure_data.error)   # the body ran
 
 
 def test_the_declarations_are_read_when_the_asset_runs(tmp_path, on, monkeypatch):
-    cfg = _cfg(tmp_path / "at-build")
+    cfg = _cfg(tmp_path / "at-build", git_branch="at-build", git_ssl_verify="true")
     monkeypatch.setenv(dp.URL_ENV, str(tmp_path / "at-run"))
+    monkeypatch.setenv(dp.BRANCH_ENV, "at-run")
+    monkeypatch.setenv(dp.SSL_VERIFY_ENV, "false")
     seen = []
 
     def clone(c, dest, token_env):
-        seen.append((c.git_repo_url, c.git_branch, token_env))
+        seen.append((c.git_repo_url, c.git_branch, c.git_ssl_verify, token_env))
         raise dp.DocsPagesIngestError("stop here")
     monkeypatch.setattr(dp, "clone_playbook_repo", clone)
     with pytest.raises(dp.DocsPagesIngestError, match="stop here"):
         _run(cfg)
-    assert seen == [(str(tmp_path / "at-run"), "main", dp.TOKEN_ENV)]
+    assert seen == [(str(tmp_path / "at-run"), "at-run", False, dp.TOKEN_ENV)]
+
+
+@pytest.mark.parametrize("branch,tls,expected", [
+    (None, None, ("main", True)), ("", "", ("main", True)), (" rel ", "true", ("rel", True)),
+    ("main", "FALSE ", ("main", False)), ("main", "no", ("main", True)),
+    ("main", "0", ("main", True)), ("main", "flase", ("main", True)),
+])
+def test_the_branch_defaults_to_main_and_only_false_turns_tls_off(
+        branch, tls, expected, tmp_path, on, monkeypatch):
+    _cfg(tmp_path)
+    for env, value in ((dp.BRANCH_ENV, branch), (dp.SSL_VERIFY_ENV, tls)):
+        if value is None:
+            monkeypatch.delenv(env, raising=False)
+        else:
+            monkeypatch.setenv(env, value)
+    seen = []
+
+    def clone(c, dest, token_env):
+        seen.append((c.git_branch, c.git_ssl_verify))
+        raise dp.DocsPagesIngestError("stop here")
+    monkeypatch.setattr(dp, "clone_playbook_repo", clone)
+    with pytest.raises(dp.DocsPagesIngestError, match="stop here"):
+        _run(dp.DocsPagesIngestionConfig(not_pages=NOT_PAGES))
+    assert seen == [expected]
 
 
 def test_nothing_launches_the_job():

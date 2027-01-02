@@ -17,12 +17,12 @@ is read from the environment when the asset runs and is not a config field,
 so a run's config cannot turn it on. ``docs_pages_ingest_job`` is registered,
 and no sensor or schedule launches it.
 
-The four declarations that decide what is stored under a page's name and whose
-grants it carries (the repository, the pages folder, the access scope and the
-page IRI namespace) are read from the environment when the asset runs, like
-the switch, and are not config fields. A run config that names one is refused
-at launch (saf, 2027-01-02). The branch, the token's user name and TLS
-verification stay config.
+The declarations that decide what is stored under a page's name and whose
+grants it carries (the repository, the branch, TLS verification, the pages
+folder, the access scope and the page IRI namespace) are read from the
+environment when the asset runs, like the switch, and are not config fields.
+A run config that names one is refused at launch (saf, 2027-01-02). Only the
+token's user name stays config: it changes who signs in, not what is stored.
 
 A page is a regular file directly in the pages folder. A link is skipped and
 counted by reason, never read, wherever it points: its ``iri:`` front matter
@@ -54,6 +54,9 @@ logger = logging.getLogger(__name__)
 
 ENABLED_ENV = "DOCS_PAGES_INGEST_ENABLED"
 URL_ENV = "DOCS_PAGES_GIT_REPO_URL"
+BRANCH_ENV = "DOCS_PAGES_GIT_BRANCH"
+SSL_VERIFY_ENV = "DOCS_PAGES_GIT_SSL_VERIFY"
+DEFAULT_BRANCH = "main"
 PAGES_PATH_ENV = "DOCS_PAGES_PATH_IN_REPO"
 SCOPE_ENV = "DOCS_PAGES_ACCESS_SCOPE"
 NAMESPACE_ENV = "DOCS_PAGES_IRI_NAMESPACE"
@@ -64,6 +67,8 @@ PAGE_SUFFIX = ".md"
 # environment at run time, and no config field carries them.
 DEPLOYMENT_DECLARED = {
     "git_repo_url": URL_ENV,
+    "git_branch": BRANCH_ENV,
+    "git_ssl_verify": SSL_VERIFY_ENV,
     "pages_path_in_repo": PAGES_PATH_ENV,
     "access_scope": SCOPE_ENV,
     "page_iri_namespace": NAMESPACE_ENV,
@@ -82,14 +87,13 @@ class DocsPagesIngestError(RuntimeError):
 
 
 class DocsPagesIngestionConfig(Config):
-    # NOT HERE: the repository, the pages folder, the access scope and the
-    # page IRI namespace (DEPLOYMENT_DECLARED). Dagster refuses a run config
-    # that names a field the class does not have, at launch.
-    git_branch: str = os.getenv("DOCS_PAGES_GIT_BRANCH", "main")
+    # NOT HERE: the repository, the branch, TLS verification, the pages
+    # folder, the access scope and the page IRI namespace
+    # (DEPLOYMENT_DECLARED). Dagster refuses a run config that names a field
+    # the class does not have, at launch.
     # NO token field, as for the playbook source: the token is read from the
     # environment at clone time and nowhere else.
     git_token_username: str = os.getenv("DOCS_PAGES_GIT_TOKEN_USERNAME", "x-access-token")
-    git_ssl_verify: bool = os.getenv("DOCS_PAGES_GIT_SSL_VERIFY", "true").lower() == "true"
     # File names in that folder that are not pages, comma-separated, as the
     # platform's own page generator lists them. A markdown file that is not
     # named here is a page, and a page with no front matter fails.
@@ -101,8 +105,15 @@ def switched_on() -> bool:
 
 
 def from_deployment(field: str) -> str:
-    """One of the four deployment declarations, read now from the environment."""
+    """One of the deployment declarations, read now from the environment."""
     return os.environ.get(DEPLOYMENT_DECLARED[field], "").strip()
+
+
+def ssl_verified() -> bool:
+    """TLS verification is on unless the deployment sets exactly ``false``.
+
+    Any other value, or none, keeps it on: a misspelling never turns it off."""
+    return from_deployment("git_ssl_verify").lower() != "false"
 
 
 def parse_not_pages(value: str) -> frozenset:
@@ -184,9 +195,10 @@ def ingest_docs_pages(context, config: DocsPagesIngestionConfig,
             f"no pages path is declared ({PAGES_PATH_ENV}); pages are never looked for from the root")
     not_pages = parse_not_pages(config.not_pages)
     repo_name = repo_name_from_url(repo_url)
-    clone = SimpleNamespace(git_repo_url=repo_url, git_branch=config.git_branch,
+    clone = SimpleNamespace(git_repo_url=repo_url,
+                            git_branch=from_deployment("git_branch") or DEFAULT_BRANCH,
                             git_token_username=config.git_token_username,
-                            git_ssl_verify=config.git_ssl_verify)
+                            git_ssl_verify=ssl_verified())
     counts = dict(pages_written=0, pieces_written=0, piece_vector_rows=0,
                   pages_skipped_existing=0, failed=0)
     counts.update({f"skipped_{r}": 0 for r in SKIP_REASONS})
