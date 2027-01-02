@@ -17,7 +17,7 @@ from doc_tools.utils.md_structure import (
     ConservationError, StructureError, check_conservation, extract_structure, stamp,
 )
 from tests.test_playbook_ingestion import (  # the same offline harness
-    FakeNeo4jClient, _cfg, _make_repo, _run, harness,  # noqa: F401
+    FakeNeo4jClient, _cfg, _make_repo, _playbook_env, _run, harness,  # noqa: F401
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -721,8 +721,8 @@ PROCEDURE = "# Fix\n\n> [!WARNING]\n> Careful.\n\n1. one\n2. two\n"
 
 
 def test_the_flag_is_off_by_default_and_the_plan_is_unchanged():
-    cfg = pi.PlaybookIngestionConfig(git_repo_url="https://git.example/x.git")
-    assert cfg.structure_enabled is False and cfg.access_scope == ""
+    assert pi.switched_on("structure_enabled") is False
+    assert pi.from_deployment("access_scope") == ""
     plan = pi.plan_playbook(PROCEDURE, "playbooks", "https://git.example/x.git",
                             "runbooks/fix.md", "0" * 40)
     assert "structure" not in plan

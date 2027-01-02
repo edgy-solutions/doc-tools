@@ -14,7 +14,7 @@ from doc_tools.utils.md_structure import (
 )
 from tests.test_piece_writer import FakeNeo4j, FakeWeaviate, _embed
 from tests.test_playbook_ingestion import (  # the same offline harness
-    FakeNeo4jClient, _cfg, _make_repo, _run, harness,  # noqa: F401
+    FakeNeo4jClient, _cfg, _make_repo, _playbook_env, _run, harness,  # noqa: F401
 )
 
 NS = "urn:example:docs#"          # a test namespace; the real one is deployment config
@@ -148,8 +148,8 @@ def _on(repo, **kw):
 
 
 def test_the_switch_is_off_by_default_with_no_namespace():
-    cfg = pi.PlaybookIngestionConfig(git_repo_url=URL)
-    assert cfg.page_iri_enabled is False and cfg.page_iri_namespace == ""
+    assert pi.switched_on("page_iri_enabled") is False
+    assert pi.from_deployment("page_iri_namespace") == ""
 
 
 @pytest.mark.parametrize("kw, word", [

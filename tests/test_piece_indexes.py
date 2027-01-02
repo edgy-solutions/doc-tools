@@ -15,7 +15,7 @@ from tests.test_piece_writer import (
     DOC, FakeNeo4j, FakeWeaviate, TEXT2, _Res, _embed, _replace, _rows, _write, pi_context,
 )
 from tests.test_playbook_ingestion import (  # the same offline harness
-    FakeNeo4jClient, _cfg, _make_repo, _run, harness,  # noqa: F401
+    FakeNeo4jClient, _cfg, _make_repo, _playbook_env, _run, harness,  # noqa: F401
 )
 
 PROCEDURE = "# Fix\n\n> [!WARNING]\n> Careful.\n\n1. one\n2. two\n"

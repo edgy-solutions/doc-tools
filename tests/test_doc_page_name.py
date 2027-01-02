@@ -15,7 +15,7 @@ from tests.test_piece_writer import (
     FakeNeo4j, FakeWeaviate, _Result, _embed, _Res, pi_context,
 )
 from tests.test_playbook_ingestion import (  # the same offline harness
-    FakeNeo4jClient, _cfg, _make_repo, _run, harness,  # noqa: F401
+    FakeNeo4jClient, _cfg, _make_repo, _playbook_env, _run, harness,  # noqa: F401
 )
 
 NS = "urn:example:docs#"          # a test namespace; the real one is deployment config

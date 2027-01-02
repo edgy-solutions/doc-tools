@@ -22,7 +22,7 @@ from doc_tools.utils import piece_writer as pw
 from tests.test_doc_page_name import NS, _holder, _on, _page, _rows
 from tests.test_piece_writer import FakeNeo4j, FakeWeaviate, _embed, _Res, pi_context
 from tests.test_playbook_ingestion import (  # the same offline harness
-    FakeNeo4jClient, _make_repo, harness,  # noqa: F401
+    FakeNeo4jClient, _make_repo, _playbook_env, harness,  # noqa: F401
 )
 
 NAME = NS + "fixing"

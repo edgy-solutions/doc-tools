@@ -13,6 +13,15 @@ edited content would have new content-hashed chunk ids, leaving the old tiers
 behind); replacing a document is a separate, ruled change. The comparison is per
 file, not the repo revision: a new commit elsewhere in the repo must not strand
 every unchanged playbook. An unchanged file is rewritten and its revision moved.
+
+What is stored, under which scope and page, and whether the structure, piece
+and page switches are on, is declared by the deployment (saf, 2027-01-02):
+each is read from the environment when the asset runs, and none is a config
+field, so a run config that names one is refused at launch. Only the token's
+user name stays config: it changes who signs in, not what is stored.
+
+A playbook is a regular file. A link is skipped and counted by reason, never
+read, wherever it points: the text it would deliver lives in another file.
 """
 import base64
 import hashlib
@@ -20,6 +29,7 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path, PurePosixPath
+from types import SimpleNamespace
 from typing import Optional
 
 import yaml
@@ -51,7 +61,79 @@ from doc_tools.utils.piece_writer import (
 logger = get_dagster_logger()
 
 URL_ENV = "PLAYBOOK_GIT_REPO_URL"
+BRANCH_ENV = "PLAYBOOK_GIT_BRANCH"
+SSL_VERIFY_ENV = "PLAYBOOK_GIT_SSL_VERIFY"
+PATH_ENV = "PLAYBOOK_PATH_IN_REPO"
+SCOPE_ENV = "PLAYBOOK_ACCESS_SCOPE"
+LEDGER_ENV = "PLAYBOOK_REVIEW_LEDGER"
+COLLECTION_ENV = "PLAYBOOK_VECTOR_COLLECTION_NAME"
+NAMESPACE_ENV = "PLAYBOOK_PAGE_IRI_NAMESPACE"
+STRUCTURE_ENV = "PLAYBOOK_STRUCTURE_ENABLED"
+PIECE_WRITER_ENV = "PLAYBOOK_PIECE_WRITER_ENABLED"
+PAGE_IRI_ENV = "PLAYBOOK_PAGE_IRI_ENABLED"
 TOKEN_ENV = "PLAYBOOK_GIT_TOKEN"
+DEFAULT_BRANCH = "main"
+DEFAULT_COLLECTION = "DocumentChunk"
+
+# Set by the deployment, never by whoever launches a run (saf, 2027-01-02):
+# read from the environment at run time, and no config field carries them.
+DEPLOYMENT_DECLARED = {
+    "git_repo_url": URL_ENV,
+    # Unset or empty: DEFAULT_BRANCH.
+    "git_branch": BRANCH_ENV,
+    # Off only for an exact ``false``; see ssl_verified.
+    "git_ssl_verify": SSL_VERIFY_ENV,
+    # Unset or empty: the repository root.
+    "playbook_path_in_repo": PATH_ENV,
+    # The declared access scope of this repository. Never inferred. Required
+    # when structure is on: a source with no declared scope is refused.
+    "access_scope": SCOPE_ENV,
+    # A location the ingest READS (s3://bucket/prefix or a directory). It
+    # decides which review marks a piece is read against. Empty means no
+    # ledger, and then every piece that needs review is unreviewed.
+    "review_ledger": LEDGER_ENV,
+    # The collection the chunk rows land in, and so who searches them. Unset
+    # or empty: DEFAULT_COLLECTION.
+    "vector_collection_name": COLLECTION_ENV,
+    # The full IRI that ``docs:`` stands for, exactly as the page grants are
+    # keyed. Required when page IRIs are on; never defaulted in code.
+    "page_iri_namespace": NAMESPACE_ENV,
+}
+
+# The switches, also the deployment's. Each is on only for ``true`` (trimmed,
+# any case); anything else, or nothing, leaves it off.
+SWITCHES = {
+    # Rules-based structure (docs/contracts/playbook-structure.md). When on,
+    # each file's procedures, steps, marked warnings and glossary terms are
+    # extracted and conservation-checked, and a file that fails a check
+    # fails. The pieces are stored only when the piece writer is on too; with
+    # it off the switch changes which files pass, and the counts.
+    "structure_enabled": STRUCTURE_ENV,
+    # The piece writer (doc_tools/utils/piece_writer.py). Needs structure on.
+    # When on, each written file's pieces are stored, create-only: a document
+    # that already has pieces is skipped and counted, never replaced. The old
+    # Playbook/Section/Chunk tiers are not touched.
+    "piece_writer_enabled": PIECE_WRITER_ENV,
+    # Documentation pages (saf, 2027-01-01). Needs structure on. When on,
+    # every file must declare ``iri: docs:<name>`` in its YAML front matter,
+    # and a file that does not FAILS: a page's pieces are never stored
+    # without their page. Each piece then carries ``page_iri``, the namespace
+    # followed by ``<name>``, which is what the reader asks ``can_read``
+    # about. ``access_scope`` is still required and is still a label that
+    # admits nobody. No reader list is copied. One name names one page: two
+    # files of one run that declare the same name both FAIL (``shared``),
+    # and the piece writer refuses a page whose name another document's
+    # pieces already hold (``page_iri_taken``).
+    "page_iri_enabled": PAGE_IRI_ENV,
+}
+
+# Why an entry under the playbook folder was skipped without being read.
+SKIP_LINK = "link"                      # a link whose target is inside the folder
+SKIP_OUTSIDE = "outside_folder"         # a link whose target is not, or that
+                                        # never resolves (a loop)
+SKIP_NOT_A_FILE = "not_a_regular_file"  # an entry with a playbook suffix that
+                                        # is not a file, such as a folder
+SKIP_REASONS = (SKIP_LINK, SKIP_OUTSIDE, SKIP_NOT_A_FILE)
 REVIEW_KEYS = ("review_required", "approved", "rejected", "unreviewed", "entries_read",
                "entries_ignored_structural", "entries_unmatched")
 
@@ -61,47 +143,41 @@ class PlaybookIngestError(RuntimeError):
 
 
 class PlaybookIngestionConfig(Config):
-    git_repo_url: str = os.getenv("PLAYBOOK_GIT_REPO_URL", "")
-    git_branch: str = os.getenv("PLAYBOOK_GIT_BRANCH", "main")
+    # NOT HERE: the repository, the branch, TLS verification, the playbook
+    # folder, the access scope, the review ledger, the vector collection, the
+    # page IRI namespace (DEPLOYMENT_DECLARED) and the three switches
+    # (SWITCHES). Dagster refuses a run config that names a field the class
+    # does not have, at launch.
     # NO token field. A Config default is part of the job's config schema, so
     # a token read here at import would be published with it. The token is
     # read from the environment at clone time and nowhere else.
     git_token_username: str = os.getenv("PLAYBOOK_GIT_TOKEN_USERNAME", "x-access-token")
-    git_ssl_verify: bool = os.getenv("PLAYBOOK_GIT_SSL_VERIFY", "true").lower() == "true"
-    playbook_path_in_repo: str = os.getenv("PLAYBOOK_PATH_IN_REPO", "")
-    # Rules-based structure (docs/contracts/playbook-structure.md). OFF by
-    # default. When on, each file's procedures, steps, marked warnings and
-    # glossary terms are extracted and conservation-checked, and a file that
-    # fails a check fails. The pieces are stored only when the piece writer
-    # below is on too; with it off the flag changes which files pass, and the
-    # counts.
-    structure_enabled: bool = os.getenv("PLAYBOOK_STRUCTURE_ENABLED", "false").lower() == "true"
-    # The declared access scope of this repository. Never inferred. Required
-    # when structure is on: a source with no declared scope is refused.
-    access_scope: str = os.getenv("PLAYBOOK_ACCESS_SCOPE", "")
-    # A location the ingest READS (s3://bucket/prefix or a directory). Empty
-    # means no ledger, and then every piece that needs review is unreviewed.
-    review_ledger: str = os.getenv("PLAYBOOK_REVIEW_LEDGER", "")
-    vector_collection_name: str = "DocumentChunk"
-    # The piece writer (doc_tools/utils/piece_writer.py). OFF by default, and
-    # it needs structure on. When on, each written file's pieces are stored,
-    # create-only: a document that already has pieces is skipped and counted,
-    # never replaced. The old Playbook/Section/Chunk tiers are not touched.
-    piece_writer_enabled: bool = os.getenv("PLAYBOOK_PIECE_WRITER_ENABLED", "false").lower() == "true"
-    # Documentation pages (saf, 2027-01-01). OFF by default, and it needs
-    # structure on. When on, every file must declare ``iri: docs:<name>`` in
-    # its YAML front matter, and a file that does not FAILS: a page's pieces
-    # are never stored without their page. Each piece then carries
-    # ``page_iri``, the namespace below followed by ``<name>``, which is what
-    # the reader asks ``can_read`` about. ``access_scope`` is still required
-    # and is still a label that admits nobody. No reader list is copied.
-    # One name names one page: two files of one run that declare the same
-    # name both FAIL (``shared``), and the piece writer refuses a page whose
-    # name another document's pieces already hold (``page_iri_taken``).
-    page_iri_enabled: bool = os.getenv("PLAYBOOK_PAGE_IRI_ENABLED", "false").lower() == "true"
-    # The full IRI that ``docs:`` stands for, exactly as the page grants are
-    # keyed. Required when page IRIs are on; never defaulted in code.
-    page_iri_namespace: str = os.getenv("PLAYBOOK_PAGE_IRI_NAMESPACE", "")
+
+
+def from_deployment(field: str) -> str:
+    """One of the deployment declarations, read now from the environment."""
+    return os.environ.get(DEPLOYMENT_DECLARED[field], "").strip()
+
+
+def switched_on(field: str) -> bool:
+    """One of the three switches, read now from the environment."""
+    return os.environ.get(SWITCHES[field], "").strip().lower() == "true"
+
+
+def ssl_verified() -> bool:
+    """TLS verification is on unless the deployment sets exactly ``false``.
+
+    Any other value, or none, keeps it on: a misspelling never turns it off."""
+    return from_deployment("git_ssl_verify").lower() != "false"
+
+
+def clone_settings(config) -> SimpleNamespace:
+    """What ``clone_playbook_repo`` reads: the deployment's, and the token's user name."""
+    return SimpleNamespace(
+        git_repo_url=from_deployment("git_repo_url"),
+        git_branch=from_deployment("git_branch") or DEFAULT_BRANCH,
+        git_token_username=config.git_token_username,
+        git_ssl_verify=ssl_verified())
 
 
 #: The only prefix a page may declare its IRI in.
@@ -207,23 +283,50 @@ def clone_playbook_repo(config, dest: str) -> str:
     return head.stdout.strip()
 
 
-def scan_playbooks(root, path_in_repo: str, suffixes) -> list:
-    """Sorted repo-relative POSIX paths under ``path_in_repo`` with a wanted suffix."""
+def scan_playbooks(root, path_in_repo: str, suffixes):
+    """The playbooks under ``path_in_repo``, and the entries skipped unread.
+
+    Returns ``(files, skipped)``: the sorted repo-relative POSIX paths of the
+    regular files with a wanted suffix anywhere under the folder, and
+    ``{repo path: reason}`` (SKIP_REASONS) for every link under it and every
+    entry with a wanted suffix that is not a regular file. A link is never
+    followed, to read it or to look inside it. The folder itself must lie
+    inside the repository, with no link on the way; empty is the root."""
     root_p = Path(root).resolve()
-    base = (root_p / (path_in_repo or "")).resolve()
-    if base != root_p and root_p not in base.parents:
+    parts = PurePosixPath(path_in_repo or "").parts
+    if PurePosixPath(path_in_repo or "").is_absolute() or ".." in parts:
         raise ValueError("playbook_path_in_repo escapes the repository root")
+    base = root_p.joinpath(*parts)
+    try:
+        through_a_link = base.resolve() != base
+    except (OSError, RuntimeError):     # a link loop: it resolves nowhere
+        through_a_link = True
+    if through_a_link:
+        raise ValueError("playbook_path_in_repo must name a folder inside the "
+                         "repository, and reach it through no link")
     if not base.is_dir():
         raise FileNotFoundError(f"playbook_path_in_repo {path_in_repo!r} is not a directory in the clone")
     wanted = tuple(suffixes)
-    found = []
-    for p in base.rglob("*"):
-        rel = p.relative_to(root_p)
-        if ".git" in rel.parts or not p.is_file():
+    found, skipped = [], {}
+    for p in base.rglob("*"):     # rglob does not descend into a linked folder
+        rel_parts = p.relative_to(root_p).parts
+        if ".git" in rel_parts:
             continue
-        if p.suffix in wanted:
-            found.append(PurePosixPath(*rel.parts).as_posix())
-    return sorted(found)
+        rel = PurePosixPath(*rel_parts).as_posix()
+        if p.is_symlink():
+            try:
+                target = p.resolve()
+                inside = base in target.parents
+            except (OSError, RuntimeError):   # a link loop: it resolves nowhere
+                inside = False
+            skipped[rel] = SKIP_LINK if inside else SKIP_OUTSIDE
+        elif p.suffix not in wanted:
+            continue
+        elif not p.is_file():
+            skipped[rel] = SKIP_NOT_A_FILE
+        else:
+            found.append(rel)
+    return sorted(found), skipped
 
 
 def plan_playbook(text: str, repo_name: str, repo_url: str, repo_path: str,
@@ -324,35 +427,41 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                          neo4j: Neo4jResource, weaviate: WeaviateResource) -> MaterializeResult:
     """Clone a playbook repo and write each markdown file as Playbook/Section/Chunk
     nodes plus Weaviate chunk objects, citing repo + path + heading."""
-    if not config.git_repo_url:
-        raise ValueError(f"git_repo_url is empty: set {URL_ENV} or the run config")
+    clone = clone_settings(config)
+    if not clone.git_repo_url:
+        raise ValueError(f"no repository is declared: the deployment sets {URL_ENV}")
+    structure_on = switched_on("structure_enabled")
+    writer_on = switched_on("piece_writer_enabled")
+    page_iri_on = switched_on("page_iri_enabled")
+    collection = from_deployment("vector_collection_name") or DEFAULT_COLLECTION
     row = _row()
-    repo_name = repo_name_from_url(config.git_repo_url)
+    repo_name = repo_name_from_url(clone.git_repo_url)
     counts = dict(documents_written=0, chunks_indexed=0, skipped_changed=0, failed=0)
     structure_scope = None
     structure_counts: dict = {}
     review_counts: dict = {}
     ledger = None
     pieces = dict(pieces_written=0, piece_vector_rows=0, pieces_skipped_existing=0)
-    if config.piece_writer_enabled and not config.structure_enabled:
+    if writer_on and not structure_on:
         raise PlaybookIngestError(
             "the piece writer is on and structure is off; the writer stores "
             "structure pieces, so it needs structure on")
-    if config.structure_enabled:
-        structure_scope = config.access_scope.strip()
+    if structure_on:
+        structure_scope = from_deployment("access_scope")
         if not structure_scope:
             raise PlaybookIngestError(
                 "structure is enabled and no access scope is declared; a source "
                 "with no declared scope is refused, not ingested as open")
-        if config.review_ledger.strip():
-            ledger = ReviewLedger(open_read_store(config.review_ledger))
+        review_ledger = from_deployment("review_ledger")
+        if review_ledger:
+            ledger = ReviewLedger(open_read_store(review_ledger))
     page_iri_namespace = None
-    if config.page_iri_enabled:
-        if not config.structure_enabled:
+    if page_iri_on:
+        if not structure_on:
             raise PlaybookIngestError(
                 "page IRIs are on and structure is off; a page IRI is stamped on "
                 "structure pieces, so it needs structure on")
-        page_iri_namespace = config.page_iri_namespace.strip()
+        page_iri_namespace = from_deployment("page_iri_namespace")
         if not page_iri_namespace or not page_iri_ok(page_iri_namespace):
             raise PlaybookIngestError(
                 "page IRIs are on and no usable namespace is declared; a page "
@@ -362,11 +471,14 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
     weaviate_client = weaviate.get_client()
     try:
         with tempfile.TemporaryDirectory() as tmpdir:
-            revision = clone_playbook_repo(config, tmpdir)
-            files = scan_playbooks(tmpdir, config.playbook_path_in_repo, row.file_suffixes)
+            revision = clone_playbook_repo(clone, tmpdir)
+            files, skipped = scan_playbooks(tmpdir, from_deployment("playbook_path_in_repo"),
+                                            row.file_suffixes)
+            for repo_path, reason in sorted(skipped.items()):
+                logger.warning(f"{repo_path}: not a playbook, skipped unread ({reason})")
             if not files:
                 raise PlaybookIngestError("no playbook files matched the scan (an empty scan is not success)")
-            _ensure_weaviate_collection(weaviate_client, config.vector_collection_name)
+            _ensure_weaviate_collection(weaviate_client, collection)
             declared = {}
             if page_iri_namespace is not None:
                 # Every file's name is read before any is written, so both
@@ -385,7 +497,7 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                     if declared.get(repo_path) in shared:
                         raise PageIriError(repo_path, SHARED)
                     text = (Path(tmpdir) / repo_path).read_text(encoding="utf-8")
-                    plan = plan_playbook(text, repo_name, config.git_repo_url, repo_path,
+                    plan = plan_playbook(text, repo_name, clone.git_repo_url, repo_path,
                                          revision, structure_scope=structure_scope,
                                          review_ledger=ledger,
                                          page_iri_namespace=page_iri_namespace)
@@ -416,7 +528,7 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                 # purpose: refuse it, and write no graph tier for that file.
                 try:
                     for chunk in plan["chunks"]:
-                        _index_chunk(weaviate_client, config.vector_collection_name, {
+                        _index_chunk(weaviate_client, collection, {
                             "text": chunk["text"], "doc_id": plan["doc_id"],
                             "chunk_id": chunk["chunk_id"], "domain": row.domain_type,
                             "heading": chunk["heading"], "section_id": chunk["section_id"],
@@ -430,7 +542,7 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
                 for item in plan["cypher"]:
                     neo4j_client.execute_query(item["query"], item.get("params", {}))
                 counts["documents_written"] += 1
-                if config.piece_writer_enabled:
+                if writer_on:
                     try:
                         stored = write_new_document(
                             neo4j_client, weaviate_client, plan["structure"],
@@ -463,7 +575,7 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
     if counts["failed"]:
         raise PlaybookIngestError(f"playbook ingest had failures: {summary}")
     structure_meta = {}
-    if config.structure_enabled:
+    if structure_on:
         # Counted for the files that were written. The pieces are stored only
         # with the piece writer on; otherwise written stays 0.
         structure_meta = {"structure_pieces_planned": sum(structure_counts.values()),
@@ -475,8 +587,9 @@ def ingest_playbook_repo(context, config: PlaybookIngestionConfig,
         structure_meta.update({f"review_{k}": review_counts.get(k, 0) for k in REVIEW_KEYS})
     return MaterializeResult(metadata={
         **structure_meta,
-        "revision": revision, "repo": config.git_repo_url,
+        "revision": revision, "repo": clone.git_repo_url,
         "files_scanned": len(files),
+        **{f"skipped_{r}": sum(1 for v in skipped.values() if v == r) for r in SKIP_REASONS},
         "documents_written": counts["documents_written"],
         "chunks_indexed": counts["chunks_indexed"],
         "skipped_changed": counts["skipped_changed"],
